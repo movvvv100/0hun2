@@ -7,6 +7,7 @@ struct CollectedPlacesView: View {
     @Binding var radius: Int
     @Binding var skippedIDs: [String]
     @ObservedObject var agent: AgentStore
+    let speech: SpeechInputModel
     let onEvent: (SituationEvent, String?) -> Void
     let onSay: (String) -> Void
     let places: [FoundPlace]
@@ -34,7 +35,7 @@ struct CollectedPlacesView: View {
             ScrollViewReader { scroller in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    AgentPicksView(agent: agent, onEvent: onEvent).id("top")
+                    AgentPicksView(agent: agent, onEvent: onEvent, origin: originCoordinate, originName: originName).id("top")
                     situationSection
                     if isLoading {
                         HStack(spacing: 10) {
@@ -70,7 +71,7 @@ struct CollectedPlacesView: View {
             }
             if agent.reply != nil || agent.going != nil {
                 Divider().overlay(Color.white.opacity(0.12))
-                SituationBar(agent: agent, onEvent: onEvent, onSay: onSay)
+                SituationBar(agent: agent, speech: speech, onEvent: onEvent, onSay: onSay)
             }
         }
         .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
@@ -104,7 +105,7 @@ struct CollectedPlacesView: View {
         case .coffee: what = "카페"
         case .see: what = "구경할 곳"
         }
-        return "\(what) \(places.count + (agent.reply?.picks.count ?? 0))곳"
+        return "\(what) \(places.count + (agent.reply?.places.count ?? 0))곳"
     }
 
     // MARK: - 장소 한 줄

@@ -65,7 +65,7 @@ struct ContentView: View {
     }
     /// 추천에 이미 나온 곳을 뺀 나머지
     private var otherPlaces: [FoundPlace] {
-        let picked = Set((agent.reply?.picks ?? []).map { $0.placeID })
+        let picked = Set((agent.reply?.places ?? []).map { $0.placeID })
         return visiblePlaces.filter { !picked.contains($0.id) }
     }
 
@@ -115,6 +115,7 @@ struct ContentView: View {
             }
         }
         .onChange(of: origin.version) { _, _ in resetForNewOrigin() }
+        .onChange(of: agent.route) { _, route in if let route { show(route) } }
         .sheet(isPresented: $showPrompt) {
             VisitPromptSheet(context: $visitContext, intent: $intent, speech: speech, origin: origin) {
                 exploreNearby(quick: !visitContext.isEmpty)
@@ -140,12 +141,15 @@ struct ContentView: View {
                 }
             }
             if showResults {
-                ForEach(Array((agent.reply?.picks ?? []).enumerated()), id: \.element.id) { index, pick in
+                ForEach(Array((agent.reply?.places ?? []).enumerated()), id: \.element.id) { index, pick in
                     Marker(pick.name, monogram: Text("\(index + 1)"), coordinate: pick.coordinate).tint(.teal)
                 }
                 ForEach(otherPlaces) { place in
                     Marker(place.name, systemImage: place.kind.symbol, coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)).tint(place.kind.tint)
                 }
+            }
+            if let route = agent.route {
+                MapPolyline(route.polyline).stroke(.teal, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
             }
             Annotation(origin.name, coordinate: origin.coordinate, anchor: .center) {
                 Button {
@@ -324,7 +328,9 @@ struct ContentView: View {
         visitContext = ""
         switch situation {
         case "혼자 1~2시간": intent = VisitIntent(minMinutes: 60, maxMinutes: 120, quiet: true, kind: .coffee)
-        case "지인과 1·2차": intent = VisitIntent(maxMinutes: 120, kind: .meal)
+        case "지인과 1·2차":
+            visitContext = "두 시간 동안 밥 먹고 카페까지"
+            intent = VisitIntent(maxMinutes: 120, kind: .meal)
         case "동네 구경": intent = VisitIntent(maxMinutes: 90, kind: .see)
         default: intent = VisitIntent()
         }
@@ -358,9 +364,13 @@ struct ContentView: View {
         await wait(7)
         ask(AgentStore.Question(text: "배고파졌어 국밥 먹을래", isFollowUp: true))
         await wait(7)
-        if let pick = agent.reply?.picks.first { agent.go(to: pick) }
+        if let pick = agent.reply?.picks.first { agent.go(to: pick, from: origin.coordinate) }
         await wait(9)
         ask(AgentStore.Question(event: .closed, isFollowUp: true))
+        await wait(7)
+        ask(AgentStore.Question(text: "두 시간 동안 밥 먹고 카페까지", isFollowUp: true))
+        await wait(7)
+        if let course = agent.reply?.course { agent.go(on: course, from: origin.coordinate) }
     }
     #endif
 
@@ -502,12 +512,21 @@ struct ContentView: View {
         }
     }
 
+    /// 가는 길이 결과 창에 가리지 않게, 길을 화면 위쪽에 놓는다.
+    private func show(_ route: MKRoute) {
+        var rect = route.polyline.boundingMapRect
+        let side = max(rect.size.width, rect.size.height, 1500)
+        rect = MKMapRect(x: rect.midX - side * 0.8, y: rect.midY - side * 0.9, width: side * 1.6, height: side * 3.2)
+        withAnimation(.easeInOut(duration: 0.55)) { mapPosition = .rect(rect) }
+    }
+
     private var resultsPanel: some View {
         CollectedPlacesView(
             intent: $intent,
             radius: $radius,
             skippedIDs: $skippedIDs,
             agent: agent,
+            speech: speech,
             onEvent: { event, target in ask(AgentStore.Question(event: event, target: target, isFollowUp: true)) },
             onSay: { text in ask(AgentStore.Question(text: text, isFollowUp: true)) },
             places: otherPlaces,
@@ -639,7 +658,9 @@ struct ContentView: View {
                 isSearching = false
                 if let asked = agent.appliedRadius { radius = asked }
                 showResults = true
-                if agent.reply == nil && !agent.isAsking { ask(AgentStore.Question(event: .refresh, isFollowUp: true)) }
+                if agent.reply == nil && !agent.isAsking {
+                    ask(visitContext.isEmpty ? AgentStore.Question(event: .refresh, isFollowUp: true) : AgentStore.Question(text: visitContext))
+                }
                 if collectedCount > 0 { haptics.finish() }
                 break
             }

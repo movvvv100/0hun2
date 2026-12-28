@@ -23,6 +23,9 @@ import build_osm
 import build_shops
 import hours
 import public_places as pp
+import ranking
+
+ranking.sky_of = lambda *a: None        # 시험할 때는 날씨를 묻지 않는다
 
 KEY = "abc+def/ghi==secret-secret"
 LAT, LON = 37.5, 127.0

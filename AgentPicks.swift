@@ -1,6 +1,7 @@
 import Combine
 import CoreLocation
 import Foundation
+import MapKit
 import SwiftUI
 import UserNotifications
 
@@ -14,6 +15,8 @@ struct AgentReply: Decodable {
         let kind: String
         let excludesCafe: Bool
         let keywords: [String]
+        /// 두 곳 코스를 원하면 그 목적 둘
+        let course: [String]?
     }
     struct Pick: Decodable, Identifiable, Equatable {
         let id: String
@@ -22,7 +25,10 @@ struct AgentReply: Decodable {
         let lat: Double
         let lon: Double
         let address: String?
+        /// 지금 있는 곳에서(코스의 둘째 곳이면 첫 곳에서) 걸어가는 시간
         let walkMinutes: Int
+        /// 여기서 처음 출발점으로 돌아가는 시간
+        let backMinutes: Int
         let stayMinutes: Int?
         let hoursToday: String?
         let reason: String
@@ -32,6 +38,10 @@ struct AgentReply: Decodable {
         var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
         /// 앱 목록에서 쓰는 번호
         var placeID: String { "server-\(id)" }
+    }
+    struct Course: Decodable {
+        let stops: [Pick]
+        let totalMinutes: Int
     }
     struct Step: Decodable {
         let tool: String
@@ -49,12 +59,15 @@ struct AgentReply: Decodable {
     let radius: Int
     let excluded: [String]
     let picks: [Pick]
+    let course: Course?
     /// 상황이 바뀌어 달라진 것
     let changes: [String]
     let weather: String?
     let trace: [Step]
 
     var isFromAI: Bool { by == "ai" }
+    /// 지도에 번호로 표시할 곳
+    var places: [Pick] { course?.stops ?? picks }
 }
 
 /// 버튼 하나로 말하는 상황 변화
@@ -90,7 +103,10 @@ enum SituationEvent: String {
 struct Going: Equatable {
     let pick: AgentReply.Pick
     /// 이때 그곳에서 나와야 늦지 않는다. 시간을 정하지 않았으면 nil
-    let leaveBy: Date?
+    var leaveBy: Date?
+    /// 코스의 다음 장소
+    var next: AgentReply.Pick?
+    var startedAt = Date()
 }
 
 /// 상황을 서버에 보내고 답을 보관한다. 규칙으로 고른 답을 바로 보여 주고, AI가 연결되어 있으면 AI가 고른 답으로 바꾼다.
@@ -106,11 +122,22 @@ final class AgentStore: ObservableObject {
     @Published private(set) var answerID = UUID()
     /// 돌아와야 하는 시각. 다시 물을 때 남은 시간을 저절로 줄이는 데 쓴다.
     @Published private(set) var deadline: Date?
+    /// 걸어가는 실제 길. Apple 지도에서 받지 못하면 nil
+    @Published private(set) var route: MKRoute?
+    /// 가게 앞까지 갔다가 다시 찾는 중이면 그 자리. 처음 출발점이면 nil
+    @Published private(set) var here: Here?
     /// 이 답이 맞는 조건. 사용자가 조건을 직접 바꾸면 달라진다.
     private(set) var appliedIntent: VisitIntent?
     private(set) var appliedRadius: Int?
     private var deadlineMinutes: Int?
     private var token = UUID()
+
+    struct Here: Encodable, Equatable {
+        let lat: Double
+        let lon: Double
+        let name: String
+        var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
+    }
 
     static let bufferMinutes = 7
     private static let noticeIDs = ["leave-soon", "leave-now"]
@@ -125,6 +152,7 @@ final class AgentStore: ObservableObject {
         appliedRadius = nil
         deadline = nil
         deadlineMinutes = nil
+        here = nil
         stopGoing()
     }
 
@@ -161,10 +189,16 @@ final class AgentStore: ObservableObject {
 
         var body = Body(text: String(question.text.prefix(300)), lat: center.latitude, lon: center.longitude)
         if question.isFollowUp {
+            // 문이 닫혔다고 했거나 도착했을 만큼 시간이 지났으면, 처음 출발점이 아니라 그 가게 앞에서부터 찾는다.
+            if let going, question.event == .closed || Date().timeIntervalSince(going.startedAt) > Double(going.pick.walkMinutes) * 45 {
+                here = Here(lat: going.pick.lat, lon: going.pick.lon, name: going.pick.name)
+            }
+            body.here = here
             body.before = Body.Before(minMinutes: spent > 0 ? nil : intent.minMinutes, maxMinutes: remaining, budgetKrw: intent.budgetKRW, quiet: intent.quiet,
                                       kind: intent.kind.rawValue, excludesCafe: intent.excludesCafe, radiusM: radius, keywords: intent.keywords,
+                                      course: intent.kind == appliedIntent?.kind ? reply?.intent.course : nil,
                                       excludePlaceIds: skippedIDs.compactMap { FoundPlace.serverID(from: $0) })
-            body.shown = (reply?.picks ?? []).map { Body.Shown(id: $0.id, name: $0.name) }
+            body.shown = (reply?.places ?? []).map { Body.Shown(id: $0.id, name: $0.name) }
             body.event = question.event?.rawValue
             body.target = question.target ?? (question.event == .closed ? going?.pick.id : nil)
             body.spentMinutes = spent
@@ -229,21 +263,61 @@ final class AgentStore: ObservableObject {
 
     // MARK: - 가기로 했을 때
 
-    func go(to pick: AgentReply.Pick) {
-        token = UUID()          // 가기로 한 뒤에 AI의 답이 와서 목록이 바뀌지 않게 한다
-        isAsking = false
-        isThinking = false
-        let leaveBy = deadline.map { $0.addingTimeInterval(-Double(pick.walkMinutes + Self.bufferMinutes) * 60) }
-        let new = Going(pick: pick, leaveBy: leaveBy)
-        going = new
-        answerID = UUID()
-        Task { await schedule(new) }
+    func go(to pick: AgentReply.Pick, from origin: CLLocationCoordinate2D) {
+        start(Going(pick: pick, leaveBy: lastLeave(from: pick)), from: here?.coordinate ?? origin)
+    }
+
+    func go(on course: AgentReply.Course, from origin: CLLocationCoordinate2D) {
+        guard let first = course.stops.first else { return }
+        let leaveBy = Date().addingTimeInterval(Double(first.walkMinutes + (first.stayMinutes ?? 40)) * 60)
+        start(Going(pick: first, leaveBy: leaveBy, next: course.stops.dropFirst().first), from: here?.coordinate ?? origin)
+    }
+
+    /// 코스의 다음 장소로
+    func goNext() {
+        guard let done = going, let next = done.next else { return }
+        here = Here(lat: done.pick.lat, lon: done.pick.lon, name: done.pick.name)
+        let planned = Date().addingTimeInterval(Double(next.walkMinutes + (next.stayMinutes ?? 40)) * 60)
+        start(Going(pick: next, leaveBy: lastLeave(from: next) ?? planned), from: done.pick.coordinate)
     }
 
     func stopGoing() {
         going = nil
+        route = nil
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: Self.noticeIDs)
     }
+
+    /// 돌아가는 길과 여유 시간을 빼고, 여기서 나서야 하는 마지막 시각
+    private func lastLeave(from pick: AgentReply.Pick, walking: Int? = nil) -> Date? {
+        deadline.map { $0.addingTimeInterval(-Double((walking ?? pick.backMinutes) + Self.bufferMinutes) * 60) }
+    }
+
+    private func start(_ new: Going, from start: CLLocationCoordinate2D) {
+        token = UUID()          // 가기로 한 뒤에 AI의 답이 와서 목록이 바뀌지 않게 한다
+        isAsking = false
+        isThinking = false
+        stopGoing()
+        going = new
+        answerID = UUID()
+        Task {
+            await findRoute(for: new, from: start)
+            if let going, going.pick == new.pick { await schedule(going) }
+        }
+    }
+
+    /// 실제 길과 걸리는 시간을 받아, 어림한 것보다 오래 걸리면 나설 시각을 앞당긴다.
+    private func findRoute(for target: Going, from start: CLLocationCoordinate2D) async {
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: start))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: target.pick.coordinate))
+        request.transportType = .walking
+        guard let found = try? await MKDirections(request: request).calculate().routes.first, going?.pick == target.pick else { return }
+        route = found
+        let minutes = routeMinutes ?? 0
+        if here == nil, target.next == nil, minutes > target.pick.backMinutes { going?.leaveBy = lastLeave(from: target.pick, walking: minutes) }
+    }
+
+    var routeMinutes: Int? { route.map { max(1, Int(($0.expectedTravelTime / 60).rounded(.up))) } }
 
     private func schedule(_ target: Going) async {
         guard let leaveBy = target.leaveBy else { return }
@@ -254,7 +328,7 @@ final class AgentStore: ObservableObject {
             guard wait > 20, going == target else { continue }
             let content = UNMutableNotificationContent()
             content.title = title
-            content.body = "\(target.pick.name)에서 돌아가는 데 약 \(target.pick.walkMinutes)분 걸려요."
+            content.body = target.next.map { "다음은 \($0.name), 걸어서 약 \($0.walkMinutes)분이에요." } ?? "\(target.pick.name)에서 돌아가는 데 약 \(target.pick.backMinutes)분 걸려요."
             content.sound = .default
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
             try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
@@ -275,6 +349,7 @@ final class AgentStore: ObservableObject {
             let excludesCafe: Bool
             let radiusM: Int
             let keywords: [String]
+            let course: [String]?
             let excludePlaceIds: [String]
         }
         struct Shown: Encodable {
@@ -293,9 +368,10 @@ final class AgentStore: ObservableObject {
         var event: String?
         var target: String?
         var spentMinutes = 0
+        var here: Here?
 
         enum CodingKeys: String, CodingKey {
-            case text, lat, lon, mode, fixedMinutes, fixedKind, before, shown, event, target, spentMinutes
+            case text, lat, lon, mode, fixedMinutes, fixedKind, before, shown, event, target, spentMinutes, here
         }
 
         // fixed 둘은 값이 없어도 null로 보내야 한다.
@@ -312,6 +388,7 @@ final class AgentStore: ObservableObject {
             try container.encodeIfPresent(event, forKey: .event)
             try container.encodeIfPresent(target, forKey: .target)
             try container.encode(spentMinutes, forKey: .spentMinutes)
+            try container.encodeIfPresent(here, forKey: .here)
         }
     }
 
@@ -352,6 +429,8 @@ enum MapLinks {
 struct AgentPicksView: View {
     @ObservedObject var agent: AgentStore
     let onEvent: (SituationEvent, String?) -> Void
+    let origin: CLLocationCoordinate2D
+    let originName: String
 
     @Environment(\.openURL) private var openURL
     private let muted = Color.white.opacity(0.66)
@@ -375,21 +454,57 @@ struct AgentPicksView: View {
         if !reply.changes.isEmpty { changesCard(reply.changes) }
         if reply.status == "unavailable" {
             hint(reply.messageCode == "STILL_LOADING" ? "이 동네 가게 목록을 아직 받고 있어요. 잠시 뒤 다시 눌러 주세요." : "가게 목록을 불러오지 못했어요. Mac의 서버 화면을 확인해 주세요.")
+        } else if let course = reply.course {
+            heading(reply)
+            courseCard(course)
         } else if reply.picks.isEmpty {
             hint("지금 조건에 맞으면서 열려 있을 만한 곳을 찾지 못했어요. 시간이나 목적을 바꿔 보세요.")
         } else {
-            HStack(spacing: 6) {
-                Label(reply.isFromAI ? "AI가 고른 곳" : "지금 상황에 맞는 곳", systemImage: reply.isFromAI ? "sparkles" : "checkmark.circle.fill")
-                    .font(.system(size: 13, weight: .bold)).foregroundStyle(.teal)
-                Spacer()
-                if let weather = reply.weather { Text(weather).font(.system(size: 11)).foregroundStyle(muted) }
-            }
+            heading(reply)
             ForEach(Array(reply.picks.enumerated()), id: \.element.id) { index, pick in
                 pickCard(pick, number: index + 1)
             }
         }
         if agent.isThinking { progress("AI가 한 번 더 살펴보고 있어요") }
         if reply.isFromAI { Text(steps(reply)).font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.5)) }
+    }
+
+    private func heading(_ reply: AgentReply) -> some View {
+        HStack(spacing: 6) {
+            Label(reply.isFromAI ? "AI가 고른 곳" : "지금 상황에 맞는 곳", systemImage: reply.isFromAI ? "sparkles" : "checkmark.circle.fill")
+                .font(.system(size: 13, weight: .bold)).foregroundStyle(.teal)
+            Spacer()
+            if let weather = reply.weather { Text(weather).font(.system(size: 11)).foregroundStyle(muted) }
+        }
+    }
+
+    private func courseCard(_ course: AgentReply.Course) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("모두 \(VisitIntent.durationText(course.totalMinutes))").font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(.white).padding(.bottom, 10)
+            ForEach(Array(course.stops.enumerated()), id: \.element.id) { index, stop in
+                HStack(alignment: .top, spacing: 11) {
+                    VStack(spacing: 0) {
+                        Text("\(index + 1)").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.black)
+                            .frame(width: 30, height: 30).background(Color.teal, in: Circle())
+                        Rectangle().fill(Color.teal.opacity(0.4)).frame(width: 2).frame(minHeight: 26)
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(stop.name).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                        Text(stop.reason).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85))
+                    }
+                    .padding(.bottom, 12)
+                    Spacer(minLength: 0)
+                }
+            }
+            HStack(spacing: 11) {
+                Image(systemName: "flag.checkered").font(.system(size: 13)).foregroundStyle(.white).frame(width: 30, height: 30).background(Color.white.opacity(0.14), in: Circle())
+                Text("\(originName)까지 걸어서 \(course.stops.last?.backMinutes ?? 0)분").font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85))
+            }
+            button("이 코스로 갈게요", isMain: true) { agent.go(on: course, from: origin) }.padding(.top, 12)
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 17))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.teal.opacity(0.6), lineWidth: 1))
     }
 
     private func pickCard(_ pick: AgentReply.Pick, number: Int) -> some View {
@@ -406,7 +521,7 @@ struct AgentPicksView: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
-                button("여기로 갈게요", isMain: number == 1) { agent.go(to: pick) }
+                button("여기로 갈게요", isMain: number == 1) { agent.go(to: pick, from: origin) }
                 button("영업 확인") { if let url = MapLinks.info(name: pick.name, address: pick.address) { openURL(url) } }
                 button("못 가요") { onEvent(.closed, pick.id) }
             }
@@ -430,30 +545,50 @@ struct AgentPicksView: View {
     // MARK: - 가는 중
 
     private func goingCard(_ going: Going) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Text(going.pick.name).font(.system(size: 18, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(going.pick.name).font(.system(size: 18, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                Text("걸어서 약 \(agent.routeMinutes ?? going.pick.walkMinutes)분").font(.system(size: 13)).foregroundStyle(muted)
+            }
             if let leaveBy = going.leaveBy {
                 TimelineView(.periodic(from: .now, by: 20)) { context in
                     let left = Int((leaveBy.timeIntervalSince(context.date) / 60).rounded(.up))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(leaveBy.formatted(date: .omitted, time: .shortened))에는 나서세요").font(.system(size: 22, weight: .bold, design: .rounded))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(leaveBy.formatted(date: .omitted, time: .shortened))에는 나서세요").font(.system(size: 24, weight: .bold, design: .rounded))
                             .foregroundStyle(left > 5 ? Color.teal : Color.orange)
-                        Text(left > 0 ? "\(VisitIntent.durationText(left)) 남았어요. 돌아가는 길 약 \(going.pick.walkMinutes)분과 여유 \(AgentStore.bufferMinutes)분을 뺀 시각이에요." : "지금 나서야 늦지 않아요.")
-                            .font(.system(size: 13)).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                        ProgressView(value: progress(until: leaveBy, since: going.startedAt, now: context.date)).tint(left > 5 ? Color.teal : Color.orange)
+                        Text(left > 0 ? "\(VisitIntent.durationText(left)) 남았어요" : "지금 나서야 늦지 않아요").font(.system(size: 13)).foregroundStyle(muted)
                     }
                 }
-            } else {
-                Text("걸어서 약 \(going.pick.walkMinutes)분 걸려요.").font(.system(size: 13)).foregroundStyle(muted)
+            }
+            if let next = going.next {
+                Text("다음은 \(next.name), 걸어서 약 \(next.walkMinutes)분").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                button("다음 장소로", isMain: true) { agent.goNext() }
             }
             HStack(spacing: 8) {
-                button("길찾기", isMain: true) { if let url = MapLinks.walking(to: going.pick.coordinate) { openURL(url) } }
+                button("길찾기", isMain: going.next == nil) { if let url = MapLinks.walking(to: going.pick.coordinate) { openURL(url) } }
                 button("영업 확인") { if let url = MapLinks.info(name: going.pick.name, address: going.pick.address) { openURL(url) } }
-                button("그만하기") { agent.stopGoing() }
+                ShareLink(item: message(going)) { buttonLabel("보내기", isMain: false) }.buttonStyle(.plain)
             }
+            Button("그만하기") { agent.stopGoing() }.font(.system(size: 13)).foregroundStyle(muted).frame(minHeight: 32)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 17))
         .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.teal, lineWidth: 1.5))
+    }
+
+    private func progress(until end: Date, since start: Date, now: Date) -> Double {
+        let whole = end.timeIntervalSince(start)
+        return whole > 0 ? min(1, max(0, now.timeIntervalSince(start) / whole)) : 1
+    }
+
+    /// 친구에게 보내는 글
+    private func message(_ going: Going) -> String {
+        var lines = ["지금 \(going.pick.name)에 가요."]
+        if let leaveBy = going.leaveBy { lines.append("\(leaveBy.formatted(date: .omitted, time: .shortened))까지 있을 거예요.") }
+        if let next = going.next { lines.append("다음은 \(next.name)이에요.") }
+        if let url = MapLinks.info(name: going.pick.name, address: going.pick.address) { lines.append(url.absoluteString) }
+        return lines.joined(separator: "\n")
     }
 
     // MARK: - 조각
@@ -483,23 +618,26 @@ struct AgentPicksView: View {
     }
 
     private func button(_ title: String, isMain: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(isMain ? Color.black : Color.white)
-                .frame(maxWidth: .infinity).frame(height: 40)
-                .background(isMain ? Color.teal : Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
+        Button(action: action) { buttonLabel(title, isMain: isMain) }.buttonStyle(.plain)
+    }
+
+    private func buttonLabel(_ title: String, isMain: Bool) -> some View {
+        Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(isMain ? Color.black : Color.white)
+            .frame(maxWidth: .infinity).frame(height: 40)
+            .background(isMain ? Color.teal : Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
 /// 결과 아래에 늘 보이는 줄. 상황이 바뀌면 버튼이나 말로 알려 다시 추천받는다.
 struct SituationBar: View {
     @ObservedObject var agent: AgentStore
+    @ObservedObject var speech: SpeechInputModel
     let onEvent: (SituationEvent, String?) -> Void
     let onSay: (String) -> Void
 
     @State private var question = ""
     @FocusState private var isTyping: Bool
+    @State private var isListening = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -516,6 +654,14 @@ struct SituationBar: View {
                 }
             }
             HStack(spacing: 8) {
+                Button {
+                    isListening = true
+                    speech.toggleRecording()
+                } label: {
+                    Image(systemName: speech.isRecording ? "stop.fill" : "mic.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(speech.isRecording ? Color.black : Color.teal)
+                        .frame(width: 44, height: 44).background(speech.isRecording ? Color.teal : Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+                }
+                .buttonStyle(.plain).disabled(agent.isAsking).accessibilityLabel(speech.isRecording ? "말하기 끝내기" : "바뀐 상황 말하기")
                 TextField("예: 배고파졌어, 30분밖에 없어", text: $question)
                     .font(.system(size: 14)).foregroundStyle(.white).submitLabel(.send).focused($isTyping)
                     .onSubmit { send() }
@@ -527,6 +673,12 @@ struct SituationBar: View {
                 }
                 .buttonStyle(.plain).disabled(!canSend).accessibilityLabel("바뀐 상황 보내기")
             }
+        }
+        .onChange(of: speech.transcript) { _, text in if isListening { question = text } }
+        .onChange(of: speech.isRecording) { _, isRecording in
+            guard isListening, !isRecording else { return }
+            isListening = false
+            send()
         }
         .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 18)
     }

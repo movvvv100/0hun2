@@ -178,6 +178,40 @@ class Ask(unittest.TestCase):
         self.assertNotIn("가까", say("far", "아주 가까워서 좋아요")["reason"])
         self.assertGreater(far["walk_minutes"], 8)
 
+    def test_from_where_i_am(self):
+        """먼 가게 앞에서 닫힌 것을 알면, 거기서 다음 곳까지와 출발점까지 돌아가는 길로 계산한다."""
+        beside = {"id": "beside", "name": "옆 스터디카페", "kind": "study", "lat": 37.5372, "lon": 126.9648, "address": ""}
+        shops = SHOPS + [beside]
+        a = fast("2시간 작업할 곳", shops=shops)
+        far = SHOPS[1]
+        b = fast(before=a, event="closed", target="far", here={"lat": far["lat"], "lon": far["lon"], "name": far["name"]}, shops=shops)
+        top = b["picks"][0]
+        self.assertEqual((top["id"], top["walk_minutes"], b["changes"][0]), ("beside", 1, "먼 스터디카페 앞에서부터 다시 찾기"))
+        self.assertGreater(top["back_minutes"], 12)
+        self.assertEqual(top["stay_minutes"], 120 - 1 - top["back_minutes"] - 7)
+        with self.assertRaises(ask.InvalidRequest):
+            fast("카페", here={"lat": 35.1, "lon": 129.0, "name": "부산"})
+
+    def test_course(self):
+        shops = SHOPS + [{"id": "soup", "name": "국밥명가", "kind": "restaurant", "category": "국/탕/찌개류", "lat": 37.5310, "lon": 126.9648, "address": ""},
+                         {"id": "rice", "name": "백반명가", "kind": "restaurant", "category": "백반/한정식", "lat": 37.5312, "lon": 126.9648, "address": ""}]
+        a = fast("두 시간 동안 밥 먹고 카페까지", shops=shops)
+        stops = a["course"]["stops"]
+        self.assertEqual((a["picks"], [p["kind"] for p in stops], a["intent"]["course"]), ([], ["restaurant", "cafe"], ["meal", "coffee"]))
+        self.assertLessEqual(a["course"]["total_minutes"], 120)
+        self.assertEqual(a["course"]["total_minutes"], sum(p["walk_minutes"] + p["stay_minutes"] for p in stops) + stops[1]["back_minutes"] + 7)
+        b = ask.ask({**REQ, "text": "", "mode": "fast", "event": "closed", "before": {**a["intent"], "exclude_place_ids": []}, "shown": [{"id": p["id"], "name": p["name"]} for p in stops]},
+                    search=lambda *x: shops, now=AT, sky_of=lambda *x: None)
+        self.assertNotEqual(b["course"]["stops"][0]["id"], stops[0]["id"])        # 닫힌 곳만 바꿔 코스를 다시 짠다
+        c = fast("30분 안에 밥 먹고 카페까지", shops=shops)
+        self.assertEqual((c["course"], c["intent"]["course"], c["picks"][0]["kind"]), (None, None, "restaurant"))      # 두 곳은 시간이 모자란다
+
+    def test_ai_plans_course(self):
+        shops = SHOPS + [{"id": "soup", "name": "국밥명가", "kind": "restaurant", "category": "국/탕/찌개류", "lat": 37.5310, "lon": 126.9648, "address": ""}]
+        r = play(call("plan_course", first="meal", second="coffee", available_minutes=120), call("finish", course_id="없음"), call("finish", course_id="course1"),
+                 req={**REQ, "text": "두 시간 동안 밥 먹고 커피"}, shops=shops)
+        self.assertEqual((r["by"], [p["id"] for p in r["course"]["stops"]], [t["result"] for t in r["trace"]]), ("ai", ["soup", "near"], ["ok", "error", "ok"]))
+
     def test_time_ai_forgot(self):
         r = play(find(), pick("near"), req={**REQ, "text": "40분 작업할 곳"})
         self.assertEqual(r["intent"]["max_minutes"], 40)
