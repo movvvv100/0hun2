@@ -31,9 +31,10 @@ struct CollectedPlacesView: View {
         VStack(spacing: 0) {
             Capsule().fill(Color.white.opacity(0.25)).frame(width: 38, height: 5).padding(.top, 10).padding(.bottom, 12)
             titleBar
+            ScrollViewReader { scroller in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 10) {
-                    AgentPicksView(agent: agent, onEvent: onEvent, onSay: onSay)
+                    AgentPicksView(agent: agent, onEvent: onEvent).id("top")
                     situationSection
                     if isLoading {
                         HStack(spacing: 10) {
@@ -48,7 +49,7 @@ struct CollectedPlacesView: View {
                             if appleSearchFailed { failedNotice }
                             if isServerPreparing { preparingNotice } else if usesSavedCopy { savedCopyNotice } else if !usedServer { serverNotice }
                         }
-                        if places.isEmpty && (agent.reply?.picks.isEmpty ?? true) { emptyNotice }
+                        if places.isEmpty && agent.reply == nil && !agent.isAsking { emptyNotice }
                         if !places.isEmpty { Text("그 밖에 모은 곳 \(places.count)곳").font(.system(size: 13, weight: .bold)).foregroundStyle(.white).padding(.top, 6) }
                         ForEach(places.prefix(limit)) { place in row(place) }
                         if places.count > limit {
@@ -64,7 +65,13 @@ struct CollectedPlacesView: View {
                 }
                 .padding(.horizontal, 20).padding(.bottom, 22)
             }
-            .frame(maxHeight: 470)
+            .frame(maxHeight: 380)
+            .onChange(of: agent.answerID) { _, _ in withAnimation { scroller.scrollTo("top", anchor: .top) } }
+            }
+            if agent.reply != nil || agent.going != nil {
+                Divider().overlay(Color.white.opacity(0.12))
+                SituationBar(agent: agent, onEvent: onEvent, onSay: onSay)
+            }
         }
         .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
         .shadow(color: .black.opacity(0.12), radius: 22, y: -8)

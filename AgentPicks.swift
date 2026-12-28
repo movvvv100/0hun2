@@ -102,6 +102,8 @@ final class AgentStore: ObservableObject {
     @Published private(set) var reply: AgentReply?
     @Published private(set) var isUnreachable = false
     @Published private(set) var going: Going?
+    /// 새로 물은 것에 답이 올 때마다 바뀐다. 목록을 맨 위로 올리는 데 쓴다.
+    @Published private(set) var answerID = UUID()
     /// 돌아와야 하는 시각. 다시 물을 때 남은 시간을 저절로 줄이는 데 쓴다.
     @Published private(set) var deadline: Date?
     /// 이 답이 맞는 조건. 사용자가 조건을 직접 바꾸면 달라진다.
@@ -219,6 +221,7 @@ final class AgentStore: ObservableObject {
         deadlineMinutes = answer.intent.maxMinutes
         if answer.status != "unavailable" { stopGoing() }
         reply = answer
+        if !answer.isFromAI { answerID = UUID() }
         appliedIntent = next
         appliedRadius = answer.radius
         apply(answer, next)
@@ -233,6 +236,7 @@ final class AgentStore: ObservableObject {
         let leaveBy = deadline.map { $0.addingTimeInterval(-Double(pick.walkMinutes + Self.bufferMinutes) * 60) }
         let new = Going(pick: pick, leaveBy: leaveBy)
         going = new
+        answerID = UUID()
         Task { await schedule(new) }
     }
 
@@ -344,15 +348,12 @@ enum MapLinks {
     }
 }
 
-/// 결과 맨 위에 놓는 추천. 고른 곳과 이유, 바뀐 점, 상황 변화 버튼을 보여 준다.
+/// 결과 맨 위에 놓는 추천. 고른 곳과 이유, 바뀐 점, 가기로 한 곳을 보여 준다.
 struct AgentPicksView: View {
     @ObservedObject var agent: AgentStore
     let onEvent: (SituationEvent, String?) -> Void
-    let onSay: (String) -> Void
 
     @Environment(\.openURL) private var openURL
-    @State private var question = ""
-    @FocusState private var isTyping: Bool
     private let muted = Color.white.opacity(0.66)
 
     var body: some View {
@@ -364,7 +365,6 @@ struct AgentPicksView: View {
                 if let reply = agent.reply { picksSection(reply) }
                 if agent.isUnreachable { hint("추천 서버에 연결하지 못했어요. 아래 목록에서 골라 주세요.") }
             }
-            if agent.going != nil || agent.reply != nil { changeSection }
         }
     }
 
@@ -456,47 +456,6 @@ struct AgentPicksView: View {
         .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.teal, lineWidth: 1.5))
     }
 
-    // MARK: - 상황이 바뀌었을 때
-
-    private var changeSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("상황이 바뀌었나요?").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
-                    ForEach(SituationEvent.buttons, id: \.self) { event in
-                        Button { onEvent(event, nil) } label: {
-                            Label(event.title, systemImage: event.symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                                .padding(.horizontal, 13).frame(height: 40).background(Color.white.opacity(0.12), in: Capsule())
-                        }
-                        .buttonStyle(.plain).disabled(agent.isAsking)
-                    }
-                }
-            }
-            HStack(spacing: 8) {
-                TextField("예: 배고파졌어, 30분밖에 없어", text: $question)
-                    .font(.system(size: 14)).foregroundStyle(.white).submitLabel(.send).focused($isTyping)
-                    .onSubmit { send() }
-                    .padding(.horizontal, 13).frame(height: 44)
-                    .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
-                Button { send() } label: {
-                    Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
-                        .frame(width: 44, height: 44).background(Color.teal.opacity(canSend ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 13))
-                }
-                .buttonStyle(.plain).disabled(!canSend).accessibilityLabel("바뀐 상황 보내기")
-            }
-        }
-        .padding(.top, 4)
-    }
-
-    private var canSend: Bool { !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !agent.isAsking }
-
-    private func send() {
-        guard canSend else { return }
-        onSay(question.trimmingCharacters(in: .whitespacesAndNewlines))
-        question = ""
-        isTyping = false
-    }
-
     // MARK: - 조각
 
     private func steps(_ reply: AgentReply) -> String {
@@ -530,5 +489,54 @@ struct AgentPicksView: View {
                 .background(isMain ? Color.teal : Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// 결과 아래에 늘 보이는 줄. 상황이 바뀌면 버튼이나 말로 알려 다시 추천받는다.
+struct SituationBar: View {
+    @ObservedObject var agent: AgentStore
+    let onEvent: (SituationEvent, String?) -> Void
+    let onSay: (String) -> Void
+
+    @State private var question = ""
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("상황이 바뀌었나요?").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(SituationEvent.buttons, id: \.self) { event in
+                        Button { onEvent(event, nil) } label: {
+                            Label(event.title, systemImage: event.symbol).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 13).frame(height: 40).background(Color.white.opacity(0.12), in: Capsule())
+                        }
+                        .buttonStyle(.plain).disabled(agent.isAsking)
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                TextField("예: 배고파졌어, 30분밖에 없어", text: $question)
+                    .font(.system(size: 14)).foregroundStyle(.white).submitLabel(.send).focused($isTyping)
+                    .onSubmit { send() }
+                    .padding(.horizontal, 13).frame(height: 44)
+                    .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+                Button { send() } label: {
+                    Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
+                        .frame(width: 44, height: 44).background(Color.teal.opacity(canSend ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 13))
+                }
+                .buttonStyle(.plain).disabled(!canSend).accessibilityLabel("바뀐 상황 보내기")
+            }
+        }
+        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 18)
+    }
+
+    private var canSend: Bool { !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !agent.isAsking }
+
+    private func send() {
+        guard canSend else { return }
+        onSay(question.trimmingCharacters(in: .whitespacesAndNewlines))
+        question = ""
+        isTyping = false
     }
 }
