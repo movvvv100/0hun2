@@ -83,7 +83,8 @@ class Ask(unittest.TestCase):
             if len(sent) == 1:
                 raise urllib.error.HTTPError("", 503, "busy", {}, io.BytesIO())
             return {"choices": [{"message": {"content": None, "tool_calls": [c, c]}}]}
-        step = gemini.make_model("s", ask.SPECS, post, sleep=lambda s: None)([{"role": "user", "content": "q"}], 10)
+        step = gemini.make_model("s", ask.SPECS, post)([{"role": "user", "content": "q"}], 10)
+        self.assertEqual([b["model"] for b in sent], list(gemini.MODELS[:2]))        # 붐비면 다음 모델로
         self.assertEqual((len(sent), step["tool"], step["raw"]["tool_calls"]), (2, "finish", [c]))
 
     def test_ollama_two_turns(self):

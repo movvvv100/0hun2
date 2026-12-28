@@ -10,7 +10,11 @@ import urllib.request
 import public_places
 
 URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-KEY_NAME, DEFAULT_MODEL = "GEMINI_API_KEY", "gemini-3.8-flash"
+KEY_NAME = "GEMINI_API_KEY"
+# 앞에서부터 쓰고, 붐비거나 늦으면 다음 것으로 넘어간다. GEMINI_MODEL을 정해 두면 그것을 맨 먼저 쓴다.
+# 2026-12-29에 재 보니 3.8-flash는 30초가 지나도 답이 없었고, 3.5-flash-lite는 1~2초에 답했다.
+MODELS = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash")
+ONE_TRY = 7       # 모델 하나를 기다리는 시간(초)
 
 
 def setting(name, default=""):
@@ -30,7 +34,10 @@ def _post(body, timeout):
         return json.load(r)
 
 
-def make_model(system, specs, post=_post, sleep=time.sleep):
+def make_model(system, specs, post=_post):
+    first = setting("GEMINI_MODEL")
+    names = list(dict.fromkeys([*([first] if first else []), *MODELS]))
+
     def step(messages, remaining):
         out = [{"role": "system", "content": system}]
         for m in messages:
@@ -40,17 +47,21 @@ def make_model(system, specs, post=_post, sleep=time.sleep):
                 out.append(m["raw"])
             else:
                 out.append({"role": "tool", "tool_call_id": m["id"], "content": json.dumps(m["content"], ensure_ascii=False)})
-        body = {"model": setting("GEMINI_MODEL", DEFAULT_MODEL), "messages": out, "reasoning_effort": "low",
-                "tool_choice": "auto", "tools": [{"type": "function", "function": s} for s in specs]}
+        body = {"messages": out, "reasoning_effort": "low",
+                "tool_choice": "auto", "tools": [{"type": "function", "function": f} for f in specs]}
         end = time.monotonic() + remaining
-        try:
-            data = post(body, remaining)
-        except urllib.error.HTTPError as e:
-            left = end - time.monotonic() - 1
-            if e.code not in (429, 500, 503) or left < 2:
-                raise
-            sleep(1)                            # 붐빌 때 한 번만 다시 시도
-            data = post(body, left)
+        while True:
+            left = end - time.monotonic()
+            last = len(names) == 1
+            try:
+                data = post({"model": names[0], **body}, left if last else min(left, ONE_TRY))
+                break                           # 되는 모델을 찾으면 이 대화가 끝날 때까지 그것만 쓴다
+            except (urllib.error.HTTPError, OSError) as e:
+                code = getattr(e, "code", None)
+                if last or code in (400, 401, 403) or end - time.monotonic() < 2:
+                    raise
+                print(f"[AI] {names[0]} {code or '늦음'}, 다음 모델로", flush=True)
+                names.pop(0)
         message = data["choices"][0]["message"]
         calls = message.get("tool_calls") or []
         if not calls:
