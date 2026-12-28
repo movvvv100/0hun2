@@ -321,6 +321,9 @@ final class AgentStore: ObservableObject {
 
     private func schedule(_ target: Going) async {
         guard let leaveBy = target.leaveBy else { return }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "demo") { return }       // 화면을 찍을 때 허락 창이 가리지 않게
+        #endif
         let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
         guard allowed, going == target else { return }
         for (id, date, title) in [(Self.noticeIDs[0], leaveBy.addingTimeInterval(-300), "5분 뒤에 나서야 해요"), (Self.noticeIDs[1], leaveBy, "지금 나서야 해요")] {

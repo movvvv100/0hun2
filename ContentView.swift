@@ -77,7 +77,7 @@ struct ContentView: View {
 
             VStack(spacing: 10) {
                 header
-                briefingPanel
+                if !showResults { briefingPanel }
                 Spacer()
                 if showResults {
                     resultsPanel
@@ -112,12 +112,12 @@ struct ContentView: View {
         }
         .onChange(of: radius) { _, newRadius in
             if showResults {
-                updateMapCamera(for: newRadius)
                 refreshPicksIfNeeded()
             }
         }
         .onChange(of: origin.version) { _, _ in resetForNewOrigin() }
-        .onChange(of: agent.route) { _, route in if let route { show(route) } }
+        .onChange(of: agent.route) { _, route in if route != nil { focusMap() } }
+        .onChange(of: agent.answerID) { _, _ in if showResults { focusMap() } }
         .sheet(isPresented: $showPrompt) {
             VisitPromptSheet(context: $visitContext, intent: $intent, speech: speech, origin: origin) {
                 exploreNearby(quick: !visitContext.isEmpty)
@@ -142,6 +142,7 @@ struct ContentView: View {
                     }
                 }
             }
+            .annotationTitles(.hidden)
             if showResults {
                 ForEach(Array((agent.reply?.places ?? []).enumerated()), id: \.element.id) { index, pick in
                     Marker(pick.name, monogram: Text("\(index + 1)"), coordinate: pick.coordinate).tint(.teal)
@@ -414,9 +415,9 @@ struct ContentView: View {
             let isTooClose = place.distance < 80
             let distance = isTooClose ? 90 + Double(index % 3) * 30 : Double(place.distance)
             let angle = isTooClose ? Double(index) * 2.4 : atan2(east, north)
-            // 처음 화면에서는 1m가 대략 1포인트다. 이름표 크기만큼 떨어져 있어야 읽을 수 있다. 가운데 출발점도 비워 둔다.
+            // 처음 화면에서는 2m가 대략 1포인트다. 이름표 크기만큼 떨어져 있어야 읽을 수 있다. 가운데 출발점도 비워 둔다.
             let spot = (north: cos(angle) * distance, east: sin(angle) * distance)
-            let isCrowded = taken.contains { abs($0.north - spot.north) < 34 && abs($0.east - spot.east) < 150 } || (abs(spot.north) < 34 && abs(spot.east) < 95)
+            let isCrowded = taken.contains { abs($0.north - spot.north) < 62 && abs($0.east - spot.east) < 300 } || (abs(spot.north) < 62 && abs(spot.east) < 170)
             if !isCrowded { taken.append(spot) }
             return PlaceTag(place: place, displayDistance: distance, angle: angle, spin: index % 2 == 0 ? 1 : -1, isCrowded: isCrowded)
         }
@@ -517,12 +518,27 @@ struct ContentView: View {
         }
     }
 
-    /// 가는 길이 결과 창에 가리지 않게, 길을 화면 위쪽에 놓는다.
-    private func show(_ route: MKRoute) {
-        var rect = route.polyline.boundingMapRect
-        let side = max(rect.size.width, rect.size.height, 1500)
-        rect = MKMapRect(x: rect.midX - side * 0.8, y: rect.midY - side * 0.9, width: side * 1.6, height: side * 3.2)
-        withAnimation(.easeInOut(duration: 0.55)) { mapPosition = .rect(rect) }
+    /// 결과 창 위로 남는 지도 부분에 출발점과 추천한 곳(또는 가는 길)이 모두 보이게 맞춘다.
+    private func focusMap() {
+        var rect = MKMapRect.null
+        if let route = agent.route {
+            rect = route.polyline.boundingMapRect
+        } else {
+            let places = agent.going.map { [$0.pick] } ?? agent.reply?.places ?? []
+            for coordinate in [agent.here?.coordinate ?? origin.coordinate] + places.map({ $0.coordinate }) {
+                rect = rect.union(MKMapRect(origin: MKMapPoint(coordinate), size: MKMapSize(width: 0, height: 0)))
+            }
+        }
+        guard !rect.isNull else { return }
+        let screen = UIScreen.main.bounds.size
+        let top = 150.0
+        let bottom = max(top + 120, Double(screen.height) - 590)      // 결과 창이 시작하는 높이
+        let smallest = 250 * MKMapPointsPerMeterAtLatitude(origin.coordinate.latitude)
+        // 화면 1포인트에 지도 몇 칸을 담을지
+        let scale = max(max(rect.width, smallest) / (Double(screen.width) - 110), max(rect.height, smallest * 0.4) / (bottom - top - 70))
+        let size = MKMapSize(width: Double(screen.width) * scale, height: Double(screen.height) * scale)
+        let area = MKMapRect(x: rect.midX - size.width / 2, y: rect.midY - ((top + bottom) / 2 + 12) * scale, width: size.width, height: size.height)
+        withAnimation(.easeInOut(duration: 0.55)) { mapPosition = .rect(area) }
     }
 
     private var resultsPanel: some View {
@@ -533,7 +549,10 @@ struct ContentView: View {
             agent: agent,
             speech: speech,
             onEvent: { event, target in ask(AgentStore.Question(event: event, target: target, isFollowUp: true)) },
-            onSay: { text in ask(AgentStore.Question(text: text, isFollowUp: true)) },
+            onSay: { text in
+                visitContext = text
+                ask(AgentStore.Question(text: text, isFollowUp: true))
+            },
             places: otherPlaces,
             isLoading: finder.isLoading,
             appleSearchFailed: finder.appleSearchFailed,
@@ -663,6 +682,7 @@ struct ContentView: View {
                 isSearching = false
                 if let asked = agent.appliedRadius { radius = asked }
                 showResults = true
+                focusMap()
                 if agent.reply == nil && !agent.isAsking {
                     ask(visitContext.isEmpty ? AgentStore.Question(event: .refresh, isFollowUp: true) : AgentStore.Question(text: visitContext))
                 }

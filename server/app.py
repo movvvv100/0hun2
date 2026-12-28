@@ -76,7 +76,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:      # JSON 오류와 ask.InvalidRequest
             return self.reply(422, {"message_code": "INVALID_REQUEST"})
         steps = " → ".join(f"{t['tool']}({t['count']})" for t in result["trace"])
-        print(f"[ASK] {'AI' if result['by'] == 'ai' else '규칙'} {len(result['picks'])}곳 {time.monotonic() - started:.1f}초 "
+        print(f"[ASK] {'AI' if result['by'] == 'ai' else '규칙'} {'코스' if result['course'] else str(len(result['picks'])) + '곳'} {time.monotonic() - started:.1f}초 "
               f"{result['message_code'] or ''} {steps}", flush=True)
         self.reply(200, result)
 
