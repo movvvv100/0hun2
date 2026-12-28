@@ -13,7 +13,8 @@ MAX_CALLS, DEADLINE_S = 5, 15
 def run(model, tools, request, clock=time.monotonic, deadline=DEADLINE_S):
     """model(messages, 남은 초) -> {"tool", "args", "id", "raw"} 또는 None(도구를 부르지 않음)"""
     messages, trace, seen, t0 = [{"role": "user", "content": request}], [], set(), clock()
-    for _ in range(MAX_CALLS):
+    nudged = False
+    while len(trace) < MAX_CALLS:
         remaining = deadline - (clock() - t0)
         if remaining <= 0:
             return "deadline", trace
@@ -22,8 +23,12 @@ def run(model, tools, request, clock=time.monotonic, deadline=DEADLINE_S):
         except Exception as e:                  # 키 오류, 시간 초과, 연결 끊김, 이상한 답
             print(f"[AI_ERROR] {type(e).__name__}: {e}", flush=True)
             return "ai_error", trace
-        if step is None:
-            return "no_call", trace
+        if step is None:                        # 말로만 답하면 한 번만 다시 알려 준다
+            if nudged:
+                return "no_call", trace
+            nudged = True
+            messages.append({"role": "user", "content": "말로 답하지 말고 도구를 부를 것. 다 찾았으면 finish로 고를 것."})
+            continue
         name, args = step["tool"], step["args"]
         row = {"tool": name, "count": None}
         trace.append(row)

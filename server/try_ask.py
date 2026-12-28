@@ -3,7 +3,9 @@ import sys
 import time
 
 import ask
+import gemini
 
+print("AI:", gemini.setting("AI_PROVIDER", "gemini"))
 for text in sys.argv[1:] or ["한 시간 반 정도 조용히 작업할 곳", "40분 남았는데 배고파", "비 오는데 책 읽을 곳"]:
     t = time.perf_counter()
     r = ask.ask({"text": text, "lat": 37.5299, "lon": 126.9648, "fixed_minutes": None, "fixed_kind": None})

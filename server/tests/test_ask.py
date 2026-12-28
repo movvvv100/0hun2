@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app, ask, gemini, public_places
+import app, ask, gemini, local_ai, public_places
 
 AT = datetime(2026, 12, 28, 14, 30, tzinfo=ask.KST)
 SHOPS = [{"id": "near", "name": "가까운 카페", "kind": "cafe", "lat": 37.5308, "lon": 126.9648, "address": ""},
@@ -31,6 +31,14 @@ class Ask(unittest.TestCase):
     def test_past_clock_is_returned_to_ai(self):
         r = play(find(until="03:10"), find(until="15:10"), pick("near"))
         self.assertEqual([t["result"] for t in r["trace"]], ["error", "ok", "ok"])
+
+    def test_invented_time_and_unchecked_claims_are_removed(self):
+        quiet = call("finish", picks=[{"id": "near", "reason": "조용한 곳이라 책 읽기 좋다"}])
+        r = play(find(available_minutes=120), quiet, req={**REQ, "text": "비 오는데 분위기 있게 책 읽을 곳"})
+        self.assertIsNone(r["intent"]["max_minutes"])
+        self.assertNotIn("조용", r["picks"][0]["reason"])
+        for said in ("한 시간 반 작업", "40분 남았어", "세 시 기차", "삼십 분"):
+            self.assertTrue(ask.SAYS_TIME.search(said), said)
 
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
@@ -68,6 +76,17 @@ class Ask(unittest.TestCase):
             return {"choices": [{"message": {"content": None, "tool_calls": [c, c]}}]}
         step = gemini.make_model("s", ask.SPECS, post, sleep=lambda s: None)([{"role": "user", "content": "q"}], 10)
         self.assertEqual((len(sent), step["tool"], step["raw"]["tool_calls"]), (2, "finish", [c]))
+
+    def test_ollama_two_turns(self):
+        calls = [("search_places", {"kind": "work", "radius": 1000}), None, ("finish", {"picks": [{"id": "near", "reason": "가까워요"}]})]
+        sent = []
+        def post(body, timeout):
+            sent.append(json.loads(json.dumps(body)))
+            c = calls[len(sent) - 1]
+            return {"message": {"role": "assistant", "content": "", **({"tool_calls": [{"function": {"name": c[0], "arguments": c[1]}}]} if c else {})}}
+        r = ask.ask(REQ, model=local_ai.make_model(ask.SYSTEM, ask.SPECS, post), search=lambda *a: (SHOPS, False), now=AT)
+        self.assertEqual((r["status"], [t["tool"] for t in r["trace"]]), ("ok", ["search_places", "finish"]))
+        self.assertEqual([m["role"] for m in sent[2]["messages"]], ["system", "user", "assistant", "tool", "user"])
 
     def test_http(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)

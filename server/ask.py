@@ -6,16 +6,22 @@ AI가 정하는 것: 무엇을 찾을지, 부족하면 어떻게 바꿔 다시 �
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime, timedelta, timezone
 
 import agent
 import gemini
+import local_ai
 import public_places
 
 KST = timezone(timedelta(hours=9))
 KINDS = ("any", "work", "meal", "coffee", "see")
 RADII = (200, 500, 1000)
 SHOWN = 20
+# 문장에 시간 이야기가 있는지. 없는데 AI가 시간을 지어내면 무시한다.
+SAYS_TIME = re.compile(r"\d|시간|[십오]\s*분|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*시")
+# 확인하지 않은 사실. AI가 쓰면 코드가 아는 사실만으로 바꾼다.
+UNCHECKED = re.compile(r"조용|차분|한적|고요|영업|열려|문을 연|저렴|싸|가격|맛있|맛집|유명|인기|넓|편안|쾌적|콘센트|와이파이")
 
 SYSTEM = """너는 낯선 동네에서 남은 시간 안에 다녀올 곳을 찾아 주는 도우미다.
 1. 문장을 읽고 search_places를 부른다. kind: work=작업·공부, meal=식사, coffee=카페·쉬기·대화, see=구경·도서관, any=모르겠을 때.
@@ -67,6 +73,14 @@ def minutes_until(text, now):
     return left
 
 
+def _reason(text, place):
+    text = str(text).strip()[:120]
+    if text and not UNCHECKED.search(text):
+        return text
+    stay = "" if place["stay_minutes"] is None else f", 최대 {place['stay_minutes']}분 머물 수 있어요"
+    return f"걸어서 약 {place['walk_minutes']}분{stay or '이에요'}"
+
+
 def _validate(req):
     fields = {"text", "lat", "lon", "fixed_minutes", "fixed_kind"}
     if not isinstance(req, dict) or set(req) != fields:
@@ -89,7 +103,10 @@ def ask(req, model=None, search=public_places.search, now=None):
     now = now or datetime.now(KST)
     state = {"minutes": fixed_minutes, "kind": fixed_kind, "budget": None, "quiet": False, "exclude_cafe": False,
              "radius": None, "found": {}, "picks": []}
-    if model is None:
+    deadline = agent.DEADLINE_S
+    if model is None and gemini.setting("AI_PROVIDER") == "ollama":
+        model, deadline = local_ai.make_model(SYSTEM, SPECS), local_ai.DEADLINE_S
+    elif model is None:
         if not gemini.setting(gemini.KEY_NAME):
             return _reply("unavailable", "NO_AI_KEY", state, [])
         model = gemini.make_model(SYSTEM, SPECS)
@@ -99,6 +116,8 @@ def ask(req, model=None, search=public_places.search, now=None):
             raise ValueError(f"kind는 {KINDS}, radius는 {RADII} 중 하나")
         if fixed_kind and kind != fixed_kind:
             raise ValueError(f"사용자가 직접 {fixed_kind}을 골랐으므로 바꿀 수 없음")
+        if not SAYS_TIME.search(text):
+            until = available_minutes = None
         limits = [state["minutes"], minutes_until(until, now) if until else None]
         if available_minutes is not None:
             if available_minutes < 1:
@@ -140,13 +159,13 @@ def ask(req, model=None, search=public_places.search, now=None):
                                                 state["minutes"] - state["found"][i]["walk_minutes"] * 2 - 7 >= 10)
         if not 1 <= len(ids) <= 3 or len(set(ids)) != len(ids) or not all(ok(i) for i in ids):
             raise ValueError("목록에 있고 시간이 되는 id로 1~3곳을 고를 것")
-        state["picks"] = [{**state["found"][p["id"]], "reason": str(p["reason"]).strip()[:120]} for p in picks]
+        state["picks"] = [{**state["found"][p["id"]], "reason": _reason(p["reason"], state["found"][p["id"]])} for p in picks]
         return {"count": len(ids)}
 
     chosen = [f"사용자가 직접 고른 시간: {fixed_minutes}분"] if fixed_minutes else []
     chosen += [f"사용자가 직접 고른 목적: {fixed_kind}"] if fixed_kind else []
     request = "\n".join([f"지금 시각: {now:%H:%M}", *chosen, f"요청: {text}"])
-    stop, trace = agent.run(model, {"search_places": search_places, "finish": finish}, request)
+    stop, trace = agent.run(model, {"search_places": search_places, "finish": finish}, request, deadline=deadline)
     if state["picks"]:
         return _reply("ok", None, state, trace)
     if state.get("source_error"):
