@@ -21,7 +21,7 @@ jobs:
       - name: 빌드
         run: >
           xcodebuild build -project LOCALMATE.xcodeproj -target LOCALMATE
-          -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO SYMROOT=build
+          -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO SYMROOT=build SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG
       - name: 화면 찍기
         run: bash server/tests/screens.sh
       - uses: actions/upload-artifact@v4

@@ -13,6 +13,8 @@ private struct PlaceTag: Identifiable {
     let displayDistance: Double
     let angle: Double
     let spin: Double
+    /// 이름이 다른 이름표와 겹치는지. 겹치면 빨려 들어올 때만 보여 준다.
+    let isCrowded: Bool
     var phase: TagPhase = .idle
     var flightStartedAt: Double = 0
 
@@ -404,17 +406,19 @@ struct ContentView: View {
 
     private func makeTags(from places: [FoundPlace]) -> [PlaceTag] {
         let latitudeScale = cos(origin.coordinate.latitude * .pi / 180)
+        var taken: [(north: Double, east: Double)] = []
         return places.enumerated().map { index, place in
             let north = place.latitude - origin.coordinate.latitude
             let east = (place.longitude - origin.coordinate.longitude) * latitudeScale
             // 같은 건물에 모인 곳은 이름이 겹치므로 화면에서만 둥글게 벌려 놓는다.
             let isTooClose = place.distance < 80
-            return PlaceTag(
-                place: place,
-                displayDistance: isTooClose ? 90 + Double(index % 3) * 30 : Double(place.distance),
-                angle: isTooClose ? Double(index) * 2.4 : atan2(east, north),
-                spin: index % 2 == 0 ? 1 : -1
-            )
+            let distance = isTooClose ? 90 + Double(index % 3) * 30 : Double(place.distance)
+            let angle = isTooClose ? Double(index) * 2.4 : atan2(east, north)
+            // 처음 화면에서는 1m가 대략 1포인트다. 이름표 크기만큼 떨어져 있어야 읽을 수 있다. 가운데 출발점도 비워 둔다.
+            let spot = (north: cos(angle) * distance, east: sin(angle) * distance)
+            let isCrowded = taken.contains { abs($0.north - spot.north) < 34 && abs($0.east - spot.east) < 150 } || (abs(spot.north) < 34 && abs(spot.east) < 95)
+            if !isCrowded { taken.append(spot) }
+            return PlaceTag(place: place, displayDistance: distance, angle: angle, spin: index % 2 == 0 ? 1 : -1, isCrowded: isCrowded)
         }
     }
 
@@ -462,7 +466,8 @@ struct ContentView: View {
 
     private func isTagVisible(_ item: PlaceTag) -> Bool {
         if showResults || item.phase == .done { return false }
-        return item.phase == .flying || item.place.distance <= radius + 300
+        if item.phase == .flying { return true }
+        return !item.isCrowded && item.place.distance <= radius + 300
     }
 
     private func tagOpacity(_ item: PlaceTag, progress: Double) -> Double {
