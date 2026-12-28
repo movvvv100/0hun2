@@ -1,0 +1,93 @@
+"""찾은 가게에 순위를 매긴다. 규칙으로 고를 때도, AI에게 후보를 보여 줄 때도 이 순서를 쓴다."""
+from __future__ import annotations
+
+import datetime
+import json
+import math
+import urllib.parse
+import urllib.request
+
+import hours
+import public_places
+import quality
+import weather
+
+KST = datetime.timezone(datetime.timedelta(hours=9))
+RADII = (200, 500, 1000)
+PACE, BUFFER = 67, 7        # 1분에 걷는 거리(m), 돌아올 때 남겨 두는 시간(분). PlaceFinder.swift와 같다
+
+
+def conditions(**changed):
+    return {"kind": "any", "min_minutes": None, "max_minutes": None, "budget_krw": None, "quiet": False,
+            "excludes_cafe": False, "radius_m": 1000, "keywords": [], "exclude_place_ids": [], **changed}
+
+
+def walk_minutes(distance):
+    return max(1, math.ceil(distance * 1.3 / PACE))
+
+
+def fetch_weather(lat, lon, opener=None):
+    """Open-Meteo. 키가 필요 없다. 위치는 소수 둘째 자리까지만 보낸다."""
+    q = urllib.parse.urlencode({"latitude": f"{lat:.2f}", "longitude": f"{lon:.2f}", "current": "temperature_2m,precipitation,weather_code"})
+    with (opener or urllib.request.urlopen)(f"https://api.open-meteo.com/v1/forecast?{q}", timeout=5) as r:
+        now = json.load(r)["current"]
+    code = int(now["weather_code"])
+    snow = code in (71, 73, 75, 77, 85, 86)
+    rain = not snow and (float(now["precipitation"]) > 0 or 51 <= code <= 67 or 80 <= code <= 82 or code >= 95)
+    return {"temperature_c": round(float(now["temperature_2m"])), "sky": "눈" if snow else "비" if rain else "비 없음"}
+
+
+def sky_of(lat, lon):
+    return weather.now(lat, lon, fetch_weather)
+
+
+def rank(places, lat, lon, c, now, sky=None):
+    """목적에 맞는 정도 60%, 가까움 40%. 시각, 날씨, 남은 시간, 예산에 따라 맞는 정도를 낮춘다(quality.py)."""
+    found = []
+    for p in places:
+        d = round(public_places.meters(lat, lon, p["lat"], p["lon"]))
+        text = public_places.plain(p["name"] + (p.get("category") or ""))
+        if (d > c["radius_m"] or p["id"] in c["exclude_place_ids"] or (c["excludes_cafe"] and p["kind"] == "cafe")
+                or c["keywords"] and not any(public_places.plain(k) in text for k in c["keywords"])):
+            continue
+        walk = walk_minutes(d)
+        seen = hours.at_minute(p.get("hours"), now, walk)
+        is_open = seen["open"] if seen else None
+        fits, doubt = quality.now_fits({**p, "open": is_open}, now + datetime.timedelta(minutes=walk), sky)
+        fit = fits[c["kind"]]
+        if not fit:
+            continue
+        fit += 0.2 if c["quiet"] and p["kind"] in ("study", "library", "park", "book") else 0
+        fit -= 0.35 if c["budget_krw"] and quality.USUAL_COST.get(p.get("category"), 0) > c["budget_krw"] else 0
+        stay, need = None, quality.need(p)
+        if c["max_minutes"]:
+            stay = c["max_minutes"] - walk * 2 - BUFFER
+            if is_open and seen["until"] is not None:
+                stay = min(stay, seen["until"])
+            if stay < max(10, (c["min_minutes"] or 0) // 2) or (need >= 60 and stay < need):
+                continue
+            fit -= 0.4 if stay < need else 0
+        score = 0.6 * fit + 0.4 * math.exp(-d / 600) - (1 if is_open is False else 0)
+        found.append((-score, p["id"], {**p, "score": score, "distance": d, "walk_minutes": walk, "stay_minutes": stay, "likely_closed": doubt,
+                                        "open": is_open, "hours_today": seen["today"] if seen else None}))
+    found.sort(key=lambda x: x[:2])
+    # 큰 건물이나 체인 하나가 목록을 다 차지하지 않게 한다.
+    spots, chains, front, rest = {}, {}, [], []
+    for _, _, p in found:
+        spot, chain = (round(p["lat"], 4), round(p["lon"], 4)), quality.chain(p["name"]) or p["id"]
+        spots[spot], chains[chain] = spots.get(spot, 0) + 1, chains.get(chain, 0) + 1
+        (front if spots[spot] <= 3 and (chains[chain] <= 2 or c["keywords"]) else rest).append(p)
+    return front + rest
+
+
+def varied(ranked, c, count=3):
+    """비슷한 곳 셋보다 서로 다른 선택지를 준다. 다만 훨씬 덜 맞는 곳을 종류가 다르다고 고르지는 않는다.
+    닫혔거나 닫았을 것 같은 곳도 고르지 않는다."""
+    good = [p for p in ranked if p["open"] is not False and not p["likely_closed"]]
+    out, seen = [], set()
+    for p in good:
+        key = (p["kind"], p.get("category") if p["kind"] in ("restaurant", "culture") else None)
+        if p["score"] >= good[0]["score"] - 0.22 and (key not in seen or c["keywords"]):
+            seen.add(key)
+            out.append(p)
+    return (out + [p for p in good if p not in out])[:count]

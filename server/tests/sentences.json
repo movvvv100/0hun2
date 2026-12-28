@@ -1,0 +1,901 @@
+[
+ {
+  "text": "기차 시간까지 한 시간 반 남았는데 노트북 펼 데 있어?",
+  "base": {},
+  "want": {
+   "kind": "work",
+   "max_minutes": 90
+  }
+ },
+ {
+  "text": "친구 기다리는 동안 30분만 앉아 있을 곳",
+  "base": {},
+  "want": {
+   "kind": "coffee",
+   "max_minutes": 30
+  }
+ },
+ {
+  "text": "4시 20분에 미팅인데 그 전에 간단히 요기하고 싶어",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "max_minutes": 80
+  }
+ },
+ {
+  "text": "비 오는데 가까운 데서 커피 마시고 싶다",
+  "base": {},
+  "want": {
+   "kind": "coffee",
+   "radius_m": 500
+  }
+ },
+ {
+  "text": "라멘 말고 국밥",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "국밥",
+   "hasnt": "라멘"
+  }
+ },
+ {
+  "text": "다리 아파서 멀리는 못 가",
+  "base": {},
+  "want": {
+   "radius_m": 500
+  }
+ },
+ {
+  "text": "좀 멀어도 괜찮으니까 전시 보고 싶어",
+  "base": {
+   "radius_m": 500
+  },
+  "want": {
+   "kind": "see",
+   "radius_m": 1000
+  }
+ },
+ {
+  "text": "매운 거 말고 따뜻한 국물 먹고 싶어",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "국"
+  }
+ },
+ {
+  "text": "혼밥하기 좋은 데",
+  "base": {},
+  "want": {
+   "kind": "meal"
+  }
+ },
+ {
+  "text": "아이랑 갈 만한 곳",
+  "base": {},
+  "want": {
+   "kind": "any"
+  }
+ },
+ {
+  "text": "2시간 정도 책 읽고 싶어",
+  "base": {},
+  "want": {
+   "max_minutes": 120,
+   "quiet": true
+  }
+ },
+ {
+  "text": "줌 회의 해야 하는데 1시간짜리야",
+  "base": {},
+  "want": {
+   "kind": "work",
+   "max_minutes": 60
+  }
+ },
+ {
+  "text": "저녁 먹을 데 추천해줘 2만원 이하로",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "budget_krw": 20000
+  }
+ },
+ {
+  "text": "술 한잔 하기 전에 시간 때울 곳 40분",
+  "base": {},
+  "want": {
+   "max_minutes": 40
+  }
+ },
+ {
+  "text": "돈까스 땡긴다",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "돈까스"
+  }
+ },
+ {
+  "text": "디저트 맛있는 데",
+  "base": {},
+  "want": {
+   "kind": "coffee"
+  }
+ },
+ {
+  "text": "잠깐 산책할 만한 데 있을까 20분",
+  "base": {},
+  "want": {
+   "kind": "see",
+   "max_minutes": 20
+  }
+ },
+ {
+  "text": "30분 뒤에 출발해야 해",
+  "base": {},
+  "want": {
+   "max_minutes": 30
+  }
+ },
+ {
+  "text": "시간 많아 천천히 구경할래",
+  "base": {
+   "max_minutes": 60
+  },
+  "want": {
+   "kind": "see",
+   "max_minutes": null
+  }
+ },
+ {
+  "text": "일이 빨리 끝나서 두 시간 비었어",
+  "base": {},
+  "want": {
+   "max_minutes": 120
+  }
+ },
+ {
+  "text": "카페는 많이 갔으니까 다른 거",
+  "base": {
+   "kind": "coffee"
+  },
+  "want": {
+   "excludes_cafe": true
+  }
+ },
+ {
+  "text": "스벅 가고 싶어",
+  "base": {},
+  "want": {
+   "kind": "coffee",
+   "has": "스타벅스"
+  }
+ },
+ {
+  "text": "공부하다가 배고파졌어",
+  "base": {
+   "kind": "work"
+  },
+  "want": {
+   "kind": "meal"
+  }
+ },
+ {
+  "text": "밥은 먹었고 커피나 한잔",
+  "base": {},
+  "want": {
+   "kind": "coffee"
+  }
+ },
+ {
+  "text": "점심은 먹었으니 구경할 곳",
+  "base": {},
+  "want": {
+   "kind": "see"
+  }
+ },
+ {
+  "text": "5분 거리 안에서 밥 먹을 데",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "max_minutes": null,
+   "radius_m": [
+    200,
+    500
+   ]
+  }
+ },
+ {
+  "text": "1시간 안에 다녀올 수 있는 박물관",
+  "base": {},
+  "want": {
+   "kind": "see",
+   "max_minutes": 60
+  }
+ },
+ {
+  "text": "떡볶이랑 순대",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "떡볶이"
+  }
+ },
+ {
+  "text": "시원한 데서 쉬고 싶어",
+  "base": {},
+  "want": {
+   "kind": "coffee"
+  }
+ },
+ {
+  "text": "너무 추워 바로 앞에 들어갈 데 없나",
+  "base": {},
+  "want": {
+   "radius_m": [
+    200,
+    500
+   ]
+  }
+ },
+ {
+  "text": "한시간반 정도 과제할 곳",
+  "base": {},
+  "want": {
+   "kind": "work",
+   "max_minutes": 90
+  }
+ },
+ {
+  "text": "브런치",
+  "base": {},
+  "want": {
+   "kind": "meal"
+  }
+ },
+ {
+  "text": "삼겹살에 만오천원 정도",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "budget_krw": 15000
+  }
+ },
+ {
+  "text": "영화 볼까",
+  "base": {},
+  "want": {
+   "kind": "see",
+   "has": "영화관"
+  }
+ },
+ {
+  "text": "그냥 아무거나 괜찮아",
+  "base": {
+   "kind": "meal"
+  },
+  "want": {
+   "kind": "any"
+  }
+ },
+ {
+  "text": "시장 구경하고 싶어 1시간",
+  "base": {},
+  "want": {
+   "kind": "see",
+   "max_minutes": 60,
+   "has": "시장"
+  }
+ },
+ {
+  "text": "조용하지 않아도 돼 커피",
+  "base": {
+   "quiet": true
+  },
+  "want": {
+   "kind": "coffee",
+   "quiet": false
+  }
+ },
+ {
+  "text": "예산 상관없어 맛있는 거",
+  "base": {
+   "budget_krw": 10000
+  },
+  "want": {
+   "kind": "meal",
+   "budget_krw": null
+  }
+ },
+ {
+  "text": "면 요리 먹고 싶어",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "국수"
+  }
+ },
+ {
+  "text": "열차가 50분 지연됐대",
+  "base": {},
+  "want": {
+   "max_minutes": 50
+  }
+ },
+ {
+  "text": "버스 올 때까지 25분 남음",
+  "base": {},
+  "want": {
+   "max_minutes": 25
+  }
+ },
+ {
+  "text": "면접 끝나고 한 시간쯤 떠서 커피숍 찾는 중",
+  "base": {},
+  "want": {
+   "kind": "coffee",
+   "max_minutes": 60
+  }
+ },
+ {
+  "text": "노트북 배터리 없어서 콘센트 있는 데 필요",
+  "base": {},
+  "want": {
+   "kind": "work"
+  }
+ },
+ {
+  "text": "비 맞기 싫은데 가까운 실내 어디 없나",
+  "base": {},
+  "want": {
+   "radius_m": 500
+  }
+ },
+ {
+  "text": "김치찌개 먹고 싶다",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "찌개"
+  }
+ },
+ {
+  "text": "피자는 싫고 파스타",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "파스타",
+   "hasnt": "피자"
+  }
+ },
+ {
+  "text": "6시 반 공연 전에 저녁",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "max_minutes": 210
+  }
+ },
+ {
+  "text": "여자친구랑 데이트할 만한 곳",
+  "base": {},
+  "want": {
+   "kind": "see"
+  }
+ },
+ {
+  "text": "부모님 모시고 한정식",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "백반"
+  }
+ },
+ {
+  "text": "이미 점심 먹었어요 구경할 거 추천",
+  "base": {},
+  "want": {
+   "kind": "see"
+  }
+ },
+ {
+  "text": "걸어서 10분 안쪽으로 국수집",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "국수",
+   "max_minutes": null,
+   "radius_m": [
+    500
+   ]
+  }
+ },
+ {
+  "text": "한시간 정도 수다 떨 데",
+  "base": {},
+  "want": {
+   "kind": "coffee",
+   "max_minutes": 60
+  }
+ },
+ {
+  "text": "만원 이하 점심",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "budget_krw": 10000
+  }
+ },
+ {
+  "text": "8천원으로 먹을 수 있는 거",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "budget_krw": 8000
+  }
+ },
+ {
+  "text": "시험공부 3시간",
+  "base": {},
+  "want": {
+   "kind": "work",
+   "max_minutes": 180
+  }
+ },
+ {
+  "text": "캐리어 끌고 있어서 오래 못 걸어요",
+  "base": {},
+  "want": {
+   "radius_m": [
+    200,
+    500
+   ]
+  }
+ },
+ {
+  "text": "커피 말고 술 말고 그냥 바람 쐬고 싶어",
+  "base": {},
+  "want": {
+   "kind": "see"
+  }
+ },
+ {
+  "text": "투썸 어디 있어",
+  "base": {},
+  "want": {
+   "kind": "coffee",
+   "has": "투썸"
+  }
+ },
+ {
+  "text": "햄버거 빨리 먹고 갈래 20분",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "버거",
+   "max_minutes": 20
+  }
+ },
+ {
+  "text": "미술관 갔다가 시간 남으면 쉬기",
+  "base": {},
+  "want": {
+   "kind": "see",
+   "has": "미술관"
+  }
+ },
+ {
+  "text": "서점에서 시간 보내고 싶어",
+  "base": {},
+  "want": {
+   "kind": "see",
+   "has": "서점"
+  }
+ },
+ {
+  "text": "급한 전화 받아야 해서 조용한 곳",
+  "base": {},
+  "want": {
+   "quiet": true
+  }
+ },
+ {
+  "text": "기차 1시간 반 뒤",
+  "base": {},
+  "want": {
+   "max_minutes": 90
+  }
+ },
+ {
+  "text": "회 한 접시",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "횟집"
+  }
+ },
+ {
+  "text": "이제 배불러 산책이나 하자",
+  "base": {
+   "kind": "meal",
+   "keywords": [
+    "라멘"
+   ]
+  },
+  "want": {
+   "kind": "see",
+   "has": "공원"
+  }
+ },
+ {
+  "text": "시간이 20분으로 줄었어",
+  "base": {
+   "kind": "meal",
+   "max_minutes": 60
+  },
+  "want": {
+   "kind": "meal",
+   "max_minutes": 20
+  }
+ },
+ {
+  "text": "생각보다 시간 넉넉해졌어",
+  "base": {
+   "kind": "coffee",
+   "max_minutes": 30
+  },
+  "want": {
+   "kind": "coffee",
+   "max_minutes": null
+  }
+ },
+ {
+  "text": "좀 더 가까운 데 없어?",
+  "base": {
+   "kind": "coffee"
+  },
+  "want": {
+   "kind": "coffee",
+   "radius_m": 500
+  }
+ },
+ {
+  "text": "메뉴 상관없이 밥집",
+  "base": {
+   "kind": "meal",
+   "keywords": [
+    "라멘"
+   ]
+  },
+  "want": {
+   "kind": "meal",
+   "hasnt": "라멘"
+  }
+ },
+ {
+  "text": "카페 지겨워 다른 거 하자",
+  "base": {
+   "kind": "coffee"
+  },
+  "want": {
+   "excludes_cafe": true
+  }
+ },
+ {
+  "text": "비싼 데 말고 분식",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "분식"
+  }
+ },
+ {
+  "text": "두 시간 뒤에 친구 만나 그때까지 과제",
+  "base": {},
+  "want": {
+   "kind": "work",
+   "max_minutes": 120
+  }
+ },
+ {
+  "text": "추운데 따뜻한 거 마시고 싶어",
+  "base": {},
+  "want": {
+   "kind": "coffee"
+  }
+ },
+ {
+  "text": "애가 배고프대",
+  "base": {},
+  "want": {
+   "kind": "meal"
+  }
+ },
+ {
+  "text": "산낙지 먹어보고 싶어",
+  "base": {},
+  "want": {
+   "kind": "meal"
+  }
+ },
+ {
+  "text": "오후 5시까지 자리 잡고 일해야 돼",
+  "base": {},
+  "want": {
+   "kind": "work",
+   "max_minutes": 120
+  }
+ },
+ {
+  "text": "전망 좋은 데",
+  "base": {},
+  "want": {
+   "kind": "see"
+  }
+ },
+ {
+  "text": "만화방이나 갈까",
+  "base": {},
+  "want": {
+   "kind": "see"
+  }
+ },
+ {
+  "text": "치맥",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "치킨"
+  }
+ },
+ {
+  "text": "여기 뭐가 유명해?",
+  "base": {},
+  "want": {
+   "kind": "any"
+  }
+ },
+ {
+  "text": "KTX 타기 전에 45분 비는데 따뜻한 데서 기다릴래",
+  "base": {},
+  "want": {
+   "kind": "coffee",
+   "max_minutes": 45
+  }
+ },
+ {
+  "text": "친구가 30분 늦는대",
+  "base": {},
+  "want": {
+   "max_minutes": 30
+  }
+ },
+ {
+  "text": "오늘 저녁 회 어때",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "횟집"
+  }
+ },
+ {
+  "text": "과제 마감이라 급하게 앉을 자리 필요",
+  "base": {},
+  "want": {
+   "kind": "work"
+  }
+ },
+ {
+  "text": "칼국수나 수제비",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "국수"
+  }
+ },
+ {
+  "text": "7시까지 시간 때워야 돼",
+  "base": {},
+  "want": {
+   "max_minutes": 240
+  }
+ },
+ {
+  "text": "전시회 하나 보고 갈까 하는데 두시간 있음",
+  "base": {},
+  "want": {
+   "kind": "see",
+   "max_minutes": 120
+  }
+ },
+ {
+  "text": "배부른데 디저트 배는 따로 있지",
+  "base": {},
+  "want": {
+   "kind": "coffee"
+  }
+ },
+ {
+  "text": "술집 말고 조용한 밥집",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "quiet": true
+  }
+ },
+ {
+  "text": "걷기엔 덥고 지하철역 근처로",
+  "base": {},
+  "want": {
+   "radius_m": [
+    200,
+    500
+   ]
+  }
+ },
+ {
+  "text": "만이천원 정도로 한끼",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "budget_krw": 12000
+  }
+ },
+ {
+  "text": "소화시킬 겸 걸을 만한 데",
+  "base": {},
+  "want": {
+   "kind": "see"
+  }
+ },
+ {
+  "text": "이력서 고쳐야 해",
+  "base": {},
+  "want": {
+   "kind": "work"
+  }
+ },
+ {
+  "text": "중국음식 땡겨",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "중"
+  }
+ },
+ {
+  "text": "햇빛 좋은데 공원 가자",
+  "base": {},
+  "want": {
+   "kind": "see",
+   "has": "공원"
+  }
+ },
+ {
+  "text": "혼자 1시간 정도 있기 좋은 카페",
+  "base": {},
+  "want": {
+   "kind": "coffee",
+   "max_minutes": 60
+  }
+ },
+ {
+  "text": "라떼 맛집",
+  "base": {},
+  "want": {
+   "kind": "coffee"
+  }
+ },
+ {
+  "text": "동네 서점 구경",
+  "base": {},
+  "want": {
+   "kind": "see",
+   "has": "서점"
+  }
+ },
+ {
+  "text": "졸려 죽겠어 커피",
+  "base": {},
+  "want": {
+   "kind": "coffee"
+  }
+ },
+ {
+  "text": "예산 5천원",
+  "base": {
+   "kind": "coffee"
+  },
+  "want": {
+   "kind": "coffee",
+   "budget_krw": 5000
+  }
+ },
+ {
+  "text": "회의가 밀려서 1시간 더 생겼어",
+  "base": {
+   "kind": "coffee"
+  },
+  "want": {
+   "kind": "coffee",
+   "max_minutes": 60
+  }
+ },
+ {
+  "text": "밥부터 먹자",
+  "base": {
+   "kind": "see"
+  },
+  "want": {
+   "kind": "meal"
+  }
+ },
+ {
+  "text": "작업 끝났어 이제 놀 거리",
+  "base": {
+   "kind": "work"
+  },
+  "want": {
+   "kind": "see"
+  }
+ },
+ {
+  "text": "찜닭 2인",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "닭"
+  }
+ },
+ {
+  "text": "빵 냄새 나는 데",
+  "base": {},
+  "want": {
+   "kind": "coffee",
+   "has": "빵"
+  }
+ },
+ {
+  "text": "90분 이내로 다녀올 수 있는 데",
+  "base": {},
+  "want": {
+   "kind": "any",
+   "max_minutes": 90
+  }
+ },
+ {
+  "text": "도서관 있어?",
+  "base": {},
+  "want": {
+   "kind": "work",
+   "has": "도서관"
+  }
+ },
+ {
+  "text": "줄 안 서는 식당",
+  "base": {},
+  "want": {
+   "kind": "meal"
+  }
+ },
+ {
+  "text": "샐러드 같은 가벼운 거",
+  "base": {},
+  "want": {
+   "kind": "meal",
+   "has": "샐러드"
+  }
+ },
+ {
+  "text": "오후 4시 반 수업 전까지 공부",
+  "base": {},
+  "want": {
+   "kind": "work",
+   "max_minutes": 90
+  }
+ }
+]

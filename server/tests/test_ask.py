@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app, ask, gemini, local_ai, public_places
+import app, ask, gemini, local_ai, public_places, ranking
 
 AT = datetime(2026, 12, 28, 14, 30, tzinfo=ask.KST)
 SHOPS = [{"id": "near", "name": "가까운 카페", "kind": "cafe", "lat": 37.5308, "lon": 126.9648, "address": ""},
@@ -18,8 +18,14 @@ pick = lambda *ids: call("finish", picks=[{"id": i, "reason": "가까워요"} fo
 
 def play(*steps, req=REQ, shops=SHOPS):
     left = iter(steps)
-    search = lambda *a: (shops if a[3] != "meal" else [], False)
-    return ask.ask(req, model=lambda m, t: next(left, None), search=search, now=AT)
+    return ask.ask(req, model=lambda m, t: next(left, None), search=lambda *a: shops, now=AT, sky_of=lambda *a: None)
+
+
+def fast(text="", before=None, event=None, shops=SHOPS, now=AT, **more):
+    """앱이 하는 것처럼 앞의 답을 다음 요청에 넣는다."""
+    state = {"before": {**before["intent"], "radius_m": before["radius"], "exclude_place_ids": before["excluded"]},
+             "shown": [{"id": p["id"], "name": p["name"]} for p in before["picks"]]} if before else {}
+    return ask.ask({**REQ, "text": text, "mode": "fast", "event": event, **state, **more}, search=lambda *a: shops, now=now, sky_of=lambda *a: None)
 
 
 class Ask(unittest.TestCase):
@@ -42,16 +48,17 @@ class Ask(unittest.TestCase):
 
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
-        self.assertEqual([t["count"] for t in r["trace"]], [0, 2, 1])
+        self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다
 
     def test_time_never_grows_and_far_place_is_dropped(self):
         r = play(find(available_minutes=200), pick("far"), pick("near"), req={**REQ, "fixed_minutes": 30})
         self.assertEqual((r["intent"]["max_minutes"], [p["id"] for p in r["picks"]]), (30, ["near"]))
         r = play(find(), find(available_minutes=30, radius=500), pick("far"))
-        self.assertEqual(r["picks"], [])
+        self.assertNotIn("far", [p["id"] for p in r["picks"]])
 
     def test_made_up_place_is_rejected(self):
-        self.assertEqual(play(find(), pick("없는 곳"))["status"], "empty")
+        r = play(find(), pick("없는 곳"))
+        self.assertEqual((r["by"], r["message_code"], r["trace"][-1]["result"]), ("rules", "NO_PICK", "error"))
 
     def test_user_choice_is_kept(self):
         r = play(find(kind="coffee"), find(kind="work"), pick("near"), req={**REQ, "fixed_kind": "work"})
@@ -60,11 +67,13 @@ class Ask(unittest.TestCase):
     def test_failures_let_app_continue(self):
         def down(*a): raise TimeoutError
         def closed(*a): raise public_places.PlacesError("NO_KEY", "")
-        self.assertEqual(ask.ask(REQ, model=down, now=AT)["message_code"], "AI_ERROR")
-        steps = iter([find()])
-        self.assertEqual(ask.ask(REQ, model=lambda m, t: next(steps, None), search=closed, now=AT)["message_code"], "NO_KEY")
+        with mock.patch("builtins.print"):
+            r = ask.ask(REQ, model=down, search=lambda *a: SHOPS, now=AT, sky_of=lambda *a: None)
+            self.assertEqual((r["status"], r["by"], r["message_code"], r["intent"]["max_minutes"]), ("ok", "rules", "AI_ERROR", 40))      # AI가 멈춰도 추천은 나온다
+            self.assertEqual(ask.ask(REQ, search=closed, now=AT)["message_code"], "NO_KEY")
         with mock.patch.object(gemini, "setting", lambda *a: ""):
-            self.assertEqual(ask.ask(REQ)["message_code"], "NO_AI_KEY")
+            r = ask.ask(REQ, search=lambda *a: SHOPS, now=AT, sky_of=lambda *a: None)
+            self.assertEqual((r["message_code"], r["by"], r["ai_ready"], bool(r["picks"])), ("NO_AI_KEY", "rules", False, True))
 
     def test_gemini_format_and_one_retry(self):
         c = {"id": "1", "type": "function", "function": {"name": "finish", "arguments": "{\"picks\": []}"}, "extra_content": {"google": {"thought_signature": "s"}}}
@@ -84,9 +93,103 @@ class Ask(unittest.TestCase):
             sent.append(json.loads(json.dumps(body)))
             c = calls[len(sent) - 1]
             return {"message": {"role": "assistant", "content": "", **({"tool_calls": [{"function": {"name": c[0], "arguments": c[1]}}]} if c else {})}}
-        r = ask.ask(REQ, model=local_ai.make_model(ask.SYSTEM, ask.SPECS, post), search=lambda *a: (SHOPS, False), now=AT)
+        r = ask.ask(REQ, model=local_ai.make_model(ask.SYSTEM, ask.SPECS, post), search=lambda *a: SHOPS, now=AT, sky_of=lambda *a: None)
         self.assertEqual((r["status"], [t["tool"] for t in r["trace"]]), ("ok", ["search_places", "finish"]))
         self.assertEqual([m["role"] for m in sent[2]["messages"]], ["system", "user", "assistant", "tool", "user"])
+
+    def test_everyday_sentences(self):
+        """상황 문장 110개. 뒤의 70개는 규칙을 만든 뒤에 처음 써 본 문장이다(처음에는 56개를 맞혔다)."""
+        now = datetime(2026, 12, 29, 15, 0)
+        for case in json.loads((Path(__file__).parent / "sentences.json").read_text(encoding="utf-8")):
+            c, _ = ask.rules.understand(case["text"], ranking.conditions(**case["base"]), now)
+            for name, want in case["want"].items():
+                if name in ("has", "hasnt"):
+                    self.assertEqual(any(want in k for k in c["keywords"]), name == "has", case["text"])
+                else:
+                    self.assertIn(c[name], want if isinstance(want, list) else [want], (case["text"], name))
+
+    def test_situation_keeps_changing(self):
+        shops = SHOPS + [{"id": "soup", "name": "국밥명가", "kind": "restaurant", "category": "국/탕/찌개류", "lat": 37.5310, "lon": 126.9648, "address": ""},
+                         {"id": "park", "name": "앞공원", "kind": "park", "category": "공원", "lat": 37.5302, "lon": 126.9648, "address": ""}]
+        a = fast("1시간 반 작업할 곳", shops=shops)
+        self.assertEqual((a["changes"], {p["id"] for p in a["picks"]}, a["by"]), ([], {"near", "far"}, "rules"))
+        first, second = a["picks"][0], a["picks"][1]
+        b = fast(before=a, event="closed", shops=shops)
+        self.assertEqual((b["picks"][0]["id"], b["excluded"]), (second["id"], [first["id"]]))
+        self.assertEqual(b["changes"], [f"{first['name']} 제외", f"1순위 {first['name']} → {second['name']}"])
+        c = fast(before=b, event="less_time", shops=shops)
+        self.assertEqual((c["intent"]["max_minutes"], c["excluded"], c["changes"][0]), (70, b["excluded"], "남은 시간 1시간 30분 → 1시간 10분"))
+        d = fast("배고파졌어 국밥", before=c, shops=shops)
+        self.assertEqual((d["picks"][0]["id"], d["intent"]["max_minutes"], d["changes"][:2]), ("soup", 70, ["작업 → 식사", "‘국밥’ 찾기"]))
+        e = fast(before=a, event="closed", target=second["id"], shops=shops)
+        self.assertEqual(e["excluded"], [second["id"]])
+        sunny, rainy = fast("구경할 곳", shops=shops), fast("구경할 곳", shops=shops)
+        r = fast(before=rainy, event="rain", shops=shops)
+        self.assertEqual((sunny["picks"][0]["id"], r["radius"], r["changes"][0]), ("park", 500, "비가 와서 야외는 뒤로"))
+
+    def test_time_that_passed_is_told(self):
+        a = fast("1시간 작업")
+        a["intent"]["max_minutes"] = 45
+        self.assertIn("15분 지나서 남은 시간 45분", fast(before=a, event="other", spent_minutes=15)["changes"])
+
+    def test_ai_follow_up(self):
+        a = fast("1시간 반 작업할 곳")
+        told = []
+        steps = iter([find(exclude_ids=["near", "없는 id"]), pick("far")])
+        def model(messages, left):
+            told.append(messages[0]["content"])
+            return next(steps, None)
+        r = ask.ask({**REQ, "text": "가까운 카페는 싫어졌어", "before": {**a["intent"], "radius_m": a["radius"], "exclude_place_ids": []},
+                     "shown": [{"id": "near", "name": "가까운 카페"}]}, model=model, search=lambda *x: SHOPS, now=AT, sky_of=lambda *x: None)
+        self.assertEqual((r["by"], r["intent"]["max_minutes"], r["excluded"], r["picks"][0]["id"]), ("ai", 90, ["near"], "far"))     # 말하지 않은 시간은 그대로다
+        self.assertIn("max_minutes=90", told[0]); self.assertIn("near", told[0])
+
+    def test_button_is_not_reinterpreted_by_ai(self):
+        a = fast("1시간 작업")
+        state = {"before": {**a["intent"], "radius_m": 1000, "exclude_place_ids": []}, "shown": [{"id": "near", "name": "가까운 카페"}]}
+        r = play(find(available_minutes=200), pick("near"), pick("far"), req={**REQ, "text": "", "event": "closed", **state})
+        self.assertEqual((r["intent"]["max_minutes"], r["excluded"], [t["result"] for t in r["trace"]], r["picks"][0]["id"]), (60, ["near"], ["ok", "error", "ok"], "far"))
+
+    def test_app_sends_only_what_server_accepts(self):
+        """AgentPicks.swift가 보내는 필드 이름과 서버가 받는 이름이 같은지. 앱은 값이 없는 조건을 아예 빼고 보낸다."""
+        import re
+        source = (Path(__file__).resolve().parents[2] / "AgentPicks.swift").read_text(encoding="utf-8")
+        snake = lambda name: re.sub("([A-Z])", lambda m: "_" + m[1].lower(), name)
+        block = source[source.index("private struct Body"):source.index("private static func send")]
+        keys = {snake(k.strip()) for k in re.search(r"case (text, lat.*)", block)[1].split(",")}
+        self.assertEqual(keys, ask.NEEDED | ask.OPTIONAL)
+        before = {snake(k) for k in re.findall(r"let (\w+):", block[block.index("struct Before"):block.index("struct Shown")])}
+        self.assertEqual(before, set(ranking.conditions()))
+        events = {snake(e.strip()) for e in re.search(r"case (closed, other.*)", source)[1].split(",")} | set(re.findall(r'case lessTime = "(\w+)"', source))
+        self.assertEqual(events, set(ask.EVENTS))
+        reply = fast("40분 카페")
+        wanted = lambda name: {snake(k) for k in re.findall(r"let (\w+): (?!.*\?)", source[source.index(f"struct {name}: Decodable"):].split("\n    }")[0])}
+        self.assertLessEqual(wanted("Intent"), set(reply["intent"]))
+        self.assertLessEqual(wanted("Pick"), {k for k, v in reply["picks"][0].items() if v is not None})
+        small = {"kind": "work", "quiet": False, "excludes_cafe": False, "radius_m": 1000, "keywords": [], "exclude_place_ids": []}
+        self.assertEqual(ask.ask({**REQ, "text": "", "mode": "fast", "event": "refresh", "before": small}, search=lambda *a: SHOPS, now=AT, sky_of=lambda *a: None)["status"], "ok")
+
+    def test_wrong_reasons_are_rewritten(self):
+        say = lambda i, reason: play(find(), call("finish", picks=[{"id": i, "reason": reason}]), req={**REQ, "text": "2시간 작업할 곳"})["picks"][0]
+        near, far = say("near", "x"), say("far", "x")
+        self.assertEqual(say("near", f"걸어서 {near['walk_minutes']}분이라 금방 가요")["reason"], f"걸어서 {near['walk_minutes']}분이라 금방 가요")
+        self.assertNotIn("99분", say("near", "걸어서 99분이에요")["reason"])
+        self.assertNotIn("5시간", say("near", "5시간 있을 수 있어요")["reason"])
+        self.assertNotIn("가까", say("far", "아주 가까워서 좋아요")["reason"])
+        self.assertGreater(far["walk_minutes"], 8)
+
+    def test_time_ai_forgot(self):
+        r = play(find(), pick("near"), req={**REQ, "text": "40분 작업할 곳"})
+        self.assertEqual(r["intent"]["max_minutes"], 40)
+
+    def test_bad_follow_ups(self):
+        for bad in ({"event": "boom"}, {"before": {"radius_m": 3}}, {"before": []}, {"shown": [1]}, {"mode": "x"}, {"text": ""}, {"spent_minutes": -1}, {"target": []}, {"more": 1}):
+            with self.assertRaises(ask.InvalidRequest, msg=str(bad)):
+                ask.ask({**REQ, **bad})
+
+    def test_weather_tool_and_labels(self):
+        r = play(call("check_weather"), find(), pick("far", "near"), req={**REQ, "text": "작업할 곳"})
+        self.assertEqual(([t["tool"] for t in r["trace"]], [p["label"] for p in r["picks"]]), (["check_weather", "search_places", "finish"], ["추천", "가장 가까워요"]))
 
     def test_http(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), app.Handler)
@@ -97,7 +200,8 @@ class Ask(unittest.TestCase):
                 with urllib.request.urlopen(r) as x: return x.status, json.load(x)
             except urllib.error.HTTPError as e: return e.code, json.load(e)
         try:
-            with mock.patch.object(gemini, "setting", lambda *a: ""):
+            with mock.patch.object(gemini, "setting", lambda *a: ""), mock.patch.object(ask.public_places, "search", lambda *a, **k: SHOPS), \
+                    mock.patch.object(ranking, "sky_of", lambda *a: None), mock.patch("builtins.print"):
                 self.assertEqual(send(json.dumps(REQ).encode())[1]["message_code"], "NO_AI_KEY")
                 self.assertEqual(send(b"{}")[0], 422); self.assertEqual(send(b"x")[0], 422)
         finally:

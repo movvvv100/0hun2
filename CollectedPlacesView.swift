@@ -6,10 +6,16 @@ struct CollectedPlacesView: View {
     @Binding var intent: VisitIntent
     @Binding var radius: Int
     @Binding var skippedIDs: [String]
+    @ObservedObject var agent: AgentStore
+    let onEvent: (SituationEvent, String?) -> Void
+    let onSay: (String) -> Void
     let places: [FoundPlace]
     let isLoading: Bool
     let appleSearchFailed: Bool
     let usedServer: Bool
+    let isServerPreparing: Bool
+    let isUpdating: Bool
+    let usesSavedCopy: Bool
     let originName: String
     let originCoordinate: CLLocationCoordinate2D
     let onRetry: () -> Void
@@ -17,6 +23,7 @@ struct CollectedPlacesView: View {
     let onClose: () -> Void
 
     @Environment(\.openURL) private var openURL
+    @State private var limit = 6
 
     private let muted = Color.white.opacity(0.66)
 
@@ -26,6 +33,7 @@ struct CollectedPlacesView: View {
             titleBar
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 10) {
+                    AgentPicksView(agent: agent, onEvent: onEvent, onSay: onSay)
                     situationSection
                     if isLoading {
                         HStack(spacing: 10) {
@@ -34,11 +42,17 @@ struct CollectedPlacesView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 80)
                     } else {
-                        if appleSearchFailed { failedNotice }
-                        if !usedServer { serverNotice }
-                        if places.isEmpty { emptyNotice }
-                        ForEach(Array(places.enumerated()), id: \.element.id) { index, place in
-                            row(place, isTop: index == 0)
+                        if isUpdating {
+                            updatingNotice
+                        } else {
+                            if appleSearchFailed { failedNotice }
+                            if isServerPreparing { preparingNotice } else if usesSavedCopy { savedCopyNotice } else if !usedServer { serverNotice }
+                        }
+                        if places.isEmpty && (agent.reply?.picks.isEmpty ?? true) { emptyNotice }
+                        if !places.isEmpty { Text("그 밖에 모은 곳 \(places.count)곳").font(.system(size: 13, weight: .bold)).foregroundStyle(.white).padding(.top, 6) }
+                        ForEach(places.prefix(limit)) { place in row(place) }
+                        if places.count > limit {
+                            smallButton("\(places.count - limit)곳 더 보기", symbol: "chevron.down") { limit += 12 }
                         }
                         if !places.isEmpty { unverifiedNotice }
                     }
@@ -83,64 +97,45 @@ struct CollectedPlacesView: View {
         case .coffee: what = "카페"
         case .see: what = "구경할 곳"
         }
-        return "\(what) \(places.count)곳"
+        return "\(what) \(places.count + (agent.reply?.picks.count ?? 0))곳"
     }
 
     // MARK: - 장소 한 줄
 
-    private func row(_ place: FoundPlace, isTop: Bool) -> some View {
+    private func row(_ place: FoundPlace) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top, spacing: 11) {
                 Image(systemName: place.kind.symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(place.kind.tint)
                     .frame(width: 40, height: 40).background(place.kind.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 3) {
-                    if isTop { Text("조건에 가장 가까워요").font(.system(size: 10, weight: .bold)).foregroundStyle(.teal) }
                     Text(place.name).font(.system(size: 15, weight: .bold)).foregroundStyle(.white).lineLimit(2)
-                    Text("\(place.kind.title) · 걸어서 약 \(place.walkMinutes)분 · 직선 \(place.distance)m").font(.system(size: 12)).foregroundStyle(muted)
+                    Text("\(place.category.isEmpty ? place.kind.title : place.category), 걸어서 약 \(place.walkMinutes)분").font(.system(size: 12)).foregroundStyle(muted)
                     if intent.hasTimeLimit { Text(stayText(place)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.white.opacity(0.9)) }
+                    if place.isOpen == false { Text("지금은 닫혀 있다고 나와요").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange) } else if place.isLikelyClosed { Text("이 시간엔 닫는 곳이 많아요").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange) }
                     if let address = place.address { Text(address).font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.5)).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
-                smallButton("길찾기", symbol: "figure.walk") { if let url = directionsURL(place) { openURL(url) } }
-                smallButton("정보 확인", symbol: "magnifyingglass") { if let url = infoURL(place) { openURL(url) } }
+                smallButton("길찾기", symbol: "figure.walk") { if let url = MapLinks.walking(to: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)) { openURL(url) } }
+                smallButton("영업 확인", symbol: "magnifyingglass") { if let url = MapLinks.info(name: place.name, address: place.address) { openURL(url) } }
                 smallButton("여긴 못 가요", symbol: "nosign") { skippedIDs.append(place.id) }
             }
         }
         .padding(12)
-        .background(Color.white.opacity(isTop ? 0.10 : 0.05), in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).stroke(isTop ? Color.teal.opacity(0.6) : Color.white.opacity(0.08), lineWidth: 1))
+        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 17))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.white.opacity(0.08), lineWidth: 1))
     }
 
     private func stayText(_ place: FoundPlace) -> String {
         "최대 \(VisitIntent.durationText(place.stayMinutes(within: intent.maxMinutes))) 머물 수 있어요"
     }
 
-    private func directionsURL(_ place: FoundPlace) -> URL? {
-        var parts = URLComponents(string: "https://maps.apple.com/")
-        parts?.queryItems = [
-            URLQueryItem(name: "saddr", value: "\(originCoordinate.latitude),\(originCoordinate.longitude)"),
-            URLQueryItem(name: "daddr", value: "\(place.latitude),\(place.longitude)"),
-            URLQueryItem(name: "dirflg", value: "w")
-        ]
-        return parts?.url
-    }
-
-    /// 영업시간과 가격을 직접 확인하도록 네이버 지도 검색을 연다.
-    private func infoURL(_ place: FoundPlace) -> URL? {
-        let words = (place.address ?? "").split(separator: " ").filter { $0 != "대한민국" && !$0.contains(",") && Int($0) == nil }
-        let area = words.prefix(2).joined(separator: " ")
-        let query = "\(area) \(place.name)".trimmingCharacters(in: .whitespaces)
-        guard let encoded = query.addingPercentEncoding(withAllowedCharacters: CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) else { return nil }
-        return URL(string: "https://map.naver.com/p/search/\(encoded)")
-    }
-
     // MARK: - 상황 변경
 
     private var situationSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("상황이 바뀌면 여기서 바꾸세요").font(.system(size: 12, weight: .semibold)).foregroundStyle(muted)
+            Text("지금 조건 (눌러서 바꾸기)").font(.system(size: 12, weight: .semibold)).foregroundStyle(muted)
             HStack(spacing: 7) {
                 Menu {
                     ForEach(VisitIntent.timeChoices, id: \.self) { value in
@@ -160,7 +155,10 @@ struct CollectedPlacesView: View {
             }
             .buttonStyle(.plain)
             if !skippedIDs.isEmpty {
-                Button { skippedIDs.removeLast() } label: {
+                Button {
+                    skippedIDs.removeLast()
+                    onEvent(.refresh, nil)
+                } label: {
                     Label("못 간다고 한 \(skippedIDs.count)곳 뺐어요 · 하나 되돌리기", systemImage: "arrow.uturn.backward")
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(.teal).frame(height: 30)
                 }
@@ -180,7 +178,7 @@ struct CollectedPlacesView: View {
     // MARK: - 안내
 
     private var unverifiedNotice: some View {
-        Text("도보 시간은 직선거리로 추정했어요. 영업 여부·가격·실제로 조용한지는 확인하지 않았으니 가기 전에 '정보 확인'을 눌러 주세요.\n장소: Apple 지도, 소상공인시장진흥공단 상가(상권)정보")
+        Text("도보 시간은 직선거리로 추정했어요. 영업 여부·가격·실제로 조용한지는 확인하지 않았으니 가기 전에 '영업 확인'을 눌러 주세요.\n장소: Apple 지도, 소상공인시장진흥공단 상가(상권)정보, © OpenStreetMap contributors. 날씨: Open-Meteo")
             .font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.5)).fixedSize(horizontal: false, vertical: true)
     }
 
@@ -191,6 +189,25 @@ struct CollectedPlacesView: View {
     private var failedNotice: some View {
         VStack(alignment: .leading, spacing: 8) {
             notice("Apple 지도 검색에 연결하지 못했어요", places.isEmpty ? "인터넷 연결을 확인하고 다시 시도해 주세요." : "공공데이터 장소만 보여주고 있어요.", tint: .orange)
+            smallButton("다시 시도", symbol: "arrow.clockwise", action: onRetry)
+        }
+    }
+
+    private var updatingNotice: some View {
+        HStack(spacing: 9) {
+            ProgressView().controlSize(.small)
+            Text("먼저 찾은 곳이에요. 더 찾는 중이에요.").font(.system(size: 12)).foregroundStyle(muted)
+        }
+        .frame(minHeight: 34)
+    }
+
+    private var preparingNotice: some View {
+        notice("이 동네 가게 목록을 받고 있어요", "처음 찾는 동네는 1분쯤 걸려요. 오면 저절로 더해져요.", tint: .white)
+    }
+
+    private var savedCopyNotice: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            notice("인터넷에 연결하지 못했어요", "이 근처에서 전에 받아 둔 가게 목록을 보여주고 있어요.", tint: .orange)
             smallButton("다시 시도", symbol: "arrow.clockwise", action: onRetry)
         }
     }

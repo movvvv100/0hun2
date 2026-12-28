@@ -42,6 +42,10 @@ struct ContentView: View {
     @State private var radius = 200
     @State private var collectedCount = 0
     @State private var holdStartedAt: Double?
+    /// 손을 뗀 시각. 여기서부터 1초 안에 결과를 연다.
+    @State private var releasedAt: Double?
+    /// 글로 찾을 때는 넓히는 연출을 줄이고 바로 보여 준다.
+    @State private var isQuickSearch = false
     @State private var sessionID = UUID()
     @State private var isSearching = false
     @State private var isHolding = false
@@ -59,6 +63,11 @@ struct ContentView: View {
     private var visiblePlaces: [FoundPlace] {
         finder.places.filter { $0.distance <= radius && !skippedIDs.contains($0.id) }
     }
+    /// 추천에 이미 나온 곳을 뺀 나머지
+    private var otherPlaces: [FoundPlace] {
+        let picked = Set((agent.reply?.picks ?? []).map { $0.placeID })
+        return visiblePlaces.filter { !picked.contains($0.id) }
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -69,7 +78,6 @@ struct ContentView: View {
                 briefingPanel
                 Spacer()
                 if showResults {
-                    AgentPicksView(agent: agent, intent: intent, skippedIDs: skippedIDs)
                     resultsPanel
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
@@ -90,16 +98,25 @@ struct ContentView: View {
             PlanResultView(store: plan, originName: origin.name, originCoordinate: origin.coordinate, onClose: { showEngineDemo = false })
                 .preferredColorScheme(.dark)
         }
-        .onChange(of: intent) { _, _ in reloadPlaces() }
+        .onChange(of: intent) { _, _ in
+            reloadPlaces()
+            refreshPicksIfNeeded()
+        }
         .onChange(of: finder.version) { _, _ in
             if !isSearching && !showResults { rebuildTags() }
         }
         .onChange(of: radius) { _, newRadius in
-            if showResults { updateMapCamera(for: newRadius) }
+            if showResults {
+                updateMapCamera(for: newRadius)
+                refreshPicksIfNeeded()
+            }
         }
         .onChange(of: origin.version) { _, _ in resetForNewOrigin() }
         .sheet(isPresented: $showPrompt) {
-            VisitPromptSheet(context: $visitContext, intent: $intent, speech: speech, origin: origin) { askAgent(); exploreNearby() }
+            VisitPromptSheet(context: $visitContext, intent: $intent, speech: speech, origin: origin) {
+                exploreNearby(quick: !visitContext.isEmpty)
+                if !visitContext.isEmpty { ask(AgentStore.Question(text: visitContext)) }
+            }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
@@ -120,7 +137,10 @@ struct ContentView: View {
                 }
             }
             if showResults {
-                ForEach(visiblePlaces) { place in
+                ForEach(Array((agent.reply?.picks ?? []).enumerated()), id: \.element.id) { index, pick in
+                    Marker(pick.name, monogram: Text("\(index + 1)"), coordinate: pick.coordinate).tint(.teal)
+                }
+                ForEach(otherPlaces) { place in
                     Marker(place.name, systemImage: place.kind.symbol, coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)).tint(place.kind.tint)
                 }
             }
@@ -307,17 +327,24 @@ struct ContentView: View {
         }
     }
 
-    /// 적은 문장이 있으면 서버의 AI Agent에게도 묻는다. 답이 오면 조건을 맞추고, 실패하면 지금 조건을 그대로 쓴다.
-    private func askAgent() {
-        agent.reset()
-        let text = visitContext
-        guard !text.isEmpty else { return }
-        let before = intent
+    /// 상황을 서버에 묻고, 답에 맞춰 화면의 조건을 바꾼다.
+    private func ask(_ question: AgentStore.Question) {
+        let center = origin.coordinate
+        let session = origin.version
         Task {
-            let understood = await agent.ask(text, center: origin.coordinate, current: before)
-            // 기다리는 동안 사용자가 조건을 바꿨으면 덮어쓰지 않는다.
-            if let understood, intent == before { intent = understood }
+            await agent.ask(question, center: center, intent: intent, radius: radius, skippedIDs: skippedIDs) { reply, next in
+                guard origin.version == session else { return }
+                for id in reply.excluded.map({ "server-\($0)" }) where !skippedIDs.contains(id) { skippedIDs.append(id) }
+                intent = next
+                if showResults { radius = reply.radius }
+            }
         }
+    }
+
+    /// 사용자가 조건을 직접 바꿨으면 추천도 그 조건으로 다시 고른다.
+    private func refreshPicksIfNeeded() {
+        guard showResults, agent.appliedIntent != intent || agent.appliedRadius != radius else { return }
+        ask(AgentStore.Question(event: .refresh, isFollowUp: true))
     }
 
     private func reloadPlaces(force: Bool = false) {
@@ -329,8 +356,22 @@ struct ContentView: View {
 
     private func rebuildTags() {
         tagsVersion = finder.version
+        tags = makeTags(from: finder.places)
+    }
+
+    /// 모으는 도중에 결과가 더 오면, 이미 모은 것은 그대로 두고 새로 온 것만 더한다.
+    private func addNewTags() {
+        tagsVersion = finder.version
+        let wanted = Set(finder.places.map { $0.id })
+        tags.removeAll { $0.phase == .idle && !wanted.contains($0.id) }
+        let ids = Set(tags.map { $0.id })
+        let names = Set(tags.map { $0.place.name })
+        tags += makeTags(from: finder.places.filter { !ids.contains($0.id) && !names.contains($0.name) })
+    }
+
+    private func makeTags(from places: [FoundPlace]) -> [PlaceTag] {
         let latitudeScale = cos(origin.coordinate.latitude * .pi / 180)
-        tags = finder.places.enumerated().map { index, place in
+        return places.enumerated().map { index, place in
             let north = place.latitude - origin.coordinate.latitude
             let east = (place.longitude - origin.coordinate.longitude) * latitudeScale
             // 같은 건물에 모인 곳은 이름이 겹치므로 화면에서만 둥글게 벌려 놓는다.
@@ -345,12 +386,13 @@ struct ContentView: View {
     }
 
     /// 꾹 누르기 대신 쓰는 버튼. 반경이 1km로 커질 때까지 기다렸다가 결과를 보여준다.
-    private func exploreNearby() {
+    /// 글로 적었을 때(quick)는 처음부터 1km를 찾아 바로 연다.
+    private func exploreNearby(quick: Bool = false) {
         guard !isSearching else { return }
-        beginSearch()
+        beginSearch(quick: quick)
         let activeSession = sessionID
         Task {
-            try? await Task.sleep(for: .milliseconds(2700))
+            try? await Task.sleep(for: .milliseconds(quick ? 300 : 2700))
             if sessionID == activeSession { finishSearch() }
         }
     }
@@ -442,10 +484,16 @@ struct ContentView: View {
             intent: $intent,
             radius: $radius,
             skippedIDs: $skippedIDs,
-            places: visiblePlaces,
+            agent: agent,
+            onEvent: { event, target in ask(AgentStore.Question(event: event, target: target, isFollowUp: true)) },
+            onSay: { text in ask(AgentStore.Question(text: text, isFollowUp: true)) },
+            places: otherPlaces,
             isLoading: finder.isLoading,
             appleSearchFailed: finder.appleSearchFailed,
             usedServer: finder.usedServer,
+            isServerPreparing: finder.isServerPreparing,
+            isUpdating: finder.isUpdating,
+            usesSavedCopy: finder.usesSavedCopy,
             originName: origin.name,
             originCoordinate: origin.coordinate,
             onRetry: { reloadPlaces(force: true) },
@@ -455,6 +503,7 @@ struct ContentView: View {
             },
             onClose: {
                 showResults = false
+                agent.reset()
                 radius = 200
                 collectedCount = 0
                 rebuildTags()
@@ -479,15 +528,18 @@ struct ContentView: View {
         updateMapCamera(for: 200)
     }
 
-    private func beginSearch() {
+    private func beginSearch(quick: Bool = false) {
         guard !isSearching else { return }
         pressTask?.cancel()
         sessionID = UUID()
         isSearching = true
         isHolding = true
         showResults = false
-        radius = 200
+        isQuickSearch = quick
+        releasedAt = nil
+        radius = quick ? PlaceFinder.maxRadius : 200
         skippedIDs = []
+        agent.reset()
         holdStartedAt = Date().timeIntervalSinceReferenceDate
         collectedCount = 0
         if finder.isReady(originKey: origin.version, intent: intent) && !finder.needsRetry {
@@ -499,15 +551,16 @@ struct ContentView: View {
         }
         animationNow = Date().timeIntervalSinceReferenceDate
         lastAbsorbedAt = 0
-        updateMapCamera(for: 200)
+        updateMapCamera(for: radius)
         haptics.begin()
         let activeSession = sessionID
         pressTask = Task { await collectPlacesWhileHeld(sessionID: activeSession) }
     }
 
     private func finishSearch() {
-        guard isSearching else { return }
+        guard isSearching, isHolding else { return }
         isHolding = false
+        releasedAt = Date().timeIntervalSinceReferenceDate
     }
 
     private func collectPlacesWhileHeld(sessionID activeSession: UUID) async {
@@ -516,7 +569,7 @@ struct ContentView: View {
             let now = Date().timeIntervalSinceReferenceDate
             animationNow = now
 
-            if isHolding {
+            if isHolding && !isQuickSearch {
                 let elapsed = now - (holdStartedAt ?? now)
                 let nextRadius = elapsed < 1.2 ? 200 : (elapsed < 2.5 ? 500 : 1000)
                 if nextRadius != radius {
@@ -526,11 +579,10 @@ struct ContentView: View {
                 }
             }
 
-            // 검색이 늦게 끝나거나 조건이 바뀌면 새 목록으로 이어서 모은다.
+            // 결과는 나뉘어 도착한다. 오는 대로 이어서 모은다.
             let isReady = finder.isReady(originKey: origin.version, intent: intent)
             if isReady, tagsVersion != finder.version {
-                rebuildTags()
-                collectedCount = 0
+                addNewTags()
             }
 
             for index in tags.indices where tags[index].phase == .idle {
@@ -539,7 +591,7 @@ struct ContentView: View {
                 }
             }
 
-            if now - lastLaunch > 0.09,
+            if now - lastLaunch > (isHolding && !isQuickSearch ? 0.09 : 0.04),
                let next = tags.indices.filter({ tags[$0].phase == .queued }).min(by: { tags[$0].place.distance < tags[$1].place.distance }) {
                 tags[next].phase = .flying
                 tags[next].flightStartedAt = now
@@ -557,9 +609,14 @@ struct ContentView: View {
             }
 
             let hasPending = tags.contains { $0.phase == .queued || $0.phase == .flying }
-            if !isHolding && !hasPending && isReady && tagsVersion == finder.version {
+            // 손을 뗀 뒤에는 연출이 남았어도 1초 안에 결과를 연다. 아직 하나도 없으면 3초 뒤에 열고 거기서 기다린다.
+            let waited = releasedAt.map { now - $0 } ?? 0
+            let isDone = isReady && !hasPending && !finder.isUpdating
+            if !isHolding && (isDone || (isReady && waited > 1) || waited > 3) {
                 isSearching = false
+                if let asked = agent.appliedRadius { radius = asked }
                 showResults = true
+                if agent.reply == nil && !agent.isAsking { ask(AgentStore.Question(event: .refresh, isFollowUp: true)) }
                 if collectedCount > 0 { haptics.finish() }
                 break
             }

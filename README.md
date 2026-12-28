@@ -29,7 +29,8 @@
 | `CollectedPlacesView.swift` | 모은 장소 목록과 상황 변경 |
 | `IntentParser.swift` | 문장에서 시간·예산·목적 읽기 |
 | `PlaceFinder.swift` | 장소 검색과 순위 |
-| `AgentPicks.swift` | 서버의 AI Agent에게 묻고 고른 곳 보여주기 |
+| `AgentPicks.swift` | 추천 카드, 상황 변화 버튼, 가기로 한 곳과 나설 시각 |
+| `ServerConfig.swift` | 서버 주소 |
 | `OriginStore.swift` | 출발점(현재 위치, 동네 검색) |
 | `PlanModels.swift`, `PlanResultView.swift` | 검증된 정보로 추천하는 화면 미리보기(가상 장소) |
 | `server/` | 전국 가게 검색 서버, 추천 판정 엔진. 설명은 `server/README.md` |
@@ -37,8 +38,9 @@
 
 ## 아직 안 되는 것
 
-- 영업시간·가격·실제로 조용한지는 확인하지 않는다. 예산도 목록에 반영되지 않는다.
-- AI Agent(Gemini)는 `server/.env`에 `GEMINI_API_KEY`가 있을 때만 켜진다. 없거나 실패하면 정해진 규칙으로 문장을 읽는다.
+- 영업시간은 OpenStreetMap에 적힌 일부 가게만 안다. 나머지는 업종이 보통 닫는 시각으로 짐작해 뒤로 보낸다(팀이 정한 어림값).
+- 가격과 실제로 조용한지는 모른다. 예산은 넘기 쉬운 업종을 뒤로 보내는 데만 쓴다.
+- AI Agent(Gemini)는 `server/.env`에 `GEMINI_API_KEY`가 있을 때만 켜진다. Ollama는 `AI_PROVIDER=ollama`로 켠다. 둘 다 없거나 실패하면 정해진 규칙으로 고른다.
 - 도보 시간은 직선거리로 추정한다.
 
 ## 함께 작업할 때
@@ -50,3 +52,19 @@
 ## 데이터 출처
 
 소상공인시장진흥공단 상가(상권)정보(공공데이터포털), Apple 지도
+
+## 추천이 나오는 순서
+
+1. 앱이 `/v1/ask`를 `mode: "fast"`로 부른다. 규칙으로 읽고 골라 바로 보여 준다.
+2. AI가 연결되어 있으면 같은 요청을 `mode: "ai"`로 다시 보낸다. AI Agent가 `search_places`, `check_weather`, `finish`를 골라 쓰며 다시 고르고, 답이 오면 카드를 바꾼다. 그 사이에 "여기로 갈게요"를 눌렀으면 바꾸지 않는다.
+3. 상황이 바뀌면(버튼 다섯 개 또는 문장) 앞의 조건, 보여 준 곳, 지난 시간을 함께 보낸다. 서버는 새 추천과 `changes`(무엇이 달라졌는지)를 돌려준다.
+
+버튼으로 말한 변화는 뜻이 분명하므로 코드가 조건을 바꾸고, AI는 그 조건 안에서 고르기만 한다. AI가 쓴 이유에 확인하지 않은 사실, 틀린 시간, 멀리 있는데 가깝다는 말이 있으면 코드가 아는 사실로 바꿔 쓴다.
+
+| 서버 파일 | 하는 일 |
+|---|---|
+| `ask.py` | 요청 읽기, 상황 변화, 바뀐 점, 추천 이유 |
+| `agent.py`, `gemini.py`, `local_ai.py` | AI Agent 반복 구조와 연결 |
+| `ranking.py`, `quality.py` | 순위, 상호명 정리, 시각·날씨·예산 반영 |
+| `rules.py` | AI 없이 문장 읽기 |
+| `public_places.py`, `hours.py`, `weather.py` | 가게 목록, 영업시간, 날씨 |
