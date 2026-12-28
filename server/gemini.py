@@ -13,8 +13,8 @@ URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 KEY_NAME = "GEMINI_API_KEY"
 # 앞에서부터 쓰고, 붐비거나 늦으면 다음 것으로 넘어간다. GEMINI_MODEL을 정해 두면 그것을 맨 먼저 쓴다.
 # 2026-12-29에 재 보니 3.8-flash는 30초가 지나도 답이 없었고, 3.5-flash-lite는 1~2초에 답했다.
-MODELS = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash")
-ONE_TRY = 7       # 모델 하나를 기다리는 시간(초)
+MODELS = ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash")
+ONE_TRY = 6       # 모델 하나를 기다리는 시간(초)
 
 
 def setting(name, default=""):
@@ -34,7 +34,7 @@ def _post(body, timeout):
         return json.load(r)
 
 
-def make_model(system, specs, post=_post):
+def make_model(system, specs, post=_post, sleep=time.sleep):
     first = setting("GEMINI_MODEL")
     names = list(dict.fromkeys([*([first] if first else []), *MODELS]))
 
@@ -52,16 +52,16 @@ def make_model(system, specs, post=_post):
         end = time.monotonic() + remaining
         while True:
             left = end - time.monotonic()
-            last = len(names) == 1
             try:
-                data = post({"model": names[0], **body}, left if last else min(left, ONE_TRY))
+                data = post({"model": names[0], **body}, min(left, ONE_TRY))
                 break                           # 되는 모델을 찾으면 이 대화가 끝날 때까지 그것만 쓴다
             except (urllib.error.HTTPError, OSError) as e:
                 code = getattr(e, "code", None)
-                if last or code in (400, 401, 403) or end - time.monotonic() < 2:
+                if code in (400, 401, 403) or end - time.monotonic() < 2:
                     raise
                 print(f"[AI] {names[0]} {code or '늦음'}, 다음 모델로", flush=True)
-                names.pop(0)
+                names.append(names.pop(0))      # 맨 뒤로 보내고, 시간이 남으면 다시 차례가 온다
+                sleep(0.3)
         message = data["choices"][0]["message"]
         calls = message.get("tool_calls") or []
         if not calls:

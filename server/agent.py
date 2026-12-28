@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import time
 
-MAX_CALLS, DEADLINE_S = 5, 15
+MAX_CALLS, DEADLINE_S = 6, 28       # 규칙으로 고른 답을 먼저 보여 주므로 AI는 조금 더 기다려도 된다
 
 
 def run(model, tools, request, clock=time.monotonic, deadline=DEADLINE_S):

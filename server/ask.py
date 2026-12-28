@@ -329,8 +329,9 @@ def ask(req, model=None, search=patient_search, now=None, sky_of=ranking.sky_of)
             c["min_minutes"] = read["min_minutes"] if read["max_minutes"] == state["limit"] else None
 
     def search_places(kind, radius, until=None, available_minutes=None, budget_krw=None, quiet=None, exclude_cafe=None, keywords=None, exclude_ids=None):
-        if kind not in KINDS or radius not in RADII:
-            raise ValueError(f"kind는 {KINDS}, radius는 {RADII} 중 하나")
+        if kind not in KINDS:
+            raise ValueError(f"kind는 {KINDS} 중 하나")
+        radius = min(RADII, key=lambda x: abs(x - int(radius)))
         if r["fixed_kind"] and kind != r["fixed_kind"]:
             raise ValueError(f"사용자가 직접 {r['fixed_kind']}을 골랐으므로 바꿀 수 없음")
         c = dict(state["c"])
@@ -355,7 +356,8 @@ def ask(req, model=None, search=patient_search, now=None, sky_of=ranking.sky_of)
         state["c"] = c
         ranked = ranking.rank(places, lat, lon, c, now, sky, home)
         state["found"].update({p["id"]: p for p in ranked[:SHOWN]})
-        return {"count": len(ranked), "available_minutes": c["max_minutes"], "places": [
+        hint = {"hint": "그 말이 이름이나 업종에 들어간 가게가 이 목록에는 없다. keywords를 []로 비우고 비슷한 목적으로 다시 찾을 것"} if not ranked and c["keywords"] else {}
+        return {"count": len(ranked), "available_minutes": c["max_minutes"], **hint, "places": [
             {"id": p["id"], "name": p["name"], "type": p.get("category") or p["kind"], "walk_minutes": p["walk_minutes"], "stay_minutes": p["stay_minutes"],
              **({"note": "지금 닫혀 있음" if p["open"] is False else "이 시각에는 보통 닫는 종류"} if p["open"] is False or p["likely_closed"] else {})}
             for p in ranked[:SHOWN]]}
