@@ -1,0 +1,48 @@
+"""직접 만든 AI Agent의 반복 구조. AI가 도구를 고르고, 서버가 실행하고, 결과를 보고 다음 행동을 정한다.
+
+멈추는 때: finish 성공 / 도구 5번 / 제한 시간 / 같은 도구를 같은 입력으로 또 부름 / 없는 도구 / AI 오류
+"""
+from __future__ import annotations
+
+import json
+import time
+
+MAX_CALLS, DEADLINE_S = 5, 15
+
+
+def run(model, tools, request, clock=time.monotonic, deadline=DEADLINE_S):
+    """model(messages, 남은 초) -> {"tool", "args", "id", "raw"} 또는 None(도구를 부르지 않음)"""
+    messages, trace, seen, t0 = [{"role": "user", "content": request}], [], set(), clock()
+    for _ in range(MAX_CALLS):
+        remaining = deadline - (clock() - t0)
+        if remaining <= 0:
+            return "deadline", trace
+        try:
+            step = model(messages, remaining)
+        except Exception as e:                  # 키 오류, 시간 초과, 연결 끊김, 이상한 답
+            print(f"[AI_ERROR] {type(e).__name__}: {e}", flush=True)
+            return "ai_error", trace
+        if step is None:
+            return "no_call", trace
+        name, args = step["tool"], step["args"]
+        row = {"tool": name, "count": None}
+        trace.append(row)
+        if name not in tools:
+            row["result"] = "blocked"
+            return "blocked", trace
+        key = name + json.dumps(args, sort_keys=True, ensure_ascii=False)
+        if key in seen:
+            row["result"] = "no_progress"
+            return "no_progress", trace
+        seen.add(key)
+        try:
+            content, row["result"] = tools[name](**args), "ok"
+        except (TypeError, ValueError, KeyError) as e:      # 잘못 넣은 값은 AI에게 돌려줘 고치게 한다
+            content, row["result"] = {"error": str(e)[:200]}, "error"
+        if isinstance(content, dict):
+            row["count"] = content.get("count")
+        if name == "finish" and row["result"] == "ok":
+            return "done", trace
+        messages.append({"role": "assistant", "raw": step["raw"]})
+        messages.append({"role": "tool", "id": step["id"], "content": content})
+    return "max_calls", trace

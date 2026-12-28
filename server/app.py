@@ -12,6 +12,7 @@ import socket
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+import ask
 import public_places
 
 
@@ -36,6 +37,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(503, {"message_code": e.code})
         print(f"[OK] {kind} {radius}m 안 {len(places)}곳", flush=True)
         self.reply(200, {"places": places, "truncated": truncated})
+
+    def do_POST(self):
+        if urlsplit(self.path).path != "/v1/ask":
+            return self.reply(404, {"message_code": "NOT_FOUND"})
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if not 0 < size <= 10_000:
+                raise ValueError
+            result = ask.ask(json.loads(self.rfile.read(size)))
+        except ValueError:      # JSON 오류와 ask.InvalidRequest
+            return self.reply(422, {"message_code": "INVALID_REQUEST"})
+        print(f"[ASK] {result['status']} {result['message_code'] or ''} 도구 {len(result['trace'])}번", flush=True)
+        self.reply(200, result)
 
     def reply(self, status, body):
         data = json.dumps(body, ensure_ascii=False).encode()

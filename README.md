@@ -13,6 +13,8 @@
    cd server
    python3 set_key.py        # 키 저장 (처음 한 번)
    python3 app.py --check    # 확인
+   python3 set_gemini_key.py # AI 키 저장 (처음 한 번)
+   python3 try_ask.py        # AI Agent만 시험
    python3 app.py            # 켜 둔 채로 앱 실행
    ```
 3. `LOCALMATE.xcodeproj`를 열고 ⌘R. 실제 아이폰에서는 Signing & Capabilities의 Team을 본인 것으로 고른다.
@@ -27,6 +29,7 @@
 | `CollectedPlacesView.swift` | 모은 장소 목록과 상황 변경 |
 | `IntentParser.swift` | 문장에서 시간·예산·목적 읽기 |
 | `PlaceFinder.swift` | 장소 검색과 순위 |
+| `AgentPicks.swift` | 서버의 AI Agent에게 묻고 고른 곳 보여주기 |
 | `OriginStore.swift` | 출발점(현재 위치, 동네 검색) |
 | `PlanModels.swift`, `PlanResultView.swift` | 검증된 정보로 추천하는 화면 미리보기(가상 장소) |
 | `server/` | 전국 가게 검색 서버, 추천 판정 엔진. 설명은 `server/README.md` |
@@ -35,7 +38,7 @@
 ## 아직 안 되는 것
 
 - 영업시간·가격·실제로 조용한지는 확인하지 않는다. 예산도 목록에 반영되지 않는다.
-- 문장 이해는 정해진 규칙으로 한다. AI 에이전트(Gemini)는 아직 연결하지 않았다.
+- AI Agent(Gemini)는 `server/.env`에 `GEMINI_API_KEY`가 있을 때만 켜진다. 없거나 실패하면 정해진 규칙으로 문장을 읽는다.
 - 도보 시간은 직선거리로 추정한다.
 
 ## 함께 작업할 때

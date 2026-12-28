@@ -24,6 +24,7 @@ struct ContentView: View {
     @StateObject private var plan = PlanStore()
     @StateObject private var origin = OriginStore()
     @StateObject private var finder = PlaceFinder()
+    @StateObject private var agent = AgentStore()
     @State private var intent = VisitIntent()
     @State private var skippedIDs: [String] = []
     @State private var showEngineDemo = false
@@ -68,6 +69,7 @@ struct ContentView: View {
                 briefingPanel
                 Spacer()
                 if showResults {
+                    AgentPicksView(agent: agent, intent: intent, skippedIDs: skippedIDs)
                     resultsPanel
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
@@ -97,7 +99,7 @@ struct ContentView: View {
         }
         .onChange(of: origin.version) { _, _ in resetForNewOrigin() }
         .sheet(isPresented: $showPrompt) {
-            VisitPromptSheet(context: $visitContext, intent: $intent, speech: speech, origin: origin) { exploreNearby() }
+            VisitPromptSheet(context: $visitContext, intent: $intent, speech: speech, origin: origin) { askAgent(); exploreNearby() }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
@@ -305,6 +307,19 @@ struct ContentView: View {
         }
     }
 
+    /// 적은 문장이 있으면 서버의 AI Agent에게도 묻는다. 답이 오면 조건을 맞추고, 실패하면 지금 조건을 그대로 쓴다.
+    private func askAgent() {
+        agent.reset()
+        let text = visitContext
+        guard !text.isEmpty else { return }
+        let before = intent
+        Task {
+            let understood = await agent.ask(text, center: origin.coordinate, current: before)
+            // 기다리는 동안 사용자가 조건을 바꿨으면 덮어쓰지 않는다.
+            if let understood, intent == before { intent = understood }
+        }
+    }
+
     private func reloadPlaces(force: Bool = false) {
         let center = origin.coordinate
         let key = origin.version
@@ -450,6 +465,7 @@ struct ContentView: View {
 
     /// 출발점이 바뀌면 이전 동네의 수집과 결과를 버린다.
     private func resetForNewOrigin() {
+        agent.reset()
         pressTask?.cancel()
         sessionID = UUID()
         isSearching = false
