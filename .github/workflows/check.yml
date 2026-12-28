@@ -1,0 +1,32 @@
+# GitHub에 올릴 때마다 서버 테스트, 앱 빌드, 시뮬레이터 화면 찍기를 한다. 키는 쓰지 않는다(받아 둔 동네 자료로 돈다).
+name: check
+on: [push]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover tests
+        working-directory: server
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: 빌드
+        run: >
+          xcodebuild build -project LOCALMATE.xcodeproj -target LOCALMATE
+          -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO SYMROOT=build
+      - name: 화면 찍기
+        run: bash server/tests/screens.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: shots
+          retention-days: 5

@@ -93,6 +93,9 @@ struct ContentView: View {
             didAskLocation = true
             reloadPlaces()
             origin.useCurrentLocation()
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "demo") { Task { await playDemo() } }
+            #endif
         }
         .sheet(isPresented: $showEngineDemo) {
             PlanResultView(store: plan, originName: origin.name, originCoordinate: origin.coordinate, onClose: { showEngineDemo = false })
@@ -340,6 +343,26 @@ struct ContentView: View {
             }
         }
     }
+
+    #if DEBUG
+    /// 화면을 자동으로 찍을 때 쓴다(server/tests/screens.sh). 실행 옵션 -demo 1 을 줬을 때만 움직인다.
+    private func playDemo() async {
+        func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+        await wait(9)
+        visitContext = "기차 전까지 1시간 반 작업할 곳"
+        IntentParser.apply(visitContext, to: &intent)
+        exploreNearby(quick: true)
+        ask(AgentStore.Question(text: visitContext))
+        await wait(11)
+        ask(AgentStore.Question(event: .closed, isFollowUp: true))
+        await wait(7)
+        ask(AgentStore.Question(text: "배고파졌어 국밥 먹을래", isFollowUp: true))
+        await wait(7)
+        if let pick = agent.reply?.picks.first { agent.go(to: pick) }
+        await wait(9)
+        ask(AgentStore.Question(event: .closed, isFollowUp: true))
+    }
+    #endif
 
     /// 사용자가 조건을 직접 바꿨으면 추천도 그 조건으로 다시 고른다.
     private func refreshPicksIfNeeded() {
