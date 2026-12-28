@@ -35,6 +35,8 @@ struct VisitIntent: Equatable {
     var quiet = false
     var kind = VisitKind.any
     var excludesCafe = false
+    /// 찾는 메뉴나 가게 종류 (예: 라멘). 비어 있으면 가리지 않는다.
+    var keywords: [String] = []
 
     var timeText: String {
         if let minMinutes, minMinutes < maxMinutes {
@@ -48,6 +50,7 @@ struct VisitIntent: Equatable {
         var parts = [timeText, kind == .any ? "어떤 곳이든" : kind.title]
         if quiet { parts.append("조용한 곳") }
         if excludesCafe { parts.append("카페 제외") }
+        if let first = keywords.first { parts.append(first) }
         if let budgetKRW { parts.append("\(budgetKRW.formatted())원 이하") }
         return parts.joined(separator: " · ")
     }
@@ -65,14 +68,27 @@ struct VisitIntent: Equatable {
 /// 적거나 말한 문장에서 시간·예산·목적·분위기를 찾는다. 문장에 없는 조건은 바꾸지 않는다.
 enum IntentParser {
     static let walkPattern = #"(?:걸어서|도보)\s*(?:로\s*)?\d+\s*분|\d+\s*분\s*(?:거리|정도\s*거리)"#
+    /// "5시 20분", "오후 3시 반". "2시간"과 "2시부터"는 아니다.
+    static let clockPattern = #"(오전|오후|아침|낮|저녁|밤)?\s*(?<!\d)(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?(?!\s*부터)"#
     static let hourPairPattern = #"(한\s*두|두\s*세|두세|서너)\s*시간"#
     static let hourRangePattern = #"(\d+|한|두|세)\s*(?:시간)?\s*(?:~|-|–|∼|에서)\s*(\d+|두|세|네)\s*시간"#
     static let minuteRangePattern = #"(\d+)\s*분?\s*(?:~|-|–|∼|에서)\s*(\d+)\s*분"#
     static let hourPattern = #"(\d+(?:\.\d+)?|한|두|세|네)\s*시간(?:\s*(반)|\s*(\d+)\s*분)?"#
     static let minutePattern = #"(\d+)\s*분"#
-    static let manPattern = #"(\d+(?:\.\d+)?)?\s*만\s*(?:(\d+)\s*천|(\d{4}))?\s*원"#
-    static let cheonPattern = #"(\d+)\s*천\s*원"#
+    static let manPattern = #"(\d+(?:\.\d+)?|[일이삼사오육칠팔구])?\s*만\s*(?:(\d+|[일이삼사오육칠팔구])\s*천|(\d{4}))?\s*원(?!하|해|한|할|함)"#
+    static let cheonPattern = #"(\d+|[일이삼사오육칠팔구])\s*천\s*원"#
     static let wonPattern = #"(\d{1,3}(?:,\d{3})+|\d{4,6})\s*원"#
+    /// 메뉴를 말하면 이름이나 업종에 이 말이 들어 있는 곳만 찾는다.
+    static let menus: [(pattern: String, keywords: [String])] = [
+        ("라멘|라면", ["라멘", "일식 면"]), ("초밥|스시", ["초밥", "스시"]), ("(?<![가-힣])회(?=[를나]?\\s*(?:먹|한|$))|횟집|물회", ["횟집", "회/초밥", "수산"]), ("돈가스|돈까스|카츠", ["돈가스", "돈까스", "카츠"]),
+        ("국밥|해장국", ["국밥", "해장", "국/탕"]), ("쌀국수|베트남", ["쌀국수", "베트남"]), ("칼국수|국수", ["국수"]), ("냉면|밀면", ["냉면", "밀면"]), ("파스타|스파게티", ["파스타"]),
+        ("피자", ["피자"]), ("버거|햄버거", ["버거"]), ("김밥|분식|떡볶이|만두", ["김밥", "분식", "떡볶이", "만두"]), ("치킨", ["치킨", "통닭"]),
+        ("곱창|막창", ["곱창", "막창"]), ("족발|보쌈", ["족발", "보쌈"]), ("닭갈비|찜닭|삼계탕", ["닭", "삼계탕"]), ("조개|해물|게장|대게", ["해산물", "조개", "해물", "대게"]),
+        ("삼겹살|고기", ["고기", "삼겹", "구이"]), ("짜장|짬뽕|중국집|중식", ["중국집", "반점", "중화"]), ("마라탕|훠궈", ["마라", "훠궈"]),
+        ("샌드위치|샐러드|토스트", ["샌드위치", "샐러드", "토스트"]), ("빵|베이커리", ["빵", "베이커리", "브레드"]),
+        ("빙수|아이스크림", ["빙수", "아이스크림"]), ("전시", ["미술관", "갤러리", "박물관", "문화공간", "전시"]), ("영화", ["영화관", "시네마"]), ("산책|공원", ["공원", "정원", "전망"]),
+        ("미술관|갤러리", ["미술관", "갤러리"]), ("박물관", ["박물관"]), ("서점|책방", ["서점", "책방", "문고"]), ("시장", ["시장"])
+    ]
     static let quietPattern = #"조용|차분|한적|고요|집중"#
     static let noCafePattern = #"카페\s*(?:는|은)?\s*(?:말고|빼|제외|싫)"#
     static let workPattern = #"작업|노트북|공부|과제|업무|일할|일하|집중|스터디|회의"#
@@ -102,11 +118,24 @@ enum IntentParser {
             if intent.kind == .coffee { intent.kind = .any }
             understood = true
         }
+        let menu = menus.first { contains($0.pattern, text) }
         if let kind = kind(in: text) {
+            // 목적이 바뀌면 전에 찾던 메뉴는 더 이상 맞지 않는다.
+            if kind != intent.kind { intent.keywords = [] }
             intent.kind = kind
             understood = true
         }
+        if let menu {
+            intent.keywords = menu.keywords
+            if kind(in: text) == nil { intent.kind = kindOfMenu(menu.pattern) }
+            understood = true
+        }
         return understood
+    }
+
+    private static func kindOfMenu(_ pattern: String) -> VisitKind {
+        if ["전시", "영화", "산책|공원", "미술관|갤러리", "박물관", "서점|책방", "시장"].contains(pattern) { return .see }
+        return ["빵|베이커리", "빙수|아이스크림"].contains(pattern) ? .coffee : .meal
     }
 
     static func kind(in text: String) -> VisitKind? {
@@ -118,7 +147,35 @@ enum IntentParser {
     }
 
     static func minutes(in original: String) -> (min: Int?, max: Int)? {
-        let text = original.replacingOccurrences(of: walkPattern, with: " ", options: .regularExpression)
+        if let spoken = duration(in: original) { return spoken }
+        guard let left = minutesUntilClock(in: original) else { return nil }
+        return (nil, left)
+    }
+
+    /// 문장 속 시각까지 남은 분. 오전·오후를 말하지 않았으면 다음에 오는 시각으로 본다. 10시간 넘게 남았으면 쓰지 않는다.
+    static func minutesUntilClock(in text: String, now: Date = Date()) -> Int? {
+        guard let found = match(clockPattern, text), let hourText = found[2], let hour = Int(hourText), hour <= 24 else { return nil }
+        let minute = found[4] != nil ? 30 : (Int(found[3] ?? "0") ?? 0)
+        guard minute < 60 else { return nil }
+        let hours: [Int]
+        switch found[1] ?? "" {
+        case "": hours = hour <= 12 ? [hour % 12, hour % 12 + 12] : [hour]
+        case "오전", "아침": hours = [hour % 12]
+        case "밤": hours = [hour == 12 ? 0 : (hour < 12 ? hour + 12 : hour)]
+        default: hours = [hour < 12 ? hour + 12 : hour]
+        }
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: now)
+        let current = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        let waits = hours.map { ($0 * 60 + minute - current + 2880) % 1440 }.filter { $0 > 0 }
+        guard let left = waits.min(), left <= 600 else { return nil }
+        return max(10, left)
+    }
+
+    /// "1~2시간", "40분"처럼 길이로 말한 시간. "5시 20분"의 20분은 길이가 아니다.
+    private static func duration(in original: String) -> (min: Int?, max: Int)? {
+        let text = original
+            .replacingOccurrences(of: walkPattern, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: clockPattern, with: " ", options: .regularExpression)
         if let found = match(hourPairPattern, text), let words = found[1] {
             if words.hasPrefix("한") { return (60, 120) }
             return words == "서너" ? (180, 240) : (120, 180)
@@ -152,7 +209,8 @@ enum IntentParser {
 
     private static func number(_ text: String?) -> Double? {
         guard let text else { return nil }
-        let words: [String: Double] = ["한": 1, "두": 2, "세": 3, "네": 4]
+        let words: [String: Double] = ["한": 1, "두": 2, "세": 3, "네": 4,
+                                       "일": 1, "이": 2, "삼": 3, "사": 4, "오": 5, "육": 6, "칠": 7, "팔": 8, "구": 9]
         return words[text] ?? Double(text.replacingOccurrences(of: ",", with: ""))
     }
 

@@ -1,58 +1,95 @@
-"""전국 가게 검색: 소상공인시장진흥공단 상가(상권)정보 API (공공데이터포털 15012005).
+"""주변 장소 모으기.
 
-가게 이름·종류·위치만 있다. 영업시간·가격·조용한 정도는 들어 있지 않다.
+1. 전국 파일: data/shops.sqlite가 있으면 그것을 쓴다(build_shops.py). 인터넷이 필요 없다.
+2. 없으면 소상공인시장진흥공단 상가(상권)정보 API(공공데이터포털 15012005)에 묻고 결과를 저장해 둔다.
+3. 공원·전시·도서관·시장과 영업시간은 data/osm_korea.csv(OpenStreetMap)에서 더한다.
+
+API에는 정확한 위치 대신 약 500m 격자의 가운데를 보낸다. 저장 파일 이름에도 격자만 남는다.
 """
 from __future__ import annotations
 
+import bisect
+import csv
+import gzip
 import json
+import math
 import os
 import re
+import sqlite3
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as Waiting
 from pathlib import Path
 
-URL = "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInRadius"
-ENV_FILE = Path(__file__).with_name(".env")
-KEY_NAME = "DATA_GO_KR_KEY"
-PAGE_SIZE = 1000
-MAX_PAGES = 5
-CACHE_SECONDS = 600
+import quality
 
-# 목적마다 필요한 업종만 부른다. (파라미터 이름, 업종 코드)
-QUERIES = {
-    "work": [("indsMclsCd", "I212"), ("indsMclsCd", "R102")],
-    "coffee": [("indsMclsCd", "I212"), ("indsMclsCd", "I210")],
-    "meal": [("indsLclsCd", "I2")],
-    "see": [("indsMclsCd", "R102")],
-    "any": [("indsLclsCd", "I2"), ("indsMclsCd", "R102")],
+HERE = Path(__file__).parent
+URL = "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInRadius"
+ENV_FILE = HERE / ".env"
+KEY_NAME = "DATA_GO_KR_KEY"
+SHOPS_DB = HERE / "data" / "shops.sqlite"
+OSM_FILE = HERE / "data" / "osm_korea.csv"
+CELL_DIR = HERE / "data" / "cells"       # 쓰면서 저장한 동네. 깃에 올리지 않는다
+WARM_DIR = HERE / "data" / "warm"        # warm.py로 미리 받은 주요 역 주변
+PAGE_SIZE = 300             # 크게 부르면 공공데이터 서버가 느릴 때 통째로 실패한다
+MAX_PAGES = 24
+GRID = 0.005                # 격자 한 칸(도). 약 500m
+CELL_RADIUS = 1400          # 격자 가운데에서 이만큼 찾아 두면 칸 안 어디서든 1km를 덮는다
+FRESH_DAYS = 30             # 원본이 석 달에 한 번 바뀐다
+WAIT_SECONDS = 4            # 앱이 기다리는 시간. 넘으면 뒤에서 계속 받고, 앱은 다시 물어본다
+
+QUERIES = (("indsLclsCd", "I2"), ("indsMclsCd", "R102"), ("indsSclsCd", "G21301"))      # 음식점·카페, 도서관·독서실·박물관, 서점
+KINDS = {
+    "work": {"study", "library", "cafe"},
+    "meal": {"restaurant", "bakery"},
+    "coffee": {"cafe", "bakery"},
+    "see": {"culture", "park", "market", "book", "library"},
+    "any": {"study", "library", "cafe", "bakery", "restaurant", "culture", "park", "market", "book"},
 }
-_cache: dict = {}
+_pool = ThreadPoolExecutor(max_workers=6)       # 격자 하나를 맡는 일꾼
+_pages = ThreadPoolExecutor(max_workers=8)      # 쪽 하나를 받는 일꾼
+_cells: dict = {}
+_merged: dict = {}               # 칸마다 지도 자료까지 합친 목록. 원본이 바뀌면 다시 만든다
+_loading: dict = {}
+_lock = threading.Lock()
 
 
 class PlacesError(Exception):
-    """code는 앱에 전달하고, 설명은 이 Mac의 터미널에만 보여준다. 어느 쪽에도 키를 담지 않는다."""
+    """code는 앱에 전달하고, 설명은 서버 터미널에만 보여준다. 어느 쪽에도 키를 담지 않는다."""
 
     def __init__(self, code, hint):
         super().__init__(hint)
         self.code = code
 
 
-def load_key():
-    key = os.environ.get(KEY_NAME, "")
+def load_setting(name):
+    key = os.environ.get(name, "")
     if not key and ENV_FILE.is_file():
         for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
-            name, _, value = line.partition("=")
-            if name.strip() == KEY_NAME:
+            found, _, value = line.partition("=")
+            if found.strip() == name:
                 key = value.strip()
+    return key
+
+
+def load_key():
+    key = load_setting(KEY_NAME)
     # 포털은 같은 키를 Encoding/Decoding 두 형태로 준다. 어느 쪽을 넣어도 되게 원래 값으로 맞춘다.
     return urllib.parse.unquote(key) if "%" in key else key
 
 
-def kind_of(item):
-    code, name = item.get("indsSclsCd") or "", item.get("indsSclsNm") or ""
+def meters(lat1, lon1, lat2, lon2):
+    return math.hypot((lat2 - lat1) * 111_000, (lon2 - lon1) * 111_000 * math.cos(math.radians(lat1)))
+
+
+# ---------------------------------------------------------------- 업종
+
+def kind_of(code, label):
     if code.startswith("I212"):
         return "cafe"
     if code in ("I21001", "I21002", "I21008"):
@@ -63,16 +100,35 @@ def kind_of(item):
         return "restaurant"
     if code == "R10202":
         return "study"
+    if code == "G21301":
+        return "book"
     if code.startswith("R102"):
-        if "도서관" in name:
+        if "도서관" in label:
             return "library"
-        if re.search("박물관|미술관|사적|기념관|전시", name):
+        if re.search("박물관|미술관|사적|기념관|전시", label):
             return "culture"
     return None
 
 
+def shop(pid, name, branch, code, label, lat, lon, address):
+    """가게 한 곳을 앱이 쓰는 모양으로. 쓰지 않는 업종이거나 값이 이상하면 None"""
+    kind = kind_of(code or "", label or "")
+    try:
+        lat, lon, name = float(lat), float(lon), " ".join(re.sub(r"\(주\)|㈜|주식회사|\(유\)|유한회사", " ", name).split())
+    except (TypeError, ValueError, AttributeError):
+        return None
+    if not kind or not name or not pid or re.search("업소명|상호명?\\s*없음|상호\\s*미정|^무명$", name):
+        return None
+    branch = (branch or "").strip()
+    if branch and branch not in name:
+        name += " " + branch
+    return {"id": pid, "name": name, "kind": kind, "category": label or "", "lat": lat, "lon": lon, "address": address or ""}
+
+
+# ---------------------------------------------------------------- API
+
 def _open(url):
-    with urllib.request.urlopen(url, timeout=8) as r:
+    with urllib.request.urlopen(url, timeout=45) as r:
         return r.read()
 
 
@@ -86,8 +142,8 @@ def _explain(text):
     return PlacesError("PROVIDER_ERROR", "공공데이터 서버가 알 수 없는 응답을 보냈어요.")
 
 
-def _page(key, lat, lon, radius, query, page, opener):
-    params = {"serviceKey": key, "type": "json", "radius": radius, "cx": f"{lon:.6f}", "cy": f"{lat:.6f}",
+def _page(key, lat, lon, query, page, opener):
+    params = {"serviceKey": key, "type": "json", "radius": CELL_RADIUS, "cx": f"{lon:.6f}", "cy": f"{lat:.6f}",
               "numOfRows": PAGE_SIZE, "pageNo": page, query[0]: query[1]}
     try:
         body = opener(f"{URL}?{urllib.parse.urlencode(params)}").decode("utf-8", "replace")
@@ -110,37 +166,231 @@ def _page(key, lat, lon, radius, query, page, opener):
     return result.get("items") or [], int(result.get("totalCount") or 0)
 
 
-def search(lat, lon, radius, kind, opener=_open, now=time.monotonic):
-    """[{id, name, kind, lat, lon, address}]와 잘렸는지 여부"""
+def _page_twice(*args):
+    """공공데이터 서버는 가끔 한 번씩 실패한다. 키나 한도 문제가 아니면 한 번 더 묻는다."""
+    try:
+        return _page(*args)
+    except PlacesError as e:
+        if e.code != "PROVIDER_ERROR":
+            raise
+        time.sleep(0.3)
+        return _page(*args)
+
+
+def _fetch_cell(lat, lon, opener):
     key = load_key()
     if not key:
         raise PlacesError("NO_KEY", "인증키가 없어요. python3 set_key.py 를 먼저 실행해 주세요.")
-    slot = (round(lat, 4), round(lon, 4), radius, kind)
-    if slot in _cache and now() - _cache[slot][0] < CACHE_SECONDS:
-        return _cache[slot][1]
-    places, truncated = {}, False
-    for query in QUERIES[kind]:
-        for page in range(1, MAX_PAGES + 1):
-            items, total = _page(key, lat, lon, radius, query, page, opener)
-            for item in items:
-                place_kind = kind_of(item)
-                try:
-                    at = float(item["lat"]), float(item["lon"])
-                    pid, name = item["bizesId"], " ".join(item["bizesNm"].split())
-                except (KeyError, TypeError, ValueError, AttributeError):
-                    continue
-                if not place_kind or not name:
-                    continue
-                branch = (item.get("brchNm") or "").strip()
-                if branch and branch not in name:
-                    name += " " + branch
-                address = item.get("rdnmAdr") or item.get("lnoAdr") or ""
-                places.setdefault(pid, {"id": pid, "name": name, "kind": place_kind, "lat": at[0], "lon": at[1], "address": address})
-            if not items or page * PAGE_SIZE >= total:
-                break
+    first = [_pages.submit(_page_twice, key, lat, lon, q, 1, opener) for q in QUERIES]
+    rest, items = [], []
+    for query, job in zip(QUERIES, first):
+        got, total = job.result()
+        items += got
+        last = min(MAX_PAGES, math.ceil(total / PAGE_SIZE))
+        rest += [_pages.submit(_page_twice, key, lat, lon, query, page, opener) for page in range(2, last + 1)]
+    for job in rest:
+        items += job.result()[0]
+    places = {}
+    for i in items:
+        p = shop(i.get("bizesId"), i.get("bizesNm"), i.get("brchNm"), i.get("indsSclsCd"), i.get("indsSclsNm"), i.get("lat"), i.get("lon"),
+                 i.get("rdnmAdr") or i.get("lnoAdr"))
+        if p:
+            places.setdefault(p["id"], p)
+    return list(places.values())
+
+
+# ---------------------------------------------------------------- 격자 저장
+
+def cell_of(lat, lon):
+    return round(lat / GRID), round(lon / GRID)
+
+
+def _cell_file(cell, folder=None):
+    return (folder or CELL_DIR) / f"{cell[0]}_{cell[1]}.json.gz"
+
+
+def _read_cell(cell):
+    """(받은 시각, 장소들) 또는 None"""
+    for folder in (CELL_DIR, WARM_DIR):
+        try:
+            with gzip.open(_cell_file(cell, folder), "rt", encoding="utf-8") as f:
+                saved = json.load(f)
+            rows = [dict(zip(saved["fields"], row)) for row in saved["rows"]]
+            return saved["at"], [p for p in rows if "업소명" not in p["name"]]
+        except (OSError, ValueError, KeyError, EOFError):
+            continue
+    return None
+
+
+def _save_cell(cell, at, places):
+    fields = ("id", "name", "kind", "category", "lat", "lon", "address")
+    try:
+        CELL_DIR.mkdir(parents=True, exist_ok=True)
+        part = _cell_file(cell).with_suffix(f".{threading.get_ident()}.part")
+        with gzip.open(part, "wt", encoding="utf-8") as f:
+            json.dump({"at": at, "fields": fields, "rows": [[p[k] for k in fields] for p in places]}, f, ensure_ascii=False, separators=(",", ":"))
+        os.replace(part, _cell_file(cell))
+    except OSError:
+        pass        # 저장하지 못해도 메모리에는 있다
+
+
+def _refresh(cell, opener, now):
+    try:
+        places = _fetch_cell(cell[0] * GRID, cell[1] * GRID, opener)
+        if len(_cells) > 60:
+            _cells.clear()
+        _cells[cell] = (now(), places)
+        if places:
+            _save_cell(cell, now(), places)
+        return places
+    finally:
+        with _lock:
+            _loading.pop(cell, None)
+
+
+def _cell(cell, opener, now, wait):
+    if cell not in _cells:
+        saved = _read_cell(cell)
+        if saved:
+            _cells[cell] = saved
+    known = _cells.get(cell)
+    if known and now() - known[0] < FRESH_DAYS * 86400:
+        return known[1]
+    with _lock:
+        job = _loading.get(cell)
+        if job is None:
+            job = _loading[cell] = _pool.submit(_refresh, cell, opener, now)
+    if known:       # 오래됐어도 바로 답하고, 새 자료는 뒤에서 받는다
+        return known[1]
+    try:
+        return job.result(timeout=wait)
+    except Waiting:
+        raise PlacesError("STILL_LOADING", "공공데이터 서버가 느려서 뒤에서 계속 받고 있어요.") from None
+
+
+# ---------------------------------------------------------------- 전국 파일
+
+def has_national_file():
+    return SHOPS_DB.is_file()
+
+
+def _from_file(lat, lon, radius):
+    high, wide = radius / 111_000, radius / (111_000 * math.cos(math.radians(lat)))
+    db = sqlite3.connect(f"file:{urllib.parse.quote(str(SHOPS_DB))}?mode=ro", uri=True)
+    try:
+        rows = db.execute("SELECT id, name, kind, category, lat, lon, address FROM shops WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?",
+                          (lat - high, lat + high, lon - wide, lon + wide)).fetchall()
+    finally:
+        db.close()
+    return [dict(zip(("id", "name", "kind", "category", "lat", "lon", "address"), r)) for r in rows]
+
+
+# ---------------------------------------------------------------- OpenStreetMap
+
+_osm = None
+
+
+def _load_osm():
+    global _osm
+    if _osm is None:
+        rows = []
+        if OSM_FILE.is_file():
+            with OSM_FILE.open(encoding="utf-8", newline="") as f:
+                f.readline()        # 출처 줄
+                rows = [{**r, "lat": float(r["lat"]), "lon": float(r["lon"])} for r in csv.DictReader(f)]
+        _osm = ([r["lat"] for r in rows], rows)
+    return _osm
+
+
+def plain(name):
+    return "".join(ch for ch in name.lower() if ch.isalnum())
+
+
+def _with_osm(places, lat, lon, radius):
+    """구경할 곳을 더하고, 이름과 위치가 맞는 가게에 영업시간을 붙인다."""
+    keys, rows = _load_osm()
+    margin = (radius + 100) / 111_000
+    near = [r for r in rows[bisect.bisect_left(keys, lat - margin):bisect.bisect_right(keys, lat + margin)]
+            if meters(lat, lon, r["lat"], r["lon"]) <= radius + 100]
+    names = [(plain(r["name"]), r) for r in near]
+    out, used = [], set()
+    for p in places:
+        mine, text, matched = plain(p["name"]), "", False
+        for theirs, r in names:
+            if abs(p["lat"] - r["lat"]) > 0.0009 or abs(p["lon"] - r["lon"]) > 0.0012:      # 이름을 견주기 전에 먼 곳부터 거른다
+                continue
+            same = mine == theirs or (min(len(mine), len(theirs)) >= 3 and (mine in theirs or theirs in mine))
+            if same and meters(p["lat"], p["lon"], r["lat"], r["lon"]) <= 80:
+                used.add(r["id"])
+                matched = True
+                text = r["hours"] or text
+        out.append({**p, "hours": text or None, "on_osm": matched})
+    for r in near:
+        if r["kind"] != "hours" and r["id"] not in used:
+            out.append({"id": f"osm-{r['id']}", "name": r["name"], "kind": r["kind"], "category": r["category"], "lat": r["lat"], "lon": r["lon"],
+                        "address": "", "hours": r["hours"] or None})
+    return out
+
+
+# ---------------------------------------------------------------- 찾기
+
+def osm_only(lat, lon, radius, kind):
+    """공공데이터 서버가 늦거나 멈췄을 때 바로 줄 수 있는 곳: 공원, 전시, 시장, 도서관"""
+    return [p for p in curate(_with_osm([], lat, lon, radius)) if p["kind"] in KINDS[kind] and meters(lat, lon, p["lat"], p["lon"]) <= radius]
+
+
+def search(lat, lon, radius, kind, opener=_open, now=time.time, wait=WAIT_SECONDS):
+    """[{id, name, kind, category, lat, lon, address, hours}]. hours는 OpenStreetMap에 적힌 그대로이고, 모르면 None"""
+    cell = cell_of(lat, lon)
+    try:
+        if has_national_file():
+            places = _merged[cell][1] if cell in _merged else _from_file(cell[0] * GRID, cell[1] * GRID, CELL_RADIUS)
         else:
-            truncated = True
-    if len(_cache) > 200:
-        _cache.clear()
-    _cache[slot] = (now(), (list(places.values()), truncated))
-    return _cache[slot][1]
+            places = _cell(cell, opener, now, min(wait, 3) if kind == "see" else wait)
+    except PlacesError:
+        if kind != "see":       # 구경할 곳은 대부분 지도 자료에 있다
+            raise
+        return osm_only(lat, lon, radius, kind)
+    return [p for p in _merge(cell, places) if p["kind"] in KINDS[kind] and meters(lat, lon, p["lat"], p["lon"]) <= radius]
+
+
+def _merge(cell, places):
+    """칸 하나를 지도 자료와 합친다. 가게가 많은 곳은 0.2초쯤 걸려서 한 번만 한다."""
+    known = _merged.get(cell)
+    if known and known[1] is places or known and known[0] is places:
+        return known[1]
+    whole = _with_osm([{**p, "name": quality.tidy_name(p["name"])} for p in places], cell[0] * GRID, cell[1] * GRID, CELL_RADIUS)
+    whole = curate(whole)
+    if len(_merged) > 60:
+        _merged.clear()
+    _merged[cell] = (places, whole)
+    return whole
+
+
+def curate(places):
+    """목적마다 맞는 정도를 붙이고, 어디에도 안 맞는 곳(고시원 등)과 겹쳐 등록된 곳을 뺀다."""
+    names, out = {}, []
+    # 영업시간을 아는 쪽을 남기려고 먼저 본다.
+    for p in sorted(places, key=lambda p: not p.get("hours")):
+        p = {**p, "name": quality.tidy_name(p["name"])}
+        p["fits"] = quality.fits(p)
+        if not any(p["fits"].values()):
+            continue
+        twins = names.setdefault((quality.same_name(p["name"]), p["kind"]), [])
+        if any(meters(p["lat"], p["lon"], t["lat"], t["lon"]) <= 80 for t in twins):
+            continue
+        twins.append(p)
+        out.append(p)
+    return out
+
+
+def trim(places, lat, lon, per_kind=80, per_category=6):
+    """휴대폰으로 보낼 만큼만: 종류마다 가까운 곳부터. 드문 업종(국밥, 곱창 등)은 멀어도 몇 곳씩 남긴다."""
+    kinds, seen = {}, {}
+    for p in sorted(places, key=lambda p: meters(lat, lon, p["lat"], p["lon"])):
+        group = kinds.setdefault(p["kind"], [])
+        category = (p["kind"], p.get("category"))
+        seen[category] = seen.get(category, 0) + 1
+        if len(group) < per_kind or (p.get("category") and seen[category] <= per_category):
+            group.append(p)
+    return [p for group in kinds.values() for p in group]

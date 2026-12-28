@@ -1,0 +1,19 @@
+# Render(https://render.com)에서 New > Blueprint로 이 저장소를 고르면 서버가 만들어진다.
+# 키는 여기에 적지 않는다. Render 화면이 물어볼 때 직접 넣는다.
+services:
+  - type: web
+    name: localmate-server
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: server
+    healthCheckPath: /health
+    envVars:
+      - key: DATA_GO_KR_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: KAKAO_REST_KEY
+        sync: false
+      - key: AI_CALLS_PER_DAY
+        value: "200"

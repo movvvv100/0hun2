@@ -1,0 +1,19 @@
+# GitHub에 올릴 때마다 서버 테스트와 앱 빌드를 확인한다. 키는 쓰지 않는다.
+name: check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover tests
+        working-directory: server
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: >
+          xcodebuild build -project LOCALMATE.xcodeproj -target LOCALMATE
+          -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO

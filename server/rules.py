@@ -1,0 +1,329 @@
+"""AI 없이 문장 읽기. 앱의 IntentParser.swift와 같은 규칙이다. 한쪽을 고치면 다른 쪽도 고친다(tests/test_web.py가 비교한다)."""
+from __future__ import annotations
+
+import datetime
+import re
+
+WALK = r"(?:걸어서|도보)\s*(?:로\s*)?\d+\s*분|\d+\s*분\s*(?:거리|정도\s*거리)"
+CLOCK = r"(오전|오후|아침|낮|저녁|밤)?\s*(?<!\d)(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?(?!\s*부터)"
+HOUR_PAIR = r"(한\s*두|두\s*세|두세|서너)\s*시간"
+HOUR_RANGE = r"(\d+|한|두|세)\s*(?:시간)?\s*(?:~|-|–|∼|에서)\s*(\d+|두|세|네)\s*시간"
+MINUTE_RANGE = r"(\d+)\s*분?\s*(?:~|-|–|∼|에서)\s*(\d+)\s*분"
+HOUR = r"(\d+(?:\.\d+)?|한|두|세|네)\s*시간(?:\s*(반)|\s*(\d+)\s*분)?"
+MINUTE = r"(\d+)\s*분"
+MAN = r"(\d+(?:\.\d+)?|[일이삼사오육칠팔구])?\s*만\s*(?:(\d+|[일이삼사오육칠팔구])\s*천|(\d{4}))?\s*원(?!하|해|한|할|함)"
+CHEON = r"(\d+|[일이삼사오육칠팔구])\s*천\s*원"
+WON = r"(\d{1,3}(?:,\d{3})+|\d{4,6})\s*원"
+QUIET = r"조용|차분|한적|고요|집중"
+NO_CAFE = r"카페\s*(?:는|은)?\s*(?:말고|빼|제외|싫)"
+WORK = r"작업|노트북|공부|과제|업무|일할|일하|집중|스터디|회의"
+MEAL = r"밥|식사|점심|저녁\s*먹|아침\s*먹|배고|한\s*끼|먹을|먹고|맛집|식당"
+SEE = r"구경|산책|전시|둘러|볼거리|볼\s*만|미술관|박물관|공원"
+COFFEE = r"카페|커피|디저트|빵집|쉴|쉬고|쉬었"
+MENUS = (
+    ("라멘|라면", ["라멘", "일식 면"]),
+    ("초밥|스시", ["초밥", "스시"]),
+    ("(?<![가-힣])회(?=[를나]?\\s*(?:먹|한|$))|횟집|물회", ["횟집", "회/초밥", "수산"]),
+    ("돈가스|돈까스|카츠", ["돈가스", "돈까스", "카츠"]),
+    ("국밥|해장국", ["국밥", "해장", "국/탕"]),
+    ("쌀국수|베트남", ["쌀국수", "베트남"]),
+    ("칼국수|국수", ["국수"]),
+    ("냉면|밀면", ["냉면", "밀면"]),
+    ("파스타|스파게티", ["파스타"]),
+    ("피자", ["피자"]),
+    ("버거|햄버거", ["버거"]),
+    ("김밥|분식|떡볶이|만두", ["김밥", "분식", "떡볶이", "만두"]),
+    ("치킨", ["치킨", "통닭"]),
+    ("곱창|막창", ["곱창", "막창"]),
+    ("족발|보쌈", ["족발", "보쌈"]),
+    ("닭갈비|찜닭|삼계탕", ["닭", "삼계탕"]),
+    ("조개|해물|게장|대게", ["해산물", "조개", "해물", "대게"]),
+    ("삼겹살|고기", ["고기", "삼겹", "구이"]),
+    ("짜장|짬뽕|중국집|중식", ["중국집", "반점", "중화"]),
+    ("마라탕|훠궈", ["마라", "훠궈"]),
+    ("샌드위치|샐러드|토스트", ["샌드위치", "샐러드", "토스트"]),
+    ("빵|베이커리", ["빵", "베이커리", "브레드"]),
+    ("빙수|아이스크림", ["빙수", "아이스크림"]),
+    ("전시", ["미술관", "갤러리", "박물관", "문화공간", "전시"]),
+    ("영화", ["영화관", "시네마"]),
+    ("산책|공원", ["공원", "정원", "전망"]),
+    ("미술관|갤러리", ["미술관", "갤러리"]),
+    ("박물관", ["박물관"]),
+    ("서점|책방", ["서점", "책방", "문고"]),
+    ("시장", ["시장"]),
+)
+SEE_MENUS = {"전시", "영화", "산책|공원", "미술관|갤러리", "박물관", "서점|책방", "시장"}
+COFFEE_MENUS = {"빵|베이커리", "빙수|아이스크림"}
+WORDS = {"한": 1, "두": 2, "세": 3, "네": 4, **{w: i for i, w in enumerate("일이삼사오육칠팔구", 1)}}
+
+
+def _number(text):
+    return float(WORDS.get(text) or text.replace(",", "")) if text else None
+
+
+def _clamp(minutes):
+    return int(min(240, max(10, minutes)))
+
+
+def until_clock(text, now):
+    m = re.search(CLOCK, text)
+    if not m or int(m[2]) > 24:
+        return None
+    hour, minute, half = int(m[2]), 30 if m[4] else int(m[3] or 0), m[1] or ""
+    if minute > 59:
+        return None
+    if half == "":
+        hours = [hour % 12, hour % 12 + 12] if hour <= 12 else [hour]
+    elif half in ("오전", "아침"):
+        hours = [hour % 12]
+    elif half == "밤":
+        hours = [0 if hour == 12 else hour + 12 if hour < 12 else hour]
+    else:
+        hours = [hour + 12 if hour < 12 else hour]
+    waits = [w for w in ((h * 60 + minute - now.hour * 60 - now.minute) % 1440 for h in hours) if w]
+    return max(10, min(waits)) if waits and min(waits) <= 600 else None
+
+
+def minutes(text, now):
+    """(최소, 최대) 또는 None"""
+    t = re.sub(CLOCK, " ", re.sub(WALK, " ", text))
+    if m := re.search(HOUR_PAIR, t):
+        return (60, 120) if m[1].startswith("한") else (180, 240) if m[1] == "서너" else (120, 180)
+    for pattern, unit in ((HOUR_RANGE, 60), (MINUTE_RANGE, 1)):
+        m = re.search(pattern, t)
+        if m and _number(m[1]) < _number(m[2]):
+            return _clamp(_number(m[1]) * unit), _clamp(_number(m[2]) * unit)
+    if m := re.search(HOUR, t):
+        return None, _clamp(_number(m[1]) * 60 + (30 if m[2] else _number(m[3]) or 0))
+    if m := re.search(MINUTE, t):
+        return None, _clamp(_number(m[1]))
+    left = until_clock(text, now)
+    return (None, left) if left else None
+
+
+def budget(text):
+    if m := re.search(MAN, text):
+        return int((_number(m[1]) or 1) * 10000 + (_number(m[2]) * 1000 if m[2] else _number(m[3]) or 0))
+    if m := re.search(CHEON, text):
+        return int(_number(m[1]) * 1000)
+    m = re.search(WON, text)
+    return int(_number(m[1])) if m else None
+
+
+def kind(text):
+    for name, pattern in (("work", WORK), ("meal", MEAL), ("see", SEE)):
+        if re.search(pattern, text):
+            return name
+    return "coffee" if re.search(COFFEE, text) and not re.search(NO_CAFE, text) else None
+
+
+def apply(text, conditions, now=None):
+    """(바뀐 조건, 하나라도 알아들었는지)"""
+    now = now or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9)))
+    c, understood = dict(conditions), False
+    if time := minutes(text, now):
+        c["min_minutes"], c["max_minutes"], understood = time[0], time[1], True
+    if money := budget(text):
+        c["budget_krw"], understood = money, True
+    if re.search(QUIET, text):
+        c["quiet"], understood = True, True
+    if re.search(NO_CAFE, text):
+        c["excludes_cafe"], understood = True, True
+        if c["kind"] == "coffee":
+            c["kind"] = "any"
+    found, menu = kind(text), next((m for m in MENUS if re.search(m[0], text)), None)
+    if found:
+        if found != c["kind"]:
+            c["keywords"] = []
+        c["kind"], understood = found, True
+    if menu:
+        c["keywords"], understood = list(menu[1]), True
+        if not found:
+            c["kind"] = "see" if menu[0] in SEE_MENUS else "coffee" if menu[0] in COFFEE_MENUS else "meal"
+    return c, understood
+
+
+# ---------------------------------------------------------------- 상황 읽기 (서버에만 있다)
+# 위의 규칙은 앱과 같아야 하지만, 아래는 AI가 없거나 답하지 못할 때 서버가 쓰는 더 넓은 규칙이다.
+
+DONE = r"(?:밥|점심|저녁|아침|식사|커피|일|작업|공부|구경|영화)\s*(?:은|는|을|도)?\s*(?:이미\s*|다\s*|방금\s*)?(?:먹었|했|마셨|끝났|끝냈|됐|봤)\S*|(?:회의|미팅|수업|약속|공연)\s*(?:가|이|은|는)?\s*(?:밀|취소|미뤄|연기|끝나|끝났)\S*"
+BEFORE = r"(?:공연|영화|회의|미팅|수업|시험|약속|면접)\s*(?:시작\s*)?(?:전|까지|가기)\S*"        # "공연 전에 저녁"의 공연은 찾는 것이 아니다
+NOT_THIS = r"(?:(?:매운|느끼한|무거운|비싼|시끄러운|차가운|단)\s*)?(\S+?)\s*(?:은|는)?\s*(?:말고|빼고|제외하고|대신|싫고|싫어|질렸\S*|못\s*먹\S*)"
+HUNGRY = r"배고|배가\s*고|출출|허기|요기|굶|브런치|혼밥|맛있는\s*(?:거|것|음식|집)|국물|해장|저녁\s*(?:거리|메뉴|식사|먹|$)|먹어\s*보|치맥|런치|디너|땡기|땡겨|당기|당겨"
+REST = r"앉아|앉을|쉬었|쉴|쉬고|쉬면|숨\s*돌|멍\s*때|기다리|기다릴|몸\s*(?:좀\s*)?녹|시원한\s*(?:데|곳|거)|따뜻한\s*(?:데|곳|거)|마시고|마실|실내|수다|차\s*(?:한\s*잔|마시)|잠깐\s*들어"
+LOOK = r"놀\s*(?:거리|만|데|곳)|볼\s*거|사진\s*찍|데이트|돌아다니|걷고\s*싶|걸을|바람\s*쐬|관광|명소|전망|야경|경치|뷰\s|만화방|오락실"
+FOCUS = r"줌\s|화상|발표\s*자료|보고서|리포트|시험|원고|코딩|메일|서류|노트북|컴퓨터|콘센트|충전|이력서|자소서|마감|일해야|일\s*좀\s*하|일\s*처리"
+READING = r"책\s*(?:좀\s*)?읽|독서"
+ANYTHING = r"아무\s*(?:거나|데나|곳이나)|어디든|뭐든"
+NO_RUSH = r"시간\s*(?:이\s*)?(?:많|넉넉|상관|무관)|급하지\s*않|느긋|시간\s*제한\s*없"
+NOISE_OK = r"조용(?:하지|할)\s*(?:않|필요\s*없)|시끄러워도|북적여도"
+MONEY_OK = r"(?:예산|돈|가격)\s*(?:은|이)?\s*(?:상관|걱정|무관)|비싸도"
+VERY_NEAR = r"바로\s*(?:앞|옆|근처)|코\s*앞|너무\s*(?:추|더)|걷기\s*(?:싫|힘)|못\s*걷|못\s*걸|짐이\s*(?:많|무)|캐리어|다리\s*(?:가\s*)?(?:아|다)|발목|유모차|휠체어"
+NEAR = r"가까운|가까이|근처|멀리\s*(?:는\s*)?(?:못|안|가기)|멀지\s*않|비\s*(?:가\s*)?(?:오|와|온)|눈\s*(?:이\s*)?(?:오|와|온)|추워|춥|더워|덥"
+FAR_OK = r"멀어도|멀리\s*(?:가도|까지)|좀\s*걸어도|걸어도\s*(?:돼|괜찮|좋)|많이\s*걸"
+CLOSER = r"더\s*가까|가까운\s*(?:데|곳)로"
+WALK_MINUTES = r"(?:걸어서|도보)\s*(?:로\s*)?(\d+)\s*분|(\d+)\s*분\s*(?:정도\s*)?거리"
+COURSE = r"(?:밥|식사|점심|저녁|아침)\S*\s*(?:먹고|하고|먹은\s*다음|한\s*다음|다음에?|후에?|먹고\s*나서|뒤에|이랑|이후)\s*.{0,8}?(카페|커피|디저트|빙수|구경|산책|전시|영화)(?:까지|도|로|을|를|에|\s|$|한\s*잔)|1차.{0,12}2차"
+CLOSED = r"닫혔|닫았|닫은|문\s*(?:을\s*)?안|폐업|없어졌|사라졌|자리\s*(?:가\s*)?없|만석|줄이?\s*(?:너무\s*)?(?:길|서)|휴무|쉬는\s*날|영업\s*(?:을\s*)?안|별로|마음에\s*안"
+OTHER = r"다른\s*(?:데|곳|거|식당|카페)|딴\s*(?:데|곳)|또\s*없"
+ORDER = (("첫|1\\s*번|맨\\s*위|제일\\s*위", 0), ("두\\s*번|2\\s*번|둘째", 1), ("세\\s*번|3\\s*번|셋째", 2))
+MORE_MENUS = (
+    ("(?<![가-힣])회\\s*(?:어때|좀|당|땡)", ["횟집", "회/초밥", "수산"], "meal"), ("중국\\s*(?:음식|요리)", ["중국집", "반점", "중화"], "meal"),
+    ("라떼|아메리카노|에스프레소|드립", [], "coffee"),
+    ("순대국|순댓국|국물|찌개|탕\\s", ["국/탕", "국밥", "찌개", "해장"], "meal"),
+    ("면\\s*요리|면\\s*먹|면\\s*종류|우동|소바|라멘", ["국수", "일식 면", "냉면", "우동", "라멘"], "meal"),
+    ("순대", ["순대", "분식"], "meal"), ("덮밥|돈부리|규동", ["덮밥", "규동", "돈부리"], "meal"), ("카레", ["카레", "커리"], "meal"),
+    ("치맥|통닭", ["치킨", "통닭"], "meal"), ("한식|백반|집밥|비빔밥|한정식", ["백반", "한식", "비빔밥"], "meal"), ("일식", ["일식"], "meal"), ("양식|스테이크", ["양식", "스테이크", "파스타"], "meal"),
+    ("인도|타코|멕시", ["인도", "타코", "멕시", "커리"], "meal"), ("태국|팟타이|똠얌", ["태국", "타이", "동남아"], "meal"), ("뷔페", ["뷔페"], "meal"), ("도시락", ["도시락"], "meal"),
+    ("소고기|한우|스키야키|샤브", ["소고기", "한우", "샤브"], "meal"), ("회전\\s*초밥", ["초밥", "스시"], "meal"), ("간단히|간단한|가볍게", ["김밥", "분식", "샌드위치", "토스트", "버거"], "meal"),
+    ("케이크|케잌|마카롱", ["케이크", "케익", "디저트", "빵"], "coffee"), ("전통차|찻집", ["찻집", "다원", "전통차"], "coffee"),
+    ("스터디\\s*카페|스카", ["스터디"], "work"), ("도서관", ["도서관"], "work"), ("공연|연극|뮤지컬", ["공연장", "소극장", "아트홀"], "see"),
+)
+CHAINS = (("스벅|스타벅스", "스타벅스", "coffee"), ("투썸", "투썸플레이스", "coffee"), ("이디야", "이디야", "coffee"), ("메가\\s*커피|메가", "메가", "coffee"), ("할리스", "할리스", "coffee"),
+          ("컴포즈", "컴포즈", "coffee"), ("빽다방", "빽다방", "coffee"), ("맥날|맥도날드", "맥도날드", "meal"), ("롯데리아", "롯데리아", "meal"), ("버거킹", "버거킹", "meal"),
+          ("맘스터치|맘터", "맘스터치", "meal"), ("서브웨이|써브웨이", "써브웨이", "meal"), ("본죽", "본죽", "meal"), ("다이소", None, None))
+RADII = (200, 500, 1000)
+
+
+def _find(pattern, text):
+    return re.search(pattern, text) is not None
+
+
+def understand(text, conditions, now=None):
+    """apply보다 넓게 읽는다. 부정("라멘 말고"), 이미 한 일("밥은 먹었고"), 걷기 힘든 사정, '상관없다'는 말까지 본다."""
+    rest = re.sub(BEFORE, " ", re.sub(DONE, " ", text))
+    no_cafe = _find(NO_CAFE, text) or _find(r"카페\s*(?:는|은)?\s*(?:많이|질|또|그만|지겨)", text)
+    unwanted = [m[1] for m in re.finditer(NOT_THIS, rest) if not re.search(r"\d", m[1])]
+    rest = re.sub(NOT_THIS, lambda m: m[0] if re.search(r"\d", m[1]) else " ", rest)
+    if no_cafe:
+        rest = re.sub(r"카페", " ", rest)
+    c, understood = apply(rest, conditions, now)
+    before = dict(conditions)
+
+    def set_kind(value):
+        if c["kind"] != value:
+            c["kind"] = value
+            if c["keywords"] == before["keywords"]:
+                c["keywords"] = []
+
+    if no_cafe:
+        c["excludes_cafe"], understood = True, True
+        if c["kind"] == "coffee":
+            set_kind("any")
+    if any(w for w in unwanted for a, _ in MENUS if re.search(a, w)) and c["keywords"] == before["keywords"]:
+        c["keywords"], understood = [], True
+    said = kind(rest)
+    menu_said = next((m for m in MENUS if re.search(m[0], rest)), None)
+    drink = _find(r"라떼|아메리카노|에스프레소|드립", rest)
+    if _find(HUNGRY, rest) and not drink:         # "공부하다가 배고파졌어"는 밥이다
+        if not menu_said or menu_said[0] not in SEE_MENUS | COFFEE_MENUS:
+            set_kind("meal")
+        understood = True
+    elif said is None and not menu_said:
+        for pattern, value in ((FOCUS, "work"), (LOOK, "see"), (REST, "coffee")):
+            if _find(pattern, rest):
+                if not (value == "coffee" and c["excludes_cafe"]):
+                    set_kind(value)
+                understood = True
+                break
+    for pattern, words, value in MORE_MENUS:
+        if not menu_said and re.search(pattern, rest + " "):
+            set_kind(value)
+            c["keywords"], understood = list(words), True
+            break
+    for pattern, word, value in CHAINS:
+        if word and re.search(pattern, rest) and not _find(CLOSED, rest):
+            if c["kind"] != "work":
+                set_kind(value)
+            c["keywords"], understood = [word], True
+            break
+    if _find(READING, rest):
+        c["quiet"], understood = True, True
+        if said is None:
+            set_kind("coffee" if not c["excludes_cafe"] else "work")
+    if _find(ANYTHING, text):
+        understood = True
+        if said is None and not menu_said:
+            c["kind"], c["keywords"] = "any", []
+    if _find(r"메뉴\s*(?:는|은)?\s*(?:상관|아무)", text):
+        c["keywords"], understood = [], True
+    if _find(NO_RUSH, text) and minutes(rest, now or datetime.datetime.now()) is None:
+        c["max_minutes"], c["min_minutes"], understood = None, None, True
+    if _find(NOISE_OK, text):
+        c["quiet"], understood = False, True
+    if _find(MONEY_OK, text):
+        c["budget_krw"], understood = None, True
+    reach = radius(text, before["radius_m"])
+    if reach:
+        c["radius_m"], understood = reach, True
+    return c, understood
+
+
+def radius(text, current):
+    """걸을 수 있는 거리에 대한 말. 없으면 None"""
+    if _find(FAR_OK, text):
+        return 1000
+    if m := re.search(WALK_MINUTES, text):
+        reach = int(m[1] or m[2]) * 67 / 1.3
+        return next((r for r in RADII if r >= reach * 0.8), 1000)
+    if _find(CLOSER, text) and current > 200:
+        return max(r for r in RADII if r < current)
+    if _find(VERY_NEAR, text):
+        return min(current, 500)
+    return min(current, 500) if _find(NEAR, text) else None
+
+
+def course_kinds(text):
+    """"밥 먹고 카페"처럼 두 곳을 이어 가려는 말이면 (1차, 2차). 이미 먹었다는 말은 아니다."""
+    m = re.search(COURSE, re.sub(DONE, " ", text))
+    if not m or _find(NOT_THIS, text):
+        return None
+    return "meal", "see" if m[1] in ("구경", "산책", "전시", "영화") else "coffee"
+
+
+GENERIC = r"(?:스터디)?(?:카페|까페)|커피숍?|식당|공원|시장|도서관|서점|미술관|박물관|독서실|밥집|맛집|치킨|피자|국밥|라멘|.{1,4}역|.{0,8}점"
+
+
+def _named(text, shown):
+    """{문장 속 낱말: 가게 id}. "리얼스터디카페 닫혔고"처럼 이름의 앞부분만 말해도 찾는다."""
+    out = {}
+    for word in text.split():
+        said = re.sub(r"(?:이랑|에서|에는|은|는|이|가|을|를|도|에|랑|하고)$", "", _plain(word))
+        if len(said) < 2 or re.fullmatch(GENERIC, said):
+            continue
+        for p in shown:
+            name = _plain(p["name"])
+            if name.startswith(said) or said in [_plain(w) for w in p["name"].split()] or (len(name) >= 2 and said.startswith(name)):
+                out[word] = p["id"]
+                break
+    return out
+
+
+def rejected(text, shown):
+    """못 가게 됐다고 한 곳의 id. shown은 화면에 있던 순서"""
+    if not shown or not (_find(CLOSED, text) or _find(OTHER, text)):
+        return []
+    if named := _named(text, shown):
+        return list(dict.fromkeys(named.values()))
+    placed = [shown[i]["id"] for pattern, i in ORDER if re.search(pattern, text) and i < len(shown)]
+    if placed:
+        return placed
+    if _find(r"다\s*(?:닫|문|별로)|전부|모두|셋\s*다|둘\s*다", text) or not _find(CLOSED, text):
+        return [p["id"] for p in shown[:3]]
+    return [shown[0]["id"]]
+
+
+def read(text, conditions, shown=(), now=None):
+    """문장 하나를 끝까지 읽는다: 못 가게 된 곳을 빼고, 그 가게 이름은 찾는 말로 읽지 않는다."""
+    shown = list(shown)
+    gone = rejected(text, shown)
+    if gone:
+        names = _named(text, shown)
+        text = " ".join(w for w in text.split() if w not in names)
+    c, understood = understand(text, conditions, now)
+    c["exclude_place_ids"] = sorted({*c["exclude_place_ids"], *gone})
+    return c, understood or bool(gone)
+
+
+def _plain(text):
+    return "".join(ch for ch in text.lower() if ch.isalnum())

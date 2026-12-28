@@ -18,9 +18,19 @@ python3 app.py            # 서버 켜기 (시뮬레이터용)
 python3 app.py --lan      # 같은 와이파이의 아이폰용
 ```
 
+- AI 에이전트: `python3 set_key.py --gemini`로 키를 넣고 `python3 app.py --check-ai`로 확인한다. 모델을 바꾸려면 `.env`에 `GEMINI_MODEL=모델이름`을 넣는다.
+- 폐업 확인(선택): `python3 set_key.py --kakao`. 카카오맵에 가게가 아직 있는지 본다.
+- 평가 20건: `python3 run_eval.py`. 정답은 `eval_cases.json`에 있고, 결과를 본 뒤에는 고치지 않는다.
+- 한도(`limits.py`): 한 사람 1분에 가게 검색 30번·AI 6번, 전체 하루 가게 검색 1,500번·AI 200번.
+- 클라우드에 올리는 법은 맨 위 `README.md`에 있다.
 - `.env`에는 인증키가 들어 있다. 공유하거나 압축해서 제출할 때 빼야 한다.
-- 아이폰에서 쓸 때는 `Info.plist`의 `LocalMateServerURL`을 `--lan` 실행 때 나온 주소로 바꾼다.
-- 가게 이름·종류·위치만 있다. 같은 곳을 다시 찾으면 10분 동안은 저장된 결과를 쓴다.
+- 아이폰에서 쓸 때는 앱의 설정(톱니바퀴) > 서버 주소에 `--lan` 실행 때 나온 주소를 넣는다.
+- 가게 정보는 이름·업종·위치·주소다. 공원·전시·시장과 일부 영업시간은 OpenStreetMap(`data/osm_korea.csv`, 약 2만 곳)에서 더한다.
+- 한 번 찾은 동네(약 500m 칸)는 `data/cells`에 저장해 30일 동안 바로 쓴다. 공공데이터 서버가 멈춰도 저장된 동네는 답한다.
+- `python3 warm.py`: 주요 역 30곳 주변을 `data/warm`에 미리 받는다. 발표 전에 돌려 둔다.
+- **전국 파일 쓰기(권장)**: [상가(상권)정보 파일](https://www.data.go.kr/data/15083033/fileData.do)을 받아 `python3 build_shops.py 받은파일.zip`을 한 번 실행한다. 그 뒤로는 가게 검색에 인증키도 공공데이터 서버도 필요 없다.
+- 웹 화면(`web/`)은 `POST /v1/find`(규칙으로 찾기), `POST /v1/agent`(AI), `GET /v1/course`(코스), `GET /v1/spots`(역·동네 이름)를 쓴다. `rules.py`와 앱의 `IntentParser.swift`는 규칙이 같아야 하고, `tests/test_web.py`가 비교한다.
+- `python3 build_osm.py`: OpenStreetMap 자료를 새로 받는다. 몇 달에 한 번이면 된다.
 
 ## 근거 조사: data/evidence_real.csv
 

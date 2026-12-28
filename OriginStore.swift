@@ -3,6 +3,13 @@ import CoreLocation
 import Foundation
 import MapKit
 
+struct RecentOrigin: Codable, Identifiable, Equatable {
+    let name: String
+    let latitude: Double
+    let longitude: Double
+    var id: String { name }
+}
+
 /// 출발하고 돌아올 지점. 현재 위치, 검색한 동네, 용산역(실제 근거를 조사하는 곳) 중에서 고른다.
 @MainActor
 final class OriginStore: NSObject, ObservableObject, CLLocationManagerDelegate {
@@ -15,6 +22,9 @@ final class OriginStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var message: String?
     /// 출발점이 바뀔 때마다 새 값이 된다. 화면은 이 값을 보고 이전 결과를 닫는다.
     @Published private(set) var version = UUID()
+    /// 최근에 검색한 출발점
+    @Published private(set) var recents: [RecentOrigin] = []
+    private let recentsKey = "recentOrigins"
 
     private let manager = CLLocationManager()
     private var isWaitingForLocation = false
@@ -23,6 +33,9 @@ final class OriginStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        if let data = UserDefaults.standard.data(forKey: recentsKey), let saved = try? JSONDecoder().decode([RecentOrigin].self, from: data) {
+            recents = saved
+        }
     }
 
     func useCurrentLocation() {
@@ -48,6 +61,14 @@ final class OriginStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         change(name: "용산역", coordinate: Self.pilotCoordinate, isPilot: true)
     }
 
+    /// 앱을 다시 켰을 때, 방문 중이던 출발점으로 되돌린다.
+    func restore(name: String, coordinate: CLLocationCoordinate2D) {
+        isWaitingForLocation = false
+        isBusy = false
+        message = nil
+        change(name: name, coordinate: coordinate, isPilot: false)
+    }
+
     func search(_ query: String) async {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
@@ -63,11 +84,25 @@ final class OriginStore: NSObject, ObservableObject, CLLocationManagerDelegate {
                 message = "'\(text)'을(를) 찾지 못했어요. 역이나 동네 이름으로 다시 검색해 주세요."
                 return
             }
-            change(name: item.name ?? text, coordinate: item.placemark.coordinate, isPilot: false)
+            let found = item.name ?? text
+            remember(found, item.placemark.coordinate)
+            change(name: found, coordinate: item.placemark.coordinate, isPilot: false)
         } catch {
             isBusy = false
             message = "'\(text)'을(를) 찾지 못했어요. 이름이나 인터넷 연결을 확인해 주세요."
         }
+    }
+
+    private func remember(_ name: String, _ coordinate: CLLocationCoordinate2D) {
+        recents.removeAll { $0.name == name }
+        recents.insert(RecentOrigin(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude), at: 0)
+        recents = Array(recents.prefix(5))
+        if let data = try? JSONEncoder().encode(recents) { UserDefaults.standard.set(data, forKey: recentsKey) }
+    }
+
+    func clearRecents() {
+        recents = []
+        UserDefaults.standard.removeObject(forKey: recentsKey)
     }
 
     private func change(name: String, coordinate: CLLocationCoordinate2D, isPilot: Bool) {

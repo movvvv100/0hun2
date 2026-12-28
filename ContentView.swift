@@ -21,12 +21,24 @@ private struct PlaceTag: Identifiable {
 
 struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var plan = PlanStore()
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @StateObject private var origin = OriginStore()
     @StateObject private var finder = PlaceFinder()
+    @StateObject private var agent = AgentStore()
+    @StateObject private var courses = CourseStore()
+    @StateObject private var memory = PlaceMemory()
+    @StateObject private var saved = SavedPlaces()
+    @AppStorage(WalkSettings.paceKey) private var pace = WalkSettings.normalPace
+    @AppStorage(WalkSettings.bufferKey) private var buffer = 7
+    @StateObject private var walkTimes = WalkTimes()
+    @StateObject private var visits = VisitStore()
+    @State private var pendingReply: AgentReply?
+    /// 시간 조건을 정한 시각. 돌아올 시각은 여기서부터 센다.
+    @State private var timeSetAt = Date()
+    @State private var leftAppAt: Date?
     @State private var intent = VisitIntent()
     @State private var skippedIDs: [String] = []
-    @State private var showEngineDemo = false
     @State private var tagsVersion: UUID?
     @StateObject private var speech = SpeechInputModel()
     @StateObject private var haptics = AbsorbHaptics()
@@ -41,6 +53,10 @@ struct ContentView: View {
     @State private var radius = 200
     @State private var collectedCount = 0
     @State private var holdStartedAt: Double?
+    /// 손을 뗀 시각. 여기서부터 1초 안에 결과를 연다.
+    @State private var releasedAt: Double?
+    /// 글로 찾을 때는 넓히는 연출을 줄이고 바로 보여 준다.
+    @State private var isQuickSearch = false
     @State private var sessionID = UUID()
     @State private var isSearching = false
     @State private var isHolding = false
@@ -56,10 +72,18 @@ struct ContentView: View {
     private let situations = ["플랜 B", "혼자 1~2시간", "지인과 1·2차", "동네 구경"]
     /// 결과에 보여줄 곳. 수집한 장소 중 반경 안이고 못 간다고 하지 않은 곳
     private var visiblePlaces: [FoundPlace] {
-        finder.places.filter { $0.distance <= radius && !skippedIDs.contains($0.id) }
+        finder.places.filter { $0.distance <= radius && !skippedIDs.contains($0.id) && !memory.hiddenIDs.contains($0.id) }
     }
 
-    var body: some View {
+    /// 실제 도보 시간을 잴 곳. AI가 고른 곳과 목록 위쪽만
+    private var placesToMeasure: [FoundPlace] {
+        guard showResults else { return [] }
+        let picked = activePicks.map { $0.place }
+        let ids = Set(picked.map { $0.id })
+        return picked + Array(visiblePlaces.filter { !ids.contains($0.id) }.prefix(6))
+    }
+
+    private var screen: some View {
         ZStack(alignment: .bottom) {
             mapLayer
 
@@ -70,6 +94,10 @@ struct ContentView: View {
                 if showResults {
                     resultsPanel
                         .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let visit = visits.visit, !isSearching {
+                    visitCard(visit)
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 24)
                 } else {
                     searchControl
                         .padding(.horizontal, 22)
@@ -77,18 +105,35 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    var body: some View {
+        screen
         .preferredColorScheme(.dark)
         .onAppear {
             guard !didAskLocation else { return }
             didAskLocation = true
+            if let visit = visits.visit {
+                origin.restore(name: visit.originName, coordinate: CLLocationCoordinate2D(latitude: visit.originLatitude, longitude: visit.originLongitude))
+            } else {
+                reloadPlaces()
+                origin.useCurrentLocation()
+            }
+            wakeServer()
+        }
+        .onChange(of: scenePhase) { _, phase in handle(phase) }
+        .task(id: placesToMeasure.map { $0.id }) {
+            await walkTimes.load(placesToMeasure, from: origin.coordinate, originKey: origin.version)
+        }
+        .onChange(of: intent) { old, new in
+            if old.maxMinutes != new.maxMinutes { timeSetAt = Date() }
             reloadPlaces()
-            origin.useCurrentLocation()
+            if showResults && courses.isActive { loadCourses() }
         }
-        .sheet(isPresented: $showEngineDemo) {
-            PlanResultView(store: plan, originName: origin.name, originCoordinate: origin.coordinate, onClose: { showEngineDemo = false })
-                .preferredColorScheme(.dark)
+        .onChange(of: showResults) { _, isShown in
+            if isShown, let reply = pendingReply { apply(reply) }
         }
-        .onChange(of: intent) { _, _ in reloadPlaces() }
+        .onChange(of: [pace, buffer]) { _, _ in walkSettingsChanged() }
         .onChange(of: finder.version) { _, _ in
             if !isSearching && !showResults { rebuildTags() }
         }
@@ -97,7 +142,11 @@ struct ContentView: View {
         }
         .onChange(of: origin.version) { _, _ in resetForNewOrigin() }
         .sheet(isPresented: $showPrompt) {
-            VisitPromptSheet(context: $visitContext, intent: $intent, speech: speech, origin: origin) { exploreNearby() }
+            VisitPromptSheet(context: $visitContext, intent: $intent, speech: speech, origin: origin, memory: memory, saved: saved) { text, locked in
+                selectedSituation = nil
+                exploreNearby(quick: true)
+                if !text.isEmpty { askAgent(text, locked: locked) }
+            }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
@@ -305,6 +354,182 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - AI
+
+    /// AI가 고른 곳. 그 뒤에 조건을 직접 바꿨으면 더 이상 맞지 않으므로 숨긴다.
+    private var activePicks: [PickedPlace] {
+        guard case .answered(let reply) = agent.phase, reply.conditions.intent == intent else { return [] }
+        let hidden = memory.hiddenIDs
+        return reply.picks.compactMap { pick in
+            guard let place = FoundPlace(pick: pick, from: origin.coordinate),
+                  place.distance <= radius, !skippedIDs.contains(place.id), !hidden.contains(place.id) else { return nil }
+            return PickedPlace(place: place, reasons: pick.reasons, onMap: pick.onMap, mapURL: pick.mapURL)
+        }
+    }
+
+    /// 상황을 AI에게 묻는다. AI를 못 쓰면 앱의 규칙으로 문장을 읽는다.
+    private func askAgent(_ text: String, locked: Bool) {
+        let isFollowUp = showResults
+        let shown = isFollowUp ? activePicks.map { $0.place } + visiblePlaces : []
+        let center = origin.coordinate
+        // 이어서 물을 때는 그 사이 지나간 시간을 뺀다.
+        let current = isFollowUp ? intentWithTimeLeft : intent
+        let skipped = Array(memory.hiddenIDs) + skippedIDs
+        let reach = isFollowUp ? radius : PlaceFinder.maxRadius
+        pendingReply = nil
+        Task {
+            if let reply = await agent.ask(text, center: center, intent: current, radius: reach, skipped: skipped, locked: locked, shown: shown) {
+                if showResults { apply(reply) } else { pendingReply = reply }
+            } else if isFollowUp, case .failed = agent.phase {
+                var next = current
+                if IntentParser.apply(text, to: &next) { intent = next }
+            }
+        }
+    }
+
+    private func apply(_ reply: AgentReply) {
+        pendingReply = nil
+        let hidden = memory.hiddenIDs
+        for id in reply.conditions.excludePlaceIDs.map({ "server-\($0)" }) where !skippedIDs.contains(id) && !hidden.contains(id) {
+            skippedIDs.append(id)
+        }
+        radius = reply.conditions.radiusM
+        intent = reply.conditions.intent
+    }
+
+    private var intentWithTimeLeft: VisitIntent {
+        guard intent.hasTimeLimit else { return intent }
+        let passed = Int(Date().timeIntervalSince(timeSetAt) / 60)
+        guard passed >= 3 else { return intent }
+        var next = intent
+        next.maxMinutes = max(10, intent.maxMinutes - passed)
+        if let minimum = next.minMinutes, minimum >= next.maxMinutes { next.minMinutes = nil }
+        return next
+    }
+
+    // MARK: - 코스
+
+    private var wantsCourse: Bool { selectedSituation == "지인과 1·2차" && intent.kind == .meal }
+
+    private func loadCourses() {
+        guard wantsCourse else { return courses.reset() }
+        let center = origin.coordinate
+        let minutes = intent.hasTimeLimit ? intent.maxMinutes : nil
+        let excluded = (Array(memory.hiddenIDs) + skippedIDs).compactMap { FoundPlace.serverID(from: $0) }
+        Task { await courses.load(center: center, maxMinutes: minutes, excluded: excluded) }
+    }
+
+    private func startCourse(_ course: Course) {
+        guard course.stops.count == 2 else { return }
+        let first = course.stops[0]
+        let second = course.stops[1]
+        let next = NextStop(placeID: "server-\(second.id)", name: second.name, latitude: second.lat, longitude: second.lon,
+                            stayMinutes: second.stayMinutes, backMinutes: course.backMinutes)
+        visits.start(ActiveVisit(
+            placeID: "server-\(first.id)", placeName: first.name, latitude: first.lat, longitude: first.lon, walkMinutes: second.walkMinutes,
+            originName: visitOriginName, originLatitude: origin.coordinate.latitude, originLongitude: origin.coordinate.longitude,
+            startedAt: Date(), returnBy: returnTime,
+            plannedLeave: Date().addingTimeInterval(Double(first.walkMinutes + first.stayMinutes) * 60), next: next
+        ))
+        closeResults()
+        openWalking(to: first.coordinate)
+    }
+
+    private func moveOn(from visit: ActiveVisit, to next: NextStop) {
+        visits.start(ActiveVisit(
+            placeID: next.placeID, placeName: next.name, latitude: next.latitude, longitude: next.longitude, walkMinutes: next.backMinutes,
+            originName: visit.originName, originLatitude: visit.originLatitude, originLongitude: visit.originLongitude,
+            startedAt: Date(), returnBy: visit.returnBy
+        ))
+        openWalking(to: CLLocationCoordinate2D(latitude: next.latitude, longitude: next.longitude))
+    }
+
+    private var visitOriginName: String { origin.name == "현재 위치" ? "출발한 곳" : origin.name }
+
+    private var returnTime: Date? {
+        intent.hasTimeLimit ? timeSetAt.addingTimeInterval(Double(intent.maxMinutes) * 60) : nil
+    }
+
+    // MARK: - 방문
+
+    private func startVisit(_ place: FoundPlace, walk: Int) {
+        visits.start(ActiveVisit(
+            placeID: place.id, placeName: place.name, latitude: place.latitude, longitude: place.longitude, walkMinutes: walk,
+            originName: visitOriginName,
+            originLatitude: origin.coordinate.latitude, originLongitude: origin.coordinate.longitude,
+            startedAt: Date(), returnBy: returnTime
+        ))
+        closeResults()
+        openWalking(to: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude))
+    }
+
+    private func openWalking(to end: CLLocationCoordinate2D) {
+        if let url = MapLinks.walking(to: end) { openURL(url) }
+    }
+
+    private func visitCard(_ visit: ActiveVisit) -> some View {
+        ActiveVisitCard(
+            visit: visit,
+            notificationsOff: visits.notificationsOff,
+            onGo: { openWalking(to: CLLocationCoordinate2D(latitude: visit.latitude, longitude: visit.longitude)) },
+            onReturn: { openWalking(to: CLLocationCoordinate2D(latitude: visit.originLatitude, longitude: visit.originLongitude)) },
+            onNext: { next in moveOn(from: visit, to: next) },
+            onReplan: { reason in replan(visit, reason: reason) },
+            onEnd: { visits.end() }
+        )
+    }
+
+    /// 가 보니 닫혔거나 마음이 바뀌었을 때. 남은 시간으로 다시 찾는다.
+    private func replan(_ visit: ActiveVisit, reason: PlaceMemory.Reason?) {
+        if let reason { memory.mark(id: visit.placeID, name: visit.placeName, reason: reason) }
+        visits.end()
+        if let returnBy = visit.returnBy {
+            var next = intent
+            next.minMinutes = nil
+            next.maxMinutes = max(10, Int(returnBy.timeIntervalSinceNow / 60))
+            intent = next
+        }
+        selectedSituation = nil
+        exploreNearby()
+        if reason == nil { skippedIDs = [visit.placeID] }
+    }
+
+    // MARK: - 앱 상태
+
+    /// 쉬고 있던 클라우드 서버를 미리 깨운다. 첫 검색이 서버 없이 끝났으면 다시 찾는다.
+    private func wakeServer() {
+        Task {
+            guard let base = ServerConfig.base, await ServerConfig.health(at: base) != nil else { return }
+            if !finder.usedServer && !finder.isLoading && !isSearching && !showResults { reloadPlaces(force: true) }
+        }
+    }
+
+    /// 오래 나갔다 돌아왔으면 현재 위치를 다시 읽는다.
+    private func handle(_ phase: ScenePhase) {
+        if phase == .background { leftAppAt = Date() }
+        guard phase == .active, let left = leftAppAt else { return }
+        leftAppAt = nil
+        guard Date().timeIntervalSince(left) > 600 else { return }
+        wakeServer()
+        if origin.name == "현재 위치" && !showResults && !isSearching && visits.visit == nil { origin.useCurrentLocation() }
+    }
+
+    /// 걷는 속도나 여유 시간을 바꾸면 갈 수 있는 곳이 달라진다.
+    private func walkSettingsChanged() {
+        walkTimes.reset()
+        courses.reset()
+        if showResults { loadCourses() }
+        reloadPlaces()
+    }
+
+    private func closeResults() {
+        showResults = false
+        radius = 200
+        collectedCount = 0
+        rebuildTags()
+        updateMapCamera(for: 200)
+    }
+
     private func reloadPlaces(force: Bool = false) {
         let center = origin.coordinate
         let key = origin.version
@@ -314,8 +539,23 @@ struct ContentView: View {
 
     private func rebuildTags() {
         tagsVersion = finder.version
+        tags = makeTags(from: finder.places)
+    }
+
+    /// 모으는 도중에 결과가 더 오면, 이미 모은 것은 그대로 두고 새로 온 것만 더한다.
+    private func addNewTags() {
+        tagsVersion = finder.version
+        let wanted = Set(finder.places.map { $0.id })
+        tags.removeAll { $0.phase == .idle && !wanted.contains($0.id) }
+        let ids = Set(tags.map { $0.id })
+        let names = Set(tags.map { $0.place.name })
+        tags += makeTags(from: finder.places.filter { !ids.contains($0.id) && !names.contains($0.name) })
+    }
+
+    private func makeTags(from places: [FoundPlace]) -> [PlaceTag] {
         let latitudeScale = cos(origin.coordinate.latitude * .pi / 180)
-        tags = finder.places.enumerated().map { index, place in
+        let hidden = memory.hiddenIDs
+        return places.filter { !hidden.contains($0.id) }.enumerated().map { index, place in
             let north = place.latitude - origin.coordinate.latitude
             let east = (place.longitude - origin.coordinate.longitude) * latitudeScale
             // 같은 건물에 모인 곳은 이름이 겹치므로 화면에서만 둥글게 벌려 놓는다.
@@ -330,12 +570,13 @@ struct ContentView: View {
     }
 
     /// 꾹 누르기 대신 쓰는 버튼. 반경이 1km로 커질 때까지 기다렸다가 결과를 보여준다.
-    private func exploreNearby() {
+    /// 글로 적었을 때(quick)는 처음부터 1km를 찾아 바로 연다.
+    private func exploreNearby(quick: Bool = false) {
         guard !isSearching else { return }
-        beginSearch()
+        beginSearch(quick: quick)
         let activeSession = sessionID
         Task {
-            try? await Task.sleep(for: .milliseconds(2700))
+            try? await Task.sleep(for: .milliseconds(quick ? 300 : 2700))
             if sessionID == activeSession { finishSearch() }
         }
     }
@@ -427,24 +668,29 @@ struct ContentView: View {
             intent: $intent,
             radius: $radius,
             skippedIDs: $skippedIDs,
+            memory: memory,
+            saved: saved,
+            walkMinutes: walkTimes.minutes,
+            picks: activePicks,
+            agentPhase: agent.phase,
+            onAsk: { askAgent($0, locked: false) },
+            courses: courses.courses,
+            isCourseLoading: courses.isLoading,
+            courseFailed: courses.failed,
+            onStartCourse: { startCourse($0) },
             places: visiblePlaces,
             isLoading: finder.isLoading,
             appleSearchFailed: finder.appleSearchFailed,
             usedServer: finder.usedServer,
+            isServerPreparing: finder.isServerPreparing,
+            isUpdating: finder.isUpdating,
+            usesSavedCopy: finder.usesSavedCopy,
+            weather: finder.weather,
             originName: origin.name,
             originCoordinate: origin.coordinate,
             onRetry: { reloadPlaces(force: true) },
-            onShowEngineDemo: {
-                plan.discover(PlanRequest(anchorID: "yongsan_pilot", radiusM: 1000, availableMinutes: 60, budgetKRW: 15000, mood: "calm"))
-                showEngineDemo = true
-            },
-            onClose: {
-                showResults = false
-                radius = 200
-                collectedCount = 0
-                rebuildTags()
-                updateMapCamera(for: 200)
-            }
+            onStart: { place, walk in startVisit(place, walk: walk) },
+            onClose: { closeResults() }
         )
     }
 
@@ -457,21 +703,30 @@ struct ContentView: View {
         showResults = false
         collectedCount = 0
         skippedIDs = []
+        pendingReply = nil
+        agent.reset()
+        courses.reset()
         tags = []
         reloadPlaces()
         radius = 200
         updateMapCamera(for: 200)
     }
 
-    private func beginSearch() {
+    private func beginSearch(quick: Bool = false) {
         guard !isSearching else { return }
         pressTask?.cancel()
         sessionID = UUID()
         isSearching = true
         isHolding = true
         showResults = false
-        radius = 200
+        isQuickSearch = quick
+        releasedAt = nil
+        radius = quick ? PlaceFinder.maxRadius : 200
         skippedIDs = []
+        timeSetAt = Date()
+        pendingReply = nil
+        agent.reset()
+        loadCourses()
         holdStartedAt = Date().timeIntervalSinceReferenceDate
         collectedCount = 0
         if finder.isReady(originKey: origin.version, intent: intent) && !finder.needsRetry {
@@ -483,15 +738,16 @@ struct ContentView: View {
         }
         animationNow = Date().timeIntervalSinceReferenceDate
         lastAbsorbedAt = 0
-        updateMapCamera(for: 200)
+        updateMapCamera(for: radius)
         haptics.begin()
         let activeSession = sessionID
         pressTask = Task { await collectPlacesWhileHeld(sessionID: activeSession) }
     }
 
     private func finishSearch() {
-        guard isSearching else { return }
+        guard isSearching, isHolding else { return }
         isHolding = false
+        releasedAt = Date().timeIntervalSinceReferenceDate
     }
 
     private func collectPlacesWhileHeld(sessionID activeSession: UUID) async {
@@ -500,7 +756,7 @@ struct ContentView: View {
             let now = Date().timeIntervalSinceReferenceDate
             animationNow = now
 
-            if isHolding {
+            if isHolding && !isQuickSearch {
                 let elapsed = now - (holdStartedAt ?? now)
                 let nextRadius = elapsed < 1.2 ? 200 : (elapsed < 2.5 ? 500 : 1000)
                 if nextRadius != radius {
@@ -510,11 +766,10 @@ struct ContentView: View {
                 }
             }
 
-            // 검색이 늦게 끝나거나 조건이 바뀌면 새 목록으로 이어서 모은다.
+            // 결과는 나뉘어 도착한다. 오는 대로 이어서 모은다.
             let isReady = finder.isReady(originKey: origin.version, intent: intent)
             if isReady, tagsVersion != finder.version {
-                rebuildTags()
-                collectedCount = 0
+                addNewTags()
             }
 
             for index in tags.indices where tags[index].phase == .idle {
@@ -523,7 +778,7 @@ struct ContentView: View {
                 }
             }
 
-            if now - lastLaunch > 0.09,
+            if now - lastLaunch > (isHolding && !isQuickSearch ? 0.09 : 0.04),
                let next = tags.indices.filter({ tags[$0].phase == .queued }).min(by: { tags[$0].place.distance < tags[$1].place.distance }) {
                 tags[next].phase = .flying
                 tags[next].flightStartedAt = now
@@ -541,7 +796,10 @@ struct ContentView: View {
             }
 
             let hasPending = tags.contains { $0.phase == .queued || $0.phase == .flying }
-            if !isHolding && !hasPending && isReady && tagsVersion == finder.version {
+            // 손을 뗀 뒤에는 연출이 남았어도 1초 안에 결과를 연다. 아직 하나도 없으면 3초 뒤에 열고 거기서 기다린다.
+            let waited = releasedAt.map { now - $0 } ?? 0
+            let isDone = isReady && !hasPending && !finder.isUpdating
+            if !isHolding && (isDone || (isReady && waited > 1) || waited > 3) {
                 isSearching = false
                 showResults = true
                 if collectedCount > 0 { haptics.finish() }
@@ -700,12 +958,17 @@ private struct VisitPromptSheet: View {
     @Binding var intent: VisitIntent
     @ObservedObject var speech: SpeechInputModel
     @ObservedObject var origin: OriginStore
-    let onApply: () -> Void
+    @ObservedObject var memory: PlaceMemory
+    @ObservedObject var saved: SavedPlaces
+    /// 적은 문장과, 조건을 직접 골랐는지
+    let onApply: (String, Bool) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
     @State private var regionQuery = ""
     @State private var edited = VisitIntent()
     @State private var understood = true
+    /// 문장에서 읽어낸 조건. 이것과 달라졌으면 사용자가 직접 고른 것이다.
+    @State private var parsed: VisitIntent?
 
     private let times = VisitIntent.timeChoices
     private let budgets = [0, 10000, 15000, 20000, 30000, 50000]
@@ -718,6 +981,7 @@ private struct VisitPromptSheet: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("오늘 어떤 곳을 찾고 있어요?").font(.system(size: 22, weight: .bold, design: .rounded))
                             Text("편하게 적으면 시간·목적·분위기를 찾아서 바로 모아 드려요.").font(.system(size: 14)).foregroundStyle(.secondary)
+                            Text("문장은 AI(Google Gemini)로 보내니 이름이나 전화번호는 적지 마세요.").font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.5))
                         }
                         originSection
                         ZStack(alignment: .topLeading) {
@@ -774,18 +1038,28 @@ private struct VisitPromptSheet: View {
                     .padding(.horizontal, 20).padding(.vertical, 18)
                 }
                 Button {
-                    context = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let isLocked = parsed.map { $0 != edited } ?? !text.isEmpty
+                    context = text
                     intent = edited
                     speech.stopRecording()
                     dismiss()
-                    onApply()
+                    onApply(text, isLocked)
                 } label: {
                     Text("이 조건으로 바로 찾기").font(.system(size: 16, weight: .bold)).foregroundStyle(.black).frame(maxWidth: .infinity).frame(height: 54).background(Color.teal, in: RoundedRectangle(cornerRadius: 17))
                 }
                 .padding(.horizontal, 20).padding(.bottom, 12)
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { speech.stopRecording(); dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        SettingsView(memory: memory, saved: saved, origin: origin, originName: origin.name, originCoordinate: origin.coordinate)
+                    } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("설정")
+                }
+                ToolbarItem(placement: .topBarTrailing) { Button("닫기") { speech.stopRecording(); dismiss() } }
+            }
             .onAppear {
                 edited = intent
                 draft = context
@@ -796,6 +1070,7 @@ private struct VisitPromptSheet: View {
                 var next = VisitIntent()
                 understood = IntentParser.apply(new, to: &next)
                 if understood { edited = next }
+                parsed = edited
             }
             .onDisappear { if speech.isRecording { speech.stopRecording() } }
             .onChange(of: speech.transcript) { _, latest in if speech.isRecording { draft = latest } }
@@ -822,6 +1097,18 @@ private struct VisitPromptSheet: View {
                 Button { origin.usePilot() } label: { chipLabel("용산역", selected: origin.isPilot) }
             }
             .buttonStyle(.plain)
+            if !origin.recents.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(origin.recents) { recent in
+                            Button {
+                                origin.restore(name: recent.name, coordinate: CLLocationCoordinate2D(latitude: recent.latitude, longitude: recent.longitude))
+                            } label: { chipLabel(recent.name, selected: origin.name == recent.name).fixedSize() }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
             if let message = origin.message { Text(message).font(.system(size: 11)).foregroundStyle(.orange) }
         }
     }

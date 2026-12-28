@@ -1,0 +1,7 @@
+.env
+*.env
+__pycache__
+tests
+data/cells
+data/evidence_*.csv
+data/shops_yongsan_1km.csv
