@@ -1,0 +1,87 @@
+{
+  "request": {
+    "previous": {
+      "anchor_id": "yongsan_pilot",
+      "radius_m": 1000,
+      "available_minutes": 60,
+      "budget_krw": 15000,
+      "mood": "calm"
+    },
+    "changes": {
+      "available_minutes": 45
+    },
+    "exclude_place_ids": [],
+    "selected_place_id": "sample-02"
+  },
+  "response": {
+    "request_id": "fixture-replan_ok",
+    "status": "ok",
+    "data_mode": "replay",
+    "scenes": [
+      {
+        "scene": "practical",
+        "place_id": "sample-01",
+        "label": "가상 빠른 분식",
+        "category": "식당",
+        "source_url": null,
+        "plan_minutes": 25,
+        "timing_breakdown": {
+          "outbound_min": 5,
+          "dwell_min": 8,
+          "return_min": 5,
+          "buffer_min": 7
+        },
+        "cost_krw": 8000,
+        "cost_scope": "김밥+어묵",
+        "reason_code": "SHORTEST_TOTAL",
+        "evidence": [
+          {
+            "kind": "hours",
+            "source_ref": "가상 데이터",
+            "checked_at": "2026-12-26"
+          },
+          {
+            "kind": "cost",
+            "source_ref": "가상 데이터",
+            "checked_at": "2026-12-26"
+          },
+          {
+            "kind": "route",
+            "source_ref": "가상 데이터",
+            "checked_at": "2026-12-26"
+          }
+        ]
+      }
+    ],
+    "tool_trace": [
+      {
+        "tool": "search_places",
+        "purpose": "purpose_match",
+        "count": 8,
+        "ms": 0
+      },
+      {
+        "tool": "lookup_evidence",
+        "purpose": "verify_plan",
+        "count": 8,
+        "ms": 0
+      }
+    ],
+    "message_code": null,
+    "change_reason": {
+      "code": "PLACE_CHANGED",
+      "changed_fields": [
+        "available_minutes"
+      ],
+      "kept_fields": [
+        "anchor_id",
+        "radius_m",
+        "budget_krw",
+        "mood"
+      ],
+      "excluded_place_ids": [],
+      "previous_place_id": "sample-02",
+      "dropped_by": "OVER_TIME"
+    }
+  }
+}

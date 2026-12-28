@@ -1,0 +1,45 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A10000000000000000000025 /* IntentParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = IntentParser.swift; path = IntentParser.swift; sourceTree = "<group>"; };
+		A10000000000000000000035 /* IntentParser.swift */ = {isa = PBXBuildFile; fileRef = A10000000000000000000025; };
+		A10000000000000000000026 /* PlaceFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PlaceFinder.swift; path = PlaceFinder.swift; sourceTree = "<group>"; };
+		A10000000000000000000036 /* PlaceFinder.swift */ = {isa = PBXBuildFile; fileRef = A10000000000000000000026; };
+		A10000000000000000000027 /* CollectedPlacesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CollectedPlacesView.swift; path = CollectedPlacesView.swift; sourceTree = "<group>"; };
+		A10000000000000000000037 /* CollectedPlacesView.swift */ = {isa = PBXBuildFile; fileRef = A10000000000000000000027; };
+		A10000000000000000000028 /* yongsan_shops.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = yongsan_shops.json; path = contracts/yongsan_shops.json; sourceTree = "<group>"; };
+		A10000000000000000000038 /* yongsan_shops.json */ = {isa = PBXBuildFile; fileRef = A10000000000000000000028; };
+		A10000000000000000000024 /* OriginStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OriginStore.swift; sourceTree = "<group>"; };
+		A10000000000000000000034 /* OriginStore.swift */ = {isa = PBXBuildFile; fileRef = A10000000000000000000024; };
+		A10000000000000000000021 /* PlanModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PlanModels.swift; path = PlanModels.swift; sourceTree = "<group>"; };
+		A10000000000000000000031 /* PlanModels.swift */ = {isa = PBXBuildFile; fileRef = A10000000000000000000021; };
+		A10000000000000000000022 /* PlanResultView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PlanResultView.swift; path = PlanResultView.swift; sourceTree = "<group>"; };
+		A10000000000000000000032 /* PlanResultView.swift */ = {isa = PBXBuildFile; fileRef = A10000000000000000000022; };
+		A10000000000000000000023 /* replay_table.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = replay_table.json; path = contracts/replay_table.json; sourceTree = "<group>"; };
+		A10000000000000000000033 /* replay_table.json */ = {isa = PBXBuildFile; fileRef = A10000000000000000000023; };
+		A10000000000000000000001 /* LocalMateApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalMateApp.swift; sourceTree = "<group>"; };
+		A10000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A10000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A10000000000000000000004 /* LOCALMATE.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LOCALMATE.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000005 /* Sources */ = {isa = PBXGroup; children = (A10000000000000000000001, A10000000000000000000002, A10000000000000000000021, A10000000000000000000022, A10000000000000000000023, A10000000000000000000024, A10000000000000000000025, A10000000000000000000026, A10000000000000000000027, A10000000000000000000028, ); path = .; sourceTree = "<group>"; };
+		A10000000000000000000006 /* Products */ = {isa = PBXGroup; children = (A10000000000000000000004, ); name = Products; sourceTree = "<group>"; };
+		A10000000000000000000007 /* Main group */ = {isa = PBXGroup; children = (A10000000000000000000005, A10000000000000000000006, A10000000000000000000003, ); sourceTree = "<group>"; };
+		A10000000000000000000008 /* App sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000009, A1000000000000000000000A, A10000000000000000000031, A10000000000000000000032, A10000000000000000000034, A10000000000000000000035, A10000000000000000000036, A10000000000000000000037, ); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000009 /* LocalMateApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000001; };
+		A1000000000000000000000A /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002; };
+		A1000000000000000000000B /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A1000000000000000000000C /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000033, A10000000000000000000038, ); runOnlyForDeploymentPostprocessing = 0; };
+		A1000000000000000000000D /* LOCALMATE target */ = {isa = PBXNativeTarget; buildConfigurationList = A10000000000000000000012; buildPhases = (A10000000000000000000008, A1000000000000000000000B, A1000000000000000000000C, ); buildRules = (); dependencies = (); name = LOCALMATE; productName = LOCALMATE; productReference = A10000000000000000000004; productType = "com.apple.product-type.application"; };
+		A1000000000000000000000E /* Project */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600;}; buildConfigurationList = A10000000000000000000011; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = A10000000000000000000007; productRefGroup = A10000000000000000000006; projectDirPath = ""; projectRoot = ""; targets = (A1000000000000000000000D, ); };
+		A1000000000000000000000F /* Debug project */ = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;}; name = Debug; };
+		A10000000000000000000010 /* Release project */ = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_VERSION = 5.0;}; name = Release; };
+		A10000000000000000000013 /* Debug target */ = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = com.localmate.app; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_EMIT_LOC_STRINGS = YES; TARGETED_DEVICE_FAMILY = "1,2";}; name = Debug; };
+		A10000000000000000000014 /* Release target */ = {isa = XCBuildConfiguration; buildSettings = {GENERATE_INFOPLIST_FILE = NO; INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = com.localmate.app; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_EMIT_LOC_STRINGS = YES; TARGETED_DEVICE_FAMILY = "1,2";}; name = Release; };
+		A10000000000000000000011 /* Project configs */ = {isa = XCConfigurationList; buildConfigurations = (A1000000000000000000000F, A10000000000000000000010, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A10000000000000000000012 /* Target configs */ = {isa = XCConfigurationList; buildConfigurations = (A10000000000000000000013, A10000000000000000000014, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+	};
+	rootObject = A1000000000000000000000E;
+}

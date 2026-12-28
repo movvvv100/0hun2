@@ -1,0 +1,31 @@
+{
+  "request": {
+    "anchor_id": "yongsan_pilot",
+    "radius_m": 1000,
+    "available_minutes": 20,
+    "budget_krw": 15000,
+    "mood": "calm"
+  },
+  "response": {
+    "request_id": "fixture-discover_empty",
+    "status": "empty",
+    "data_mode": "replay",
+    "scenes": [],
+    "tool_trace": [
+      {
+        "tool": "search_places",
+        "purpose": "purpose_match",
+        "count": 8,
+        "ms": 0
+      },
+      {
+        "tool": "lookup_evidence",
+        "purpose": "verify_plan",
+        "count": 8,
+        "ms": 0
+      }
+    ],
+    "message_code": "NO_PLAN_IN_CONDITIONS",
+    "change_reason": null
+  }
+}

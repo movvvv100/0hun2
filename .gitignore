@@ -1,0 +1,15 @@
+# 인증키: 절대 올리지 않는다
+.env
+*.env
+
+# 개인 설정, 자동 생성 파일
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+__pycache__/
+*.db
+
+# 작업 중 백업 (깃 기록이 대신한다)
+_backup/

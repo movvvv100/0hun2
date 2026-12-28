@@ -1,0 +1,18 @@
+{
+  "request": {
+    "anchor_id": "yongsan_pilot",
+    "radius_m": 1000,
+    "available_minutes": 60,
+    "budget_krw": 15000,
+    "mood": "calm"
+  },
+  "response": {
+    "request_id": "fixture-discover_unavailable",
+    "status": "unavailable",
+    "data_mode": "replay",
+    "scenes": [],
+    "tool_trace": [],
+    "message_code": "PROVIDER_ERROR",
+    "change_reason": null
+  }
+}
