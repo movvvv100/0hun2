@@ -114,6 +114,10 @@ def meal_cut(p, at, minutes):
     return 0
 
 
+# 지도에 명소로 적혀 있지만 보고 지나가는 데 5분이면 되는 것. 코스에는 넣지 않는다
+MARKER = re.compile(r"스테이지|동상|조형물|[념첩해도사래단]비$|표지?석|(?:집|옛|생가|\s)터$|나무$|석탑$|급수탑|분수$|무대$|우물|약수터|바위$|종단점|입구$")
+
+
 def unsettled(p):
     """조용히 오래 앉아 있기 어려울 것 같은 카페: 테이크아웃 체인, 지하상가, 빵집"""
     return p["name"].startswith(TAKEOUT) or p["kind"] == "bakery" or p["kind"] == "cafe" and re.search("지하|휴게소|키오스크", p["name"]) is not None
@@ -159,6 +163,9 @@ def fits(p):
         if NOT_A_SIGHT.search(name):
             cap("see", 0)
             cap("any", 0)
+        elif category == "명소" and MARKER.search(name):
+            cap("see", 0.5)
+            cap("any", 0.35)
         elif category == "문화공간":
             cap("see", 0.7)
         elif category == "영화관":      # "구경"은 대개 두 시간짜리 영화를 뜻하지 않는다

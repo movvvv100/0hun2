@@ -58,6 +58,17 @@ class Ask(unittest.TestCase):
         self.assertEqual([p["id"] for p in r["picks"]], ["밥집"])
         self.assertIn("파스타", r["note"])          # 조용히 바꾸지 않고 말한다
 
+    def test_long_course_is_varied_and_dry(self):
+        at = lambda i, name, kind, category, n: {"id": i, "name": name, "kind": kind, "category": category, "lat": 37.5299 + n / 1000, "lon": 126.9648, "address": ""}
+        shops = [at("b1", "가 서점", "book", "서점", 1), at("b2", "나 서점", "book", "서점", 1.2), at("park", "큰공원", "park", "공원", 1.4), at("cafe", "앉는 카페", "cafe", "카페", 1),
+                 at("stage", "춤 스테이지", "culture", "명소", 0.5), at("museum", "동네박물관", "culture", "박물관", 3)]
+        course = lambda text: [p["id"] for p in fast(text, shops=shops, now=datetime(2026, 12, 29, 14, 0, tzinfo=ask.KST))["course"]["stops"]]          # 월요일이 아닌 날
+        dry = course("데이트 왔는데 3시간 정도 둘러볼 곳 알려줘")
+        self.assertIn("museum", dry)
+        self.assertNotIn("stage", dry)                      # 5분이면 보는 것은 코스에 넣지 않는다
+        self.assertLess(len({"b1", "b2"} & set(dry)), 2)       # 서점 두 곳은 지루하다
+        self.assertNotIn("park", course("비 오는데 데이트 3시간 둘러볼 곳 알려줘"))
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다
