@@ -363,33 +363,35 @@ struct ContentView: View {
     /// 화면을 자동으로 찍을 때 쓴다(server/tests/screens.sh). 실행 옵션 -demo 1 을 줬을 때만 움직인다.
     private func playDemo() async {
         func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+        /// 답이 올 때까지(길어야 25초) 기다린 뒤 화면을 찍을 틈을 준다.
+        func settle(_ seconds: Double = 8) async {
+            await wait(1)
+            for _ in 0..<50 where agent.isAsking || !showResults { await wait(0.5) }
+            await wait(seconds)
+        }
+        /// 요청 창에 적고 찾기를 누른 것과 같다.
+        func search(_ text: String) {
+            visitContext = text
+            var next = VisitIntent()
+            IntentParser.apply(text, to: &next)
+            exploreNearby(quick: true)
+            intent = next
+            ask(AgentStore.Question(text: text))
+        }
         await wait(9)
-        visitContext = "기차 전까지 1시간 반 작업할 곳"
-        IntentParser.apply(visitContext, to: &intent)
-        exploreNearby(quick: true)
-        ask(AgentStore.Question(text: visitContext))
-        await wait(11)
+        search("여자친구랑 데이트 왔는데 예약했던 장소가 문을 닫아서 3시간 정도 둘러볼 곳 알려줘 애니 캐릭터 좋아해 팝업 추천 좀")
+        await settle(12)
         ask(AgentStore.Question(event: .closed, isFollowUp: true))
-        await wait(7)
+        await settle()
+        if let course = agent.reply?.course { agent.go(on: course, from: origin.coordinate) }
+        await wait(10)
+        agent.goNext()
+        await wait(9)
+        search("기차 전까지 1시간 반 작업할 곳")
+        await settle()
         ask(AgentStore.Question(text: "배고파졌어 국밥 먹을래", isFollowUp: true))
-        await wait(7)
+        await settle()
         if let pick = agent.reply?.picks.first { agent.go(to: pick, from: origin.coordinate) }
-        await wait(9)
-        ask(AgentStore.Question(event: .closed, isFollowUp: true))
-        await wait(7)
-        ask(AgentStore.Question(text: "두 시간 동안 밥 먹고 카페까지", isFollowUp: true))
-        await wait(7)
-        if let course = agent.reply?.course { agent.go(on: course, from: origin.coordinate) }
-        await wait(6)
-        // 데이트와 팝업. 새로 묻는 것이라 처음 화면에서 다시 시작한다.
-        agent.reset()
-        skippedIDs = []
-        intent = VisitIntent()
-        visitContext = "여자친구랑 데이트 왔는데 예약했던 장소가 문을 닫아서 3시간 정도 둘러볼 곳 알려줘 애니 캐릭터 좋아해 팝업 추천 좀"
-        IntentParser.apply(visitContext, to: &intent)
-        ask(AgentStore.Question(text: visitContext))
-        await wait(9)
-        if let course = agent.reply?.course { agent.go(on: course, from: origin.coordinate) }
     }
     #endif
 

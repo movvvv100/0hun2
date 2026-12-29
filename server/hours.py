@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime
+import functools
 import re
 
 DAYS = ("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
@@ -12,6 +13,7 @@ _TIME = r"\d{1,2}:\d{2}-\d{1,2}:\d{2}"
 _RULE = re.compile(rf"^(?:({_DAY}(?:[-,]{_DAY})*):?)?(off|closed|{_TIME}(?:,{_TIME})*)$")
 
 
+@functools.lru_cache(maxsize=4096)
 def parse(text):
     """{요일 번호: [(시작 분, 끝 분)]} 또는 None. 자정을 넘기면 끝이 1440보다 크다."""
     if not isinstance(text, str):
