@@ -234,6 +234,17 @@ class Ask(unittest.TestCase):
         for p in events.load():
             self.assertTrue(p["source"].startswith("http") and p["category"] and set(p["tags"]), p["name"])
 
+    def test_ai_must_plan_when_course_is_wanted(self):
+        shops, seen = [self.CAFE, *events.near(37.5572, 126.9245)], []
+        steps = iter([call("search_places", kind="see", radius=1000, keywords=["팝업"]), call("finish", picks=[{"id": "event-hd-sanx", "reason": "좋아요"}]),
+                      call("plan_course", first="see", second="coffee", third="see", keywords=["팝업"]), call("finish", course_id="course1")])
+        def model(messages, left):
+            seen.append(messages[0]["content"])
+            return next(steps, None)
+        r = ask.ask({**REQ, "text": self.DATE, **self.HONGDAE}, model=model, search=lambda *a: shops, now=AT.replace(day=29), sky_of=lambda *a: None)
+        self.assertIn("see → coffee → see", seen[0])
+        self.assertEqual((r["by"], [t["result"] for t in r["trace"]], len(r["course"]["stops"])), ("ai", ["ok", "error", "ok", "ok"], 3))
+
     def test_night_and_later_days(self):
         everything = [self.CAFE, *events.near(37.5572, 126.9245)]
         for day in (AT.replace(day=29, hour=21), AT.replace(year=2027, month=3, day=1)):

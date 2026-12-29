@@ -336,7 +336,8 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
         else:
             return plain("NO_AI_KEY")
     # 못 간다고 한 곳과 사용자가 직접 고른 것은 규칙이 읽은 대로 지킨다.
-    state = {"c": {**(read if event else start), "tastes": read["tastes"], "exclude_place_ids": read["exclude_place_ids"]}, "limit": r["fixed_minutes"], "found": {}, "picks": [], "courses": {}, "course": None}
+    state = {"c": {**(read if event else start), "tastes": read["tastes"], "exclude_place_ids": read["exclude_place_ids"]}, "limit": r["fixed_minutes"], "found": {}, "picks": [], "courses": {}, "course": None, "told": False}
+    wants_course = read["course"] if not event else None
     if state["limit"]:
         state["c"]["max_minutes"], state["c"]["min_minutes"] = state["limit"], None
     said_minutes = read["max_minutes"] if read["max_minutes"] != start["max_minutes"] else None
@@ -429,6 +430,12 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
         picks = picks or []
         ids = [p["id"] for p in picks]
         c = state["c"]
+        if wants_course and not state["courses"] and not state["told"]:
+            state["told"] = True
+            raise ValueError(f"이 사람은 여러 곳을 이어 가고 싶어 한다. plan_course를 {' → '.join(wants_course)} 순서로 불러 코스를 고를 것")
+        if len(ids) == 1 and not state["told"] and sum(ranking.can_walk_in(p) for p in state["found"].values()) >= 3:
+            state["told"] = True
+            raise ValueError("고를 수 있게 서로 다른 곳을 2~3곳 고를 것")
         # 나중 검색에서 시간이 줄었을 수 있으므로 고른 뒤에 한 번 더 확인한다
         ok = lambda i: i in state["found"] and i not in c["exclude_place_ids"] and (
             c["max_minutes"] is None or c["max_minutes"] - state["found"][i]["walk_minutes"] - state["found"][i]["back_minutes"] - BUFFER >= 10)
@@ -438,7 +445,7 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
         return {"count": len(ids)}
 
     stop, trace = agent.run(model, {"search_places": search_places, "plan_course": plan_course, "check_weather": check_weather, "find_new_popups": find_new_popups, "finish": finish},
-                            _request(r, state["c"], now), deadline=deadline)
+                            _request(r, state["c"], now) + (f"\n원하는 코스: {' → '.join(wants_course)}. plan_course로 짤 것" if wants_course else ""), deadline=deadline)
     if state["course"]:
         return _reply("ok", None, "ai", state["c"], _besides(places, state["c"], state["course"], (lat, lon), now, sky, home), trace, r, sky, raining, course=state["course"])
     if not state["picks"]:
