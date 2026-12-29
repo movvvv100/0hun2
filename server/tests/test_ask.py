@@ -225,6 +225,11 @@ class Ask(unittest.TestCase):
         b = fast(before=r, event="closed", shops=[self.CAFE, *events.near(37.5572, 126.9245, AT.date())], now=AT.replace(day=29), target=r["course"]["stops"][0]["id"], **self.HONGDAE)
         self.assertNotIn(r["course"]["stops"][0]["id"], [p["id"] for p in b["course"]["stops"]])
 
+    def test_morning_starts_with_coffee(self):
+        r = self.date(AT.replace(day=29, hour=10, minute=20))
+        self.assertEqual([p["kind"] for p in r["course"]["stops"]], ["cafe", "popup", "restaurant"])
+        self.assertLessEqual(r["course"]["total_minutes"], 180)
+
     def test_ended_popups_disappear(self):
         names = lambda day: {p["name"] for p in events.near(37.5572, 126.9245, day)}
         d = AT.date().replace

@@ -288,9 +288,12 @@ def tour_kinds(text, c, now):
     """둘이 다니거나 코스를 원하면서 두 시간 넘게 남았으면 들를 곳의 순서. 밥때가 끼면 밥을 넣는다."""
     if not (_find(r"코스|동선", text) or _find(DATE, text) and _find(TOUR, text)) or c["kind"] not in ("see", "any") or (c["max_minutes"] or 180) < 100:
         return None
+    minute = now.hour * 60 + now.minute
+    if 8 * 60 <= minute < 10 * 60 + 50:         # 팝업과 전시는 대개 11시쯤 연다. 먼저 앉아 있다가 간다
+        return ["coffee", "see"] if (c["max_minutes"] or 180) < 150 else ["coffee", "see", "meal"]
     if (c["max_minutes"] or 180) < 150:
         return ["see", "coffee"]
-    middle = now.hour * 60 + now.minute + 45
+    middle = minute + 45
     hungry = (11 * 60 + 15 <= middle <= 13 * 60 + 30 or 17 * 60 + 15 <= middle <= 19 * 60 + 45) and not _find(r"(?:밥|점심|저녁|식사)\S*\s*(?:이미\s*|다\s*|방금\s*)?(?:먹었|했)", text)
     return ["see", "meal", "coffee"] if hungry else ["see", "coffee", "see"]
 

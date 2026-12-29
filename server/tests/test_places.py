@@ -50,6 +50,9 @@ class PlacesTest(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+        for job in list(pp._loading.values()):      # 앞 시험이 뒤에서 하던 일이 이 시험에 섞이지 않게 기다린다
+            job.exception(timeout=10)
+        pp._loading.clear()
         pp._cells.clear()
         pp._merged.clear()
         for p in (mock.patch.dict(os.environ, {pp.KEY_NAME: KEY}), mock.patch.object(pp, "CELL_DIR", self.folder / "cells"),

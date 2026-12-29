@@ -504,8 +504,9 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
 
 def _besides(places, c, made, at, now, sky, home):
     """코스와 함께 보여 줄, 코스에 없는 곳. 한 곳만 가고 싶을 때 고른다."""
-    if c["course"][0] != "see":
+    if "see" not in c["course"]:
         return []
+    c = {**c, "kind": "see"}
     used = {p["id"] for p in made["stops"]}
     ranked = [p for p in ranking.rank(places, *at, {**c, "course": None}, now, sky, home) if p["id"] not in used]
     return [{**p, "reason": explain(p, c)} for p in ranking.varied(ranked, c, 2)]

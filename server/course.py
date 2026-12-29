@@ -39,11 +39,14 @@ def _side(places, lat, lon, c, kind, keywords, now, sky, home):
 def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3):
     """[{id, stops: [첫 곳, 다음 곳, ...], total_minutes}]. 서로 다른 가게로 된 코스를 좋은 순서로 돌려준다."""
     sides, most = [], 25 if len(kinds) == 2 else 12
-    for i, kind in enumerate(kinds):
-        top = _side(places, lat, lon, c, kind, c["keywords"] if kind == kinds[0] else [], now, sky, home)
-        if i and kind == kinds[0] and c["keywords"]:       # 팝업이 하나뿐이면 다른 구경거리로 채운다
-            top += [p for p in _side(places, lat, lon, c, kind, [], now, sky, home) if p["id"] not in {x["id"] for x in top}]
+    target = "see" if "see" in kinds and c["keywords"][:1] in (["팝업"], ["굿즈"], ["콜라보"]) else kinds[0]        # 찾는 말이 가리키는 곳
+    used, later = False, now
+    for kind in kinds:
+        top = _side(places, lat, lon, c, kind, c["keywords"] if kind == target else [], later, sky, home)       # 도착할 무렵에 여는지로 고른다
+        if used and kind == target and c["keywords"]:       # 팝업이 하나뿐이면 다른 구경거리로 채운다
+            top += [p for p in _side(places, lat, lon, c, kind, [], later, sky, home) if p["id"] not in {x["id"] for x in top}]
         sides.append(top[:most])
+        used, later = used or kind == target, later + datetime.timedelta(minutes=STAY[kind][1])
     found = []
     for combo in itertools.product(*sides):
         if len({p["id"] for p in combo}) < len(combo) or len({p["name"] for p in combo}) < len(combo):
