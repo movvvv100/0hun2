@@ -607,7 +607,7 @@ def _besides(places, c, made, at, now, sky, home):
         return []
     c = {**c, "kind": "see"}
     used = {p["id"] for p in made["stops"]}
-    ranked = [p for p in ranking.rank(places, *at, {**c, "course": None}, now, sky, home) if p["id"] not in used]
+    ranked = [p for p in ranking.rank(places, *at, {**c, "course": None}, now, sky, home) if p["id"] not in used and not p.get("wet")]
     return [{**p, "reason": explain(p, c)} for p in ranking.varied(ranked, c, 2)]
 
 

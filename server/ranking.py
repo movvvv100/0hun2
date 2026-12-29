@@ -82,7 +82,7 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
                 continue
             fit -= 0.4 if stay < need else 0
         score = 0.6 * fit + 0.4 * math.exp(-d / 600) - (1 if is_open is False else 0)
-        found.append((-score, p["id"], {**p, "score": score, "distance": d, "walk_minutes": walk, "back_minutes": back, "stay_minutes": stay, "likely_closed": doubt,
+        found.append((-score, p["id"], {**p, "score": score, "distance": d, "walk_minutes": walk, "back_minutes": back, "stay_minutes": stay, "likely_closed": doubt, "wet": quality.is_wet(p, sky),
                                         "open": is_open, "hours_today": seen["today"] if seen else None}))
     found.sort(key=lambda x: x[:2])
     # 큰 건물이나 체인 하나가 목록을 다 차지하지 않게 한다.
@@ -103,6 +103,7 @@ def varied(ranked, c, count=3):
     """비슷한 곳 셋보다 서로 다른 선택지를 준다. 다만 훨씬 덜 맞는 곳을 종류가 다르다고 고르지는 않는다.
     닫혔거나 닫았을 것 같은 곳도 고르지 않는다."""
     good = [p for p in ranked if can_walk_in(p)]
+    good = [p for p in good if not p.get("wet")] or good            # 비가 오면 자리가 남아도 바깥을 끼워 넣지 않는다
     out, seen = [], set()
     for p in good:
         key = (p["kind"], p.get("category") if p["kind"] in ("restaurant", "culture") else p["id"] if p["kind"] == "popup" and c["tastes"] else None)
