@@ -410,7 +410,8 @@ struct ContentView: View {
 
     /// 사용자가 조건을 직접 바꿨으면 추천도 그 조건으로 다시 고른다.
     private func refreshPicksIfNeeded() {
-        guard showResults, agent.appliedIntent != intent || agent.appliedRadius != radius else { return }
+        // 문장으로 물은 답을 기다리는 중이면 끼어들지 않는다. 끼어들면 문장은 버려지고 조건만으로 고른 답이 남는다.
+        guard showResults, !agent.isAsking, agent.appliedIntent != intent || agent.appliedRadius != radius else { return }
         ask(AgentStore.Question(event: .refresh, isFollowUp: true))
     }
 
