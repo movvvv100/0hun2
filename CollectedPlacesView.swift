@@ -98,7 +98,7 @@ struct CollectedPlacesView: View {
     private var title: String {
         if isLoading { return "찾는 중이에요" }
         if agent.going != nil { return "가는 중이에요" }
-        if agent.reply?.course != nil { return "두 곳을 잇는 코스" }
+        if let course = agent.reply?.course { return "\(course.stops.count == 3 ? "세" : "두") 곳을 잇는 코스" }
         let what: String
         switch intent.kind {
         case .any: what = "들를 만한 곳"
