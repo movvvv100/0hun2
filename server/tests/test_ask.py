@@ -408,6 +408,15 @@ class Ask(unittest.TestCase):
         self.assertIn("구경할 곳으로 확인된 자료가 없어요", r["note"])
         self.assertIn("구경할 곳으로 확인된 자료가 없어요", fast("구경할 곳", shops=shops, now=AT.replace(day=29), **self.HONGDAE)["note"])
 
+    def test_more_sentences(self):
+        """돌려 말한 문장, 시간을 늘리고 줄이는 말, 헷갈리는 말. after_coffee_60은 "60분, 카페" 다음에 한 말이다."""
+        import rules
+        for case in json.loads((Path(__file__).parent / "sentences_more.json").read_text(encoding="utf-8")):
+            before = {**ranking.conditions(), **({"kind": "coffee", "max_minutes": 60} if case["after_coffee_60"] else {})}
+            c, _ = rules.read(case["text"], before, (), AT.replace(tzinfo=None))
+            self.assertIn(c["kind"], case["kind"], case["text"])
+            self.assertEqual(c["max_minutes"], case["max_minutes"], case["text"])
+
     def test_ai_plans_course(self):
         shops = SHOPS + [{"id": "soup", "name": "국밥명가", "kind": "restaurant", "category": "국/탕/찌개류", "lat": 37.5310, "lon": 126.9648, "address": ""}]
         r = play(call("plan_course", first="meal", second="coffee", available_minutes=120), call("finish", course_id="없음"), call("finish", course_id="course1"),
