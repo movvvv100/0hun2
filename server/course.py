@@ -11,6 +11,7 @@ import quality
 import ranking
 from ranking import BUFFER, walk_minutes
 
+SEE_WORDS = {"팝업", "굿즈", "콜라보", "미술관", "박물관", "공원", "서점", "시장", "영화관"}      # 구경할 곳을 가리키는 찾는 말
 STAY = {"meal": (25, 50), "coffee": (20, 40), "see": (20, 50), "work": (30, 60), "any": (20, 40)}     # (최소, 보통) 머무는 분. 팀의 가정
 
 
@@ -39,7 +40,7 @@ def _side(places, lat, lon, c, kind, keywords, now, sky, home):
 def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3):
     """[{id, stops: [첫 곳, 다음 곳, ...], total_minutes}]. 서로 다른 가게로 된 코스를 좋은 순서로 돌려준다."""
     sides, most = [], 25 if len(kinds) == 2 else 12
-    target = "see" if "see" in kinds and c["keywords"][:1] in (["팝업"], ["굿즈"], ["콜라보"]) else kinds[0]        # 찾는 말이 가리키는 곳
+    target = "see" if "see" in kinds and c["keywords"][:1] and c["keywords"][0] in SEE_WORDS else kinds[0]        # 찾는 말이 가리키는 곳
     used, later = False, now
     for kind in kinds:
         top = _side(places, lat, lon, c, kind, c["keywords"] if kind == target else [], later, sky, home)       # 도착할 무렵에 여는지로 고른다

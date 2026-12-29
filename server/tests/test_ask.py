@@ -225,6 +225,30 @@ class Ask(unittest.TestCase):
         b = fast(before=r, event="closed", shops=[self.CAFE, *events.near(37.5572, 126.9245, AT.date())], now=AT.replace(day=29), target=r["course"]["stops"][0]["id"], **self.HONGDAE)
         self.assertNotIn(r["course"]["stops"][0]["id"], [p["id"] for p in b["course"]["stops"]])
 
+    def test_says_so_when_not_in_our_data(self):
+        for text in ("노래방 가고 싶어", "화장실 급해", "근처 약국"):
+            r = fast(text)
+            self.assertEqual((r["status"], r["picks"], bool(r["note"])), ("empty", [], True), text)
+        for text in ("병원 앞인데 카페 갈래", "은행나무길 산책", "노래방 말고 카페"):
+            self.assertIsNone(fast(text)["note"], text)
+        self.assertIn("술집은 자료에 없어요", fast("술 마실 곳")["note"])
+        beef = {"id": "beef", "name": "한우집", "kind": "restaurant", "category": "소고기 구이/찜", "lat": 37.5301, "lon": 126.9648, "address": ""}
+        self.assertEqual(fast("비건 식당", shops=[beef])["picks"], [])
+
+    def test_named_popup_comes_first(self):
+        shops = events.near(37.5299, 126.9648)
+        now = AT.replace(day=29)
+        self.assertEqual([p["name"] for p in fast("슬램덩크 팝업 어디야", shops=shops, now=now)["picks"]], ["슬램덩크 디 오리진 팝업"])
+        r = fast("헬로키티 팝업 있어?", shops=shops, now=now)
+        self.assertIn("헬로키티", r["note"])
+        self.assertTrue(r["picks"])
+
+    def test_spoken_order_of_three(self):
+        import rules
+        self.assertEqual(rules.steps("전시 보고 밥 먹고 카페 4시간 코스"), ["see", "meal", "coffee"])
+        self.assertEqual(rules.steps("밥은 먹었고 카페 갔다가 전시"), ["coffee", "see"])
+        self.assertIsNone(rules.steps("1시간 작업할 곳"))
+
     def test_morning_starts_with_coffee(self):
         r = self.date(AT.replace(day=29, hour=10, minute=20))
         self.assertEqual([p["kind"] for p in r["course"]["stops"]], ["cafe", "popup", "restaurant"])

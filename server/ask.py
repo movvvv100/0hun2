@@ -303,13 +303,28 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
         read, understood = apply_event(event, start, shown, r.get("target")), True
     else:
         read, understood = rules.read(text, start, shown, now.replace(tzinfo=None))
-        kinds = rules.course_kinds(text)
+        kinds = rules.steps(text) or rules.course_kinds(text)
         if kinds:
             read["course"], read["kind"] = list(kinds), kinds[0]
         elif tour := rules.tour_kinds(text, read, now):
             read["course"], read["kind"] = tour, tour[0]
         elif read["kind"] != start["kind"]:
             read["course"] = None
+        if named := events.asked_name(text):         # "슬램덩크 팝업"처럼 하나를 말하면 그 팝업을 먼저 찾는다
+            read.update(kind="see", keywords=[named], course=None)
+            understood = True
+    beyond = None if event else rules.not_covered(text)
+    if beyond and beyond[1] is None and (rules.kind(text) or read["keywords"] or read["course"]):       # "병원 앞인데 카페"는 카페를 찾는 것이다
+        beyond = None
+    if beyond:
+        understood, r["say"] = True, beyond[0]
+        if beyond[1] is None:
+            return _reply("empty", "NOT_COVERED", "rules", read, [], [], r)
+        read["kind"] = beyond[1]
+        if re.search("비건|채식", text) and not read["keywords"]:       # 고깃집을 내놓지 않는다
+            read["keywords"] = ["비건", "채식", "샐러드", "두부", "비빔", "인도"]
+    elif not understood:
+        r["say"] = "무엇을 찾는지 잘 모르겠어서 가까운 곳으로 골랐어요. ‘1시간 작업할 곳’처럼 목적과 시간을 적어 주세요."
     if r["fixed_minutes"]:
         read["max_minutes"], read["min_minutes"] = r["fixed_minutes"], None
     if r["fixed_kind"]:
@@ -324,6 +339,8 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
         return plain(None)
 
     # 2. AI Agent
+    if not event and events.asked_name(text):           # 콕 집어 말한 것은 찾아보기만 하면 되므로 AI에게 맡기지 않는다
+        return plain(None)
     deadline = agent.DEADLINE_S
     if model is None and gemini.setting("AI_PROVIDER") == "ollama":
         model, deadline = local_ai.make_model(SYSTEM, SPECS), local_ai.DEADLINE_S
@@ -499,6 +516,11 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
         c = {**c, "radius_m": next(x for x in RADII if x > c["radius_m"])}
         picks = ranking.varied(ranking.rank(places, *at, c, now, sky, home), c)
     asked = c
+    named = r["event"] is None and events.asked_name(r["text"])
+    if not picks and named and c["keywords"] == [named]:
+        c = {**c, "keywords": ["팝업"]}
+        picks = ranking.varied(ranking.rank(places, *at, c, now, sky, home), c)
+        r["say"] = f"걸어갈 거리에서 ‘{named}’ 팝업은 확인되지 않아요. " + ("근처의 다른 팝업을 보여 드려요." if picks else "")
     if not picks and c["keywords"][:1] in (["팝업"], ["굿즈"], ["콜라보"]):       # 이 동네에 없으면 다른 구경거리라도 주고, 가까운 팝업을 알려 준다
         c = {**c, "keywords": []}
         picks = ranking.varied(ranking.rank(places, *at, c, now, sky, home), c)
@@ -538,7 +560,7 @@ def _reply(status, code, by, c, picks, trace, r, sky=None, raining=False, unders
     here = r["here"]["name"][:80] if r.get("here") and r["event"] == "closed" else None
     return {"status": status, "message_code": code, "by": by, "ai_ready": ai_ready(), "understood": understood,
             "intent": {k: c[k] for k in ("min_minutes", "max_minutes", "budget_krw", "quiet", "kind", "excludes_cafe", "keywords", "course", "tastes")},
-            "note": note, "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
+            "note": note or (r.get("say") if by != "ai" or r.get("say") and not r["say"].startswith("무엇을") else None), "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
             "picks": [short(p) for p in ([{**p, "label": "한 곳만 간다면"} for p in picks] if course else label(picks))],
             "course": {"stops": [short(p) for p in stops], "total_minutes": course["total_minutes"]} if course else None,
             "changes": changes(r["before"], c, r["shown"], stops or picks, r["spent_minutes"], raining, here),

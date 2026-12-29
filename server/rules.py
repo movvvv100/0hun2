@@ -302,8 +302,39 @@ def course_kinds(text):
     """"밥 먹고 카페"처럼 두 곳을 이어 가려는 말이면 (1차, 2차). 이미 먹었다는 말은 아니다."""
     m = re.search(COURSE, re.sub(DONE, " ", text))
     if not m or _find(NOT_THIS, text):
-        return None
+        return ("meal", "coffee") if _find(r"(?:밥|저녁|점심|식사)\S*\s*먹고.{0,6}2차", text) else None
     return "meal", "see" if m[1] in ("구경", "산책", "전시", "영화") else "coffee"
+
+
+# 우리 자료로는 답할 수 없는 것. (찾는 말, 화면에 할 말, 그래도 추천할 목적). 목적이 None이면 엉뚱한 곳을 보여 주지 않는다.
+NOT_COVERED = (
+    (r"술집|술\s*(?:을\s*)?(?:마시|마실|한\s*잔|먹)|맥주|소주|와인\s*바|칵테일|포차|이자카야|호프", "술집은 자료에 없어요. 같이 앉아 먹을 수 있는 식당으로 골랐어요.", "meal"),
+    (r"비건|채식", "채식 메뉴가 있는지는 자료에 없어요. 가기 전에 꼭 확인해 주세요.", "meal"),
+    (r"선물|기념품|소품\s*(?:샵|숍|가게)|쇼핑", "가게 자료에는 식당과 카페가 많아요. 살 거리는 팝업과 굿즈샵 위주로 골랐어요.", "see"),
+    (r"알레르기|할랄|글루텐", "재료 정보는 자료에 없어요. 가기 전에 꼭 확인해 주세요.", "meal"),
+    (r"화장실|편의점|약국|병원|응급|은행(?!나무)|현금|에이티엠|ATM|주차|호텔|숙소|모텔|찜질방|사우나\s*(?:가|갈|하)|노래방|코노|피시방|PC\s*방|피씨방|당구|볼링|방탈출|보드\s*게임|헬스|미용실|세탁|짐\s*보관|보관함|물품\s*보관",
+     "그런 곳은 아직 자료에 없어요. 지도 앱에서 찾는 게 빨라요. LOCALMATE는 식당, 카페, 작업할 곳, 구경할 곳을 찾아 드려요.", None),
+)
+
+
+def not_covered(text):
+    """(할 말, 목적) 또는 None. "노래방 말고"처럼 싫다고 한 것은 뺀다."""
+    text = re.sub(r"\S+\s*(?:은|는)?\s*(?:말고|빼고|못\s*마\S*|안\s*마\S*|싫\S*)", " ", re.sub(r"\S+(?:\s+\S+)?\s*(?:가기|하기|마시기)\s*전\S*", " ", text))
+    return next(((say, value) for pattern, say, value in NOT_COVERED if re.search(pattern, text, re.I)), None)
+
+
+STEP = (("see", r"전시|구경|팝업|산책|영화|미술관|박물관|공원"), ("meal", r"밥|점심|저녁|식사|아침|맛집"), ("coffee", r"카페|커피|디저트|빙수"), ("work", r"작업|공부"))
+JOINED = r"보고|먹고|마시고|하고|갔다가|들렀다|다음|그리고|까지|코스|이랑"
+
+
+def steps(text):
+    """"전시 보고 밥 먹고 카페"처럼 두세 곳을 차례로 말했으면 그 순서. 아니면 None"""
+    text = re.sub(BEFORE, " ", re.sub(DONE, " ", text))
+    if not _find(JOINED, text) or _find(NOT_THIS, text):
+        return None
+    said = sorted((m.start(), name) for name, pattern in STEP for m in [re.search(pattern, text)] if m)
+    names = [name for _, name in said][:3]
+    return names if len(names) >= 2 else None
 
 
 GENERIC = r"(?:스터디)?(?:카페|까페)|커피숍?|식당|공원|시장|도서관|서점|미술관|박물관|독서실|밥집|맛집|치킨|피자|국밥|라멘|.{1,4}역|.{0,8}점"

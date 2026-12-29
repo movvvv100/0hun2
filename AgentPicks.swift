@@ -490,7 +490,7 @@ struct AgentPicksView: View {
                 }
             }
         } else if reply.picks.isEmpty {
-            hint("지금 조건에 맞으면서 열려 있을 만한 곳을 찾지 못했어요. 시간이나 목적을 바꿔 보세요.")
+            if reply.note == nil { hint("지금 조건에 맞으면서 열려 있을 만한 곳을 찾지 못했어요. 시간이나 목적을 바꿔 보세요.") }
         } else {
             heading(reply)
             ForEach(Array(reply.picks.enumerated()), id: \.element.id) { index, pick in
