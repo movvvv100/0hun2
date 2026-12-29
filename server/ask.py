@@ -405,7 +405,11 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
             if keywords is not None:
                 c["keywords"] = [str(k).strip()[:20] for k in keywords if str(k).strip()][:6]
         state["c"] = c
-        made = course.plan(places, lat, lon, c, c["course"], now, sky, home)
+        made = []
+        if not event and read["keywords"] == ["팝업"] and "see" in kinds:       # 팝업을 찾는다고 했으면 AI가 빠뜨려도 팝업부터 본다
+            made = course.plan(places, lat, lon, {**c, "keywords": ["팝업"]}, kinds, now, sky, home)
+            c["keywords"] = ["팝업"] if made else c["keywords"]
+        made = made or course.plan(places, lat, lon, c, c["course"], now, sky, home)
         state["courses"].update({x["id"]: x for x in made})
         return {"count": len(made), "available_minutes": c["max_minutes"], "courses": [
             {"course_id": x["id"], "total_minutes": x["total_minutes"], "stops": [
