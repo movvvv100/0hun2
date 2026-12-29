@@ -69,6 +69,14 @@ class Ask(unittest.TestCase):
         self.assertLess(len({"b1", "b2"} & set(dry)), 2)       # 서점 두 곳은 지루하다
         self.assertNotIn("park", course("비 오는데 데이트 3시간 둘러볼 곳 알려줘"))
 
+    def test_demo_sentences_pass_the_checker(self):
+        import check_demo
+        now, before = datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), None          # 발표하는 날
+        for title, text, at, follows, checks in check_demo.STEPS:
+            r = ask.ask(check_demo.request(text, at, before if follows else None, "fast"), now=now, sky_of=lambda *a: None)
+            self.assertEqual([c for c in checks if not check_demo.ok(c, r, before)], [], title)
+            before = r
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다
