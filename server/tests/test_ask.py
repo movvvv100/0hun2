@@ -234,8 +234,15 @@ class Ask(unittest.TestCase):
         for p in events.load():
             self.assertTrue(p["source"].startswith("http") and p["category"] and set(p["tags"]), p["name"])
 
+    def test_night_and_later_days(self):
+        everything = [self.CAFE, *events.near(37.5572, 126.9245)]
+        for day in (AT.replace(day=29, hour=21), AT.replace(year=2027, month=3, day=1)):
+            r = fast(self.DATE, shops=everything, now=day, **self.HONGDAE)
+            for p in (r["course"] or {"stops": []})["stops"] + r["picks"]:
+                self.assertTrue(p["kind"] != "popup" or (not p["until"] and day.hour < 20) or p["open"], p["name"])
+
     def test_no_popup_nearby_is_said(self):
-        r = fast("팝업 추천해줘", shops=[*SHOPS, {"id": "m", "name": "동네 미술관", "kind": "culture", "category": "미술관", "lat": 37.5301, "lon": 126.9649, "address": ""}], now=AT.replace(day=29))
+        r = fast("팝업 추천해줘", lat=37.5704, lon=126.9920, shops=[{"id": "m", "name": "동네 미술관", "kind": "culture", "category": "미술관", "lat": 37.5706, "lon": 126.9921, "address": ""}], now=AT.replace(day=29))
         self.assertEqual([p["id"] for p in r["picks"]], ["m"])
         self.assertIn("확인된 팝업이 없어서", r["note"])
 

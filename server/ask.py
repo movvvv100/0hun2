@@ -80,7 +80,7 @@ def patient_search(lat, lon):
 
 
 def with_popups(lat, lon):
-    return patient_search(lat, lon) + events.near(lat, lon, datetime.now(KST).date())
+    return patient_search(lat, lon) + events.near(lat, lon)
 
 
 def ai_ready():
@@ -315,7 +315,7 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
     if r["fixed_kind"]:
         read["kind"] = r["fixed_kind"]
     try:
-        places, sky = list(search(lat, lon)), weather()
+        places, sky = [p for p in search(lat, lon) if p["kind"] != "popup" or events.is_on(p, now.date())], weather()
     except public_places.PlacesError as e:
         print(f"[{e.code}] {e}", flush=True)
         return _reply("unavailable", e.code, None, read, [], [], r, understood=understood)
@@ -501,7 +501,10 @@ def _missing(asked, used, at, now):
     """찾던 팝업이 이 근처에 없을 때 하는 말"""
     if asked["keywords"] == used["keywords"] or used["keywords"]:
         return None
-    text, found = "걸어갈 거리에는 확인된 팝업이 없어서 다른 구경거리로 골랐어요.", events.nearest(*at, now.date(), asked["tastes"])
+    found = events.nearest(*at, now.date(), asked["tastes"])
+    if found and found[1] <= asked["radius_m"]:
+        return "가까운 팝업이 지금 닫았거나 오래 있기 어려워서 다른 구경거리로 골랐어요."
+    text = "걸어갈 거리에는 확인된 팝업이 없어서 다른 구경거리로 골랐어요."
     return text + (f" 가장 가까운 팝업은 {found[0]['area']}의 {found[0]['name']}이에요(약 {found[1] / 1000:.1f}km)." if found and found[1] < 30_000 else "")
 
 

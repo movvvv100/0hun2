@@ -29,7 +29,8 @@ def split_stay(kinds, room):
 def _side(places, lat, lon, c, kind, keywords, now, sky, home):
     side = {**c, "kind": kind, "keywords": keywords, "min_minutes": None, "max_minutes": None}
     top = [p for p in ranking.rank(places, lat, lon, side, now, sky, home)
-           if p["open"] is not False and not events.CLOSED_TO_WALK_IN.search(p.get("booking") or "") and quality.fits(p)[kind] >= 0.6]
+           if p["open"] is not False and not events.CLOSED_TO_WALK_IN.search(p.get("booking") or "") 
+           and quality.fits(p)[kind] >= 0.6 and quality.need(p) <= STAY[kind][1]]        # 영화처럼 오래 걸리는 것은 코스에 넣지 않는다
     if not keywords:        # 메뉴를 말하지 않았으면 오래 앉아 있기 어려운 곳은 뒤로
         top.sort(key=lambda p: -(p["score"] - (0.15 if p.get("category") in quality.QUICK else 0)))
     return top
@@ -59,6 +60,8 @@ def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3):
             if s and (not s["open"] or (s["until"] is not None and s["until"] < stay)):
                 break
             doubt = s is None and quality.likely_closed(p, now + datetime.timedelta(minutes=arrive), min(stay, 30))
+            if doubt and p["kind"] == "popup":
+                break
             stops.append({**p, "walk_minutes": walk, "stay_minutes": stay, "open": s["open"] if s else None, "likely_closed": doubt})
             arrive += stay
         if len(stops) == len(kinds):

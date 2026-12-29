@@ -48,8 +48,9 @@ def is_on(p, day):
     return (p["start"] is None or p["start"] <= day) and (p["end"] is None or day <= p["end"]) and day not in p["closed_on"]
 
 
-def near(lat, lon, day, radius=1000):
-    return [p for p in load() if is_on(p, day) and public_places.meters(lat, lon, p["lat"], p["lon"]) <= radius]
+def near(lat, lon, day=None, radius=1000):
+    """day를 주지 않으면 기간을 따지지 않는다."""
+    return [p for p in load() if (day is None or is_on(p, day)) and public_places.meters(lat, lon, p["lat"], p["lon"]) <= radius]
 
 
 def tastes_in(text):
@@ -65,7 +66,7 @@ def tags_of(p):
 
 def nearest(lat, lon, day, tastes=()):
     """(팝업, 미터). 취향에 맞는 것 가운데 가장 가까운 곳. 없으면 None"""
-    on = [p for p in load() if is_on(p, day) and not CLOSED_TO_WALK_IN.search(p["booking"] or "")]
+    on = [p for p in load() if p["category"] == "팝업" and is_on(p, day) and not CLOSED_TO_WALK_IN.search(p["booking"] or "")]
     fit = [p for p in on if set(p["tags"]) & set(tastes)] or on
     return min(((p, round(public_places.meters(lat, lon, p["lat"], p["lon"]))) for p in fit), key=lambda x: x[1], default=None)
 
