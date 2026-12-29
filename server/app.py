@@ -36,6 +36,15 @@ def for_app(p, now, sky):
             "usual_cost": quality.USUAL_COST.get(p.get("category"))}
 
 
+class EveryAddress(ThreadingHTTPServer):
+    """IPv4와 IPv6를 함께 받는다. 아이폰 핫스팟은 IPv6로만 이어지기도 한다."""
+    address_family = socket.AF_INET6
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"       # 연결을 이어 써서 다음 요청이 빨라진다
     timeout = 20
@@ -136,7 +145,7 @@ if __name__ == "__main__":
         if not public_places.load_key():
             print("주의: 인증키가 없어요. python3 set_key.py 를 먼저 실행하세요.")
         ai = "Ollama" if gemini.setting("AI_PROVIDER") == "ollama" else "Gemini" if ask.ai_ready() else "없음 (정해진 규칙으로 골라요)"
-        server = ThreadingHTTPServer(("0.0.0.0" if a.lan else "127.0.0.1", a.port), Handler)
+        server = EveryAddress(("::", a.port), Handler) if a.lan and socket.has_ipv6 else ThreadingHTTPServer(("0.0.0.0" if a.lan else "127.0.0.1", a.port), Handler)
         print(f"서버를 켰어요: http://{lan_address() if a.lan else '127.0.0.1'}:{a.port}  AI: {ai}  (끄려면 Control+C)", flush=True)
         try:
             server.serve_forever()

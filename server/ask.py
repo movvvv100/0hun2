@@ -400,7 +400,12 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
         known_ids = {p["id"] for p in shown} | set(state["found"])
         c["exclude_place_ids"] = sorted({*c["exclude_place_ids"], *(i for i in exclude_ids or [] if i in known_ids)})
         state["c"] = c
-        ranked = ranking.rank(places, lat, lon, c, now, sky, home)
+        ranked = []
+        if not event and read["keywords"] and kind == read["kind"] and not set(c["keywords"]) & set(read["keywords"]):
+            kept = {**c, "keywords": read["keywords"]}          # "파스타집"처럼 콕 집어 말한 것은 AI가 빠뜨려도 지킨다
+            ranked = ranking.rank(places, lat, lon, kept, now, sky, home) or ranking.rank(places, lat, lon, {**kept, "radius_m": 1000}, now, sky, home)
+            state["c"] = c = kept if ranked else c
+        ranked = ranked or ranking.rank(places, lat, lon, c, now, sky, home)
         state["found"].update({p["id"]: p for p in ranked[:SHOWN]})
         hint = {"hint": "그 말이 이름이나 업종에 들어간 가게가 이 목록에는 없다. keywords를 []로 비우고 비슷한 목적으로 다시 찾을 것"} if not ranked and c["keywords"] else {}
         return {"count": len(ranked), "available_minutes": c["max_minutes"], **hint, "places": [

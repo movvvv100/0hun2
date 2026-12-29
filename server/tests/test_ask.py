@@ -249,6 +249,12 @@ class Ask(unittest.TestCase):
         self.assertEqual(rules.steps("밥은 먹었고 카페 갔다가 전시"), ["coffee", "see"])
         self.assertIsNone(rules.steps("1시간 작업할 곳"))
 
+    def test_ai_keeps_the_menu_that_was_said(self):
+        food = [{"id": "sushi", "name": "초밥집", "kind": "restaurant", "category": "일식 회/초밥", "lat": 37.5301, "lon": 126.9648, "address": ""},
+                {"id": "pasta", "name": "파스타 하나", "kind": "restaurant", "category": "파스타/스테이크", "lat": 37.5320, "lon": 126.9648, "address": ""}]
+        r = play(find(kind="meal", radius=200), pick("pasta"), req={**REQ, "text": "소개팅인데 식당이 만석이야 근처 파스타집"}, shops=food)
+        self.assertEqual((r["by"], [p["id"] for p in r["picks"]]), ("ai", ["pasta"]))
+
     def test_morning_starts_with_coffee(self):
         r = self.date(AT.replace(day=29, hour=10, minute=20))
         self.assertEqual([p["kind"] for p in r["course"]["stops"]], ["cafe", "popup", "restaurant"])
