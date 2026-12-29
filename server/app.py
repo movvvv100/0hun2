@@ -145,7 +145,10 @@ if __name__ == "__main__":
         if not public_places.load_key():
             print("주의: 인증키가 없어요. python3 set_key.py 를 먼저 실행하세요.")
         ai = "Ollama" if gemini.setting("AI_PROVIDER") == "ollama" else "Gemini" if ask.ai_ready() else "없음 (정해진 규칙으로 골라요)"
-        server = EveryAddress(("::", a.port), Handler) if a.lan and socket.has_ipv6 else ThreadingHTTPServer(("0.0.0.0" if a.lan else "127.0.0.1", a.port), Handler)
+        try:
+            server = EveryAddress(("::", a.port), Handler) if a.lan else ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+        except OSError:         # IPv6가 꺼진 컴퓨터
+            server = ThreadingHTTPServer(("0.0.0.0", a.port), Handler)
         print(f"서버를 켰어요: http://{lan_address() if a.lan else '127.0.0.1'}:{a.port}  AI: {ai}  (끄려면 Control+C)", flush=True)
         try:
             server.serve_forever()
