@@ -235,6 +235,18 @@ class Ask(unittest.TestCase):
         beef = {"id": "beef", "name": "한우집", "kind": "restaurant", "category": "소고기 구이/찜", "lat": 37.5301, "lon": 126.9648, "address": ""}
         self.assertEqual(fast("비건 식당", shops=[beef])["picks"], [])
 
+    def test_follow_ups_and_unknown_details(self):
+        food = [{"id": f"f{i}", "name": f"식당{i}", "kind": "restaurant", "category": c, "lat": 37.5301 + i / 5000, "lon": 126.9648, "address": ""} for i, c in enumerate(("백반/한정식", "국수/칼국수", "소고기 구이/찜", "버거", "경양식"))]
+        a = fast("점심 먹을 곳", shops=food)
+        ids = [p["id"] for p in a["picks"]]
+        self.assertNotIn(ids[1], [p["id"] for p in fast("두 번째는 빼고", before=a, shops=food)["picks"]])
+        b = fast("너무 비싸", before=a, shops=food)
+        self.assertNotIn(ids[0], [p["id"] for p in b["picks"]])
+        self.assertIn("가격은 자료에 없어서", b["note"])
+        self.assertIn("콘센트는 자료에 없어요", fast("콘센트 있는 카페")["note"])
+        self.assertIn("그대로 뒀어요", fast("음 글쎄", before=a, shops=food)["note"])
+        self.assertIn("실내 위주로", fast("실내로", before=a, shops=food)["changes"])
+
     def test_named_popup_comes_first(self):
         shops = events.near(37.5299, 126.9648)
         now = AT.replace(day=29)

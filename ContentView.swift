@@ -60,7 +60,7 @@ struct ContentView: View {
         MKCoordinateRegion(center: OriginStore.pilotCoordinate, span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008))
     )
 
-    private let situations = ["플랜 B", "혼자 1~2시간", "지인과 1·2차", "동네 구경"]
+    private let situations = ["플랜 B", "혼자 쉬기", "1·2차", "동네 구경", "팝업", "데이트"]
     /// 결과에 보여줄 곳. 수집한 장소 중 반경 안이고 못 간다고 하지 않은 곳
     private var visiblePlaces: [FoundPlace] {
         finder.places.filter { $0.distance <= radius && !skippedIDs.contains($0.id) }
@@ -253,12 +253,12 @@ struct ContentView: View {
 
     private var searchControl: some View {
         VStack(spacing: 10) {
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(situations, id: \.self) { situation in
                     Button { selectSituation(situation) } label: {
                         HStack(spacing: 7) {
                             Image(systemName: situationSymbol(situation)).font(.system(size: 15))
-                            Text(situation).font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                            Text(situation).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                             Spacer(minLength: 0)
                         }
                         .foregroundStyle(selectedSituation == situation ? Color.black : Color.white.opacity(0.9))
@@ -336,11 +336,17 @@ struct ContentView: View {
         selectedSituation = situation
         visitContext = ""
         switch situation {
-        case "혼자 1~2시간": intent = VisitIntent(minMinutes: 60, maxMinutes: 120, quiet: true, kind: .coffee)
-        case "지인과 1·2차":
+        case "혼자 쉬기": intent = VisitIntent(minMinutes: 60, maxMinutes: 120, quiet: true, kind: .coffee)
+        case "1·2차":
             visitContext = "두 시간 동안 밥 먹고 카페까지"
             intent = VisitIntent(maxMinutes: 120, kind: .meal)
         case "동네 구경": intent = VisitIntent(maxMinutes: 90, kind: .see)
+        case "팝업":
+            visitContext = "지금 열린 팝업 구경하고 싶어"
+            intent = VisitIntent(kind: .see)
+        case "데이트":
+            visitContext = "데이트 왔는데 3시간 정도 둘러볼 곳"
+            intent = VisitIntent(maxMinutes: 180, kind: .see)
         default: intent = VisitIntent()
         }
     }
@@ -392,6 +398,13 @@ struct ContentView: View {
         ask(AgentStore.Question(text: "배고파졌어 국밥 먹을래", isFollowUp: true))
         await settle()
         if let pick = agent.reply?.picks.first { agent.go(to: pick, from: origin.coordinate) }
+        await wait(6)
+        search("노래방 가고 싶어")
+        await settle()
+        search("콘센트 있는 카페")
+        await settle()
+        visitContext = ""
+        showPrompt = true
     }
     #endif
 
@@ -477,8 +490,10 @@ struct ContentView: View {
     private func situationSymbol(_ situation: String) -> String {
         switch situation {
         case "플랜 B": return "arrow.uturn.backward.circle.fill"
-        case "혼자 1~2시간": return "cup.and.saucer.fill"
-        case "지인과 1·2차": return "person.2.fill"
+        case "혼자 쉬기": return "cup.and.saucer.fill"
+        case "1·2차": return "person.2.fill"
+        case "팝업": return "sparkles"
+        case "데이트": return "heart.fill"
         default: return "figure.walk"
         }
     }
@@ -875,6 +890,7 @@ private struct VisitPromptSheet: View {
     @State private var edited = VisitIntent()
     @State private var understood = true
 
+    private static let examples = ["예약한 식당이 문을 닫았어, 근처 파스타집", "기차 전까지 1시간 반 작업할 곳", "애니 좋아해, 지금 열린 팝업 보여줘"]
     private let times = VisitIntent.timeChoices
     private let budgets = [0, 10000, 15000, 20000, 30000, 50000]
 
@@ -894,6 +910,18 @@ private struct VisitPromptSheet: View {
                         }
                         .padding(8)
                         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
+                        if draft.isEmpty {
+                            VStack(alignment: .leading, spacing: 7) {
+                                ForEach(Self.examples, id: \.self) { example in
+                                    Button { draft = example } label: {
+                                        Text(example).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.white.opacity(0.88)).multilineTextAlignment(.leading)
+                                            .padding(.horizontal, 13).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+                                            .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
                         HStack(spacing: 12) {
                             Button { speech.toggleRecording() } label: {
                                 Label(speech.isRecording ? "듣고 있어요…" : "말로 입력", systemImage: speech.isRecording ? "waveform" : "mic.fill")
@@ -910,7 +938,7 @@ private struct VisitPromptSheet: View {
                             Text("이렇게 이해했어요").font(.system(size: 13, weight: .bold))
                             Text(edited.summary).font(.system(size: 15, weight: .semibold)).foregroundStyle(.teal)
                             if !draft.isEmpty && !understood {
-                                Text("문장에서 시간이나 목적을 찾지 못했어요. 아래에서 골라 주세요.").font(.system(size: 12)).foregroundStyle(.orange)
+                                Text("적은 그대로 찾아볼게요. 시간이나 목적을 아래에서 골라 두면 더 잘 맞아요.").font(.system(size: 12)).foregroundStyle(.secondary)
                             }
                         }
                         VStack(alignment: .leading, spacing: 8) {

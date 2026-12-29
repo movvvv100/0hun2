@@ -152,11 +152,11 @@ DONE = r"(?:밥|점심|저녁|아침|식사|커피|일|작업|공부|구경|영�
 BEFORE = r"(?:공연|영화|회의|미팅|수업|시험|약속|면접)\s*(?:시작\s*)?(?:전|까지|가기)\S*"        # "공연 전에 저녁"의 공연은 찾는 것이 아니다
 NOT_THIS = r"(?:(?:매운|느끼한|무거운|비싼|시끄러운|차가운|단)\s*)?(\S+?)\s*(?:은|는)?\s*(?:말고|빼고|제외하고|대신|싫고|싫어|질렸\S*|못\s*먹\S*)"
 HUNGRY = r"배고|배가\s*고|출출|허기|요기|굶|브런치|혼밥|맛있는\s*(?:거|것|음식|집)|국물|해장|저녁\s*(?:거리|메뉴|식사|먹|$)|먹어\s*보|치맥|런치|디너|땡기|땡겨|당기|당겨"
-REST = r"앉아|앉을|쉬었|쉴|쉬고|쉬면|숨\s*돌|멍\s*때|기다리|기다릴|몸\s*(?:좀\s*)?녹|시원한\s*(?:데|곳|거)|따뜻한\s*(?:데|곳|거)|마시고|마실|실내|수다|차\s*(?:한\s*잔|마시)|잠깐\s*들어"
-LOOK = r"놀\s*(?:거리|만|데|곳)|볼\s*거|사진\s*찍|데이트|돌아다니|걷고\s*싶|걸을|바람\s*쐬|관광|명소|전망|야경|경치|뷰\s|만화방|오락실"
+REST = r"앉아|앉을|쉬었|쉴|쉬고|쉬면|숨\s*돌|멍\s*때|기다리|기다릴|몸\s*(?:좀\s*)?녹|시원한\s*(?:데|곳|거)|따뜻한\s*(?:데|곳|거)|마시고|마실|수다|차\s*(?:한\s*잔|마시)|잠깐\s*들어"
+LOOK = r"놀\s*(?:거리|만|데|곳|지|까)|심심|볼\s*수\s*있|볼\s*거|사진\s*찍|데이트|돌아다니|걷고\s*싶|걸을|바람\s*쐬|관광|명소|전망|야경|경치|뷰\s|만화방|오락실"
 FOCUS = r"줌\s|화상|발표\s*자료|보고서|리포트|시험|원고|코딩|메일|서류|노트북|컴퓨터|콘센트|충전|이력서|자소서|마감|일해야|일\s*좀\s*하|일\s*처리"
 READING = r"책\s*(?:좀\s*)?읽|독서"
-ANYTHING = r"아무\s*(?:거나|데나|곳이나)|어디든|뭐든"
+ANYTHING = r"뭐\s*하지|뭐\s*할까|아무\s*(?:거나|데나|곳이나)|어디든|뭐든"
 NO_RUSH = r"시간\s*(?:이\s*)?(?:많|넉넉|상관|무관)|급하지\s*않|느긋|시간\s*제한\s*없"
 NOISE_OK = r"조용(?:하지|할)\s*(?:않|필요\s*없)|시끄러워도|북적여도"
 MONEY_OK = r"(?:예산|돈|가격)\s*(?:은|이)?\s*(?:상관|걱정|무관)|비싸도"
@@ -254,6 +254,14 @@ def understand(text, conditions, now=None):
         c["max_minutes"], c["min_minutes"], understood = None, None, True
     if _find(NOISE_OK, text):
         c["quiet"], understood = False, True
+    if _find(TOO_DEAR, text) and not budget(text):
+        c["budget_krw"], understood = min(15000, int((before["budget_krw"] or 15000) * 0.7) if before["budget_krw"] else 15000), True
+    if _find(INDOOR, text):
+        understood = True
+        if c["kind"] == "any" and said is None:
+            set_kind("see")
+    if unknown_details(text):
+        understood = True
     if _find(MONEY_OK, text):
         c["budget_krw"], understood = None, True
     if tastes := events.tastes_in(text):
@@ -286,7 +294,7 @@ TOUR = r"코스|동선|둘러|돌아보|돌아다니|놀\s*(?:거리|만|데|곳
 
 def tour_kinds(text, c, now):
     """둘이 다니거나 코스를 원하면서 두 시간 넘게 남았으면 들를 곳의 순서. 밥때가 끼면 밥을 넣는다."""
-    if not (_find(r"코스|동선", text) or _find(DATE, text) and _find(TOUR, text)) or c["kind"] not in ("see", "any") or (c["max_minutes"] or 180) < 100:
+    if not (_find(r"코스|동선", text) or _find(DATE, text) and (_find(TOUR, text) or (c["max_minutes"] or 0) >= 150)) or c["kind"] not in ("see", "any") or (c["max_minutes"] or 180) < 100:
         return None
     minute = now.hour * 60 + now.minute
     if 8 * 60 <= minute < 10 * 60 + 50:         # 팝업과 전시는 대개 11시쯤 연다. 먼저 앉아 있다가 간다
@@ -340,6 +348,24 @@ def steps(text):
 GENERIC = r"(?:스터디)?(?:카페|까페)|커피숍?|식당|공원|시장|도서관|서점|미술관|박물관|독서실|밥집|맛집|치킨|피자|국밥|라멘|.{1,4}역|.{0,8}점"
 
 
+TOO_DEAR = r"(?:너무|좀|조금)\s*비싸|비싸(?:네|다|요|$)|더\s*(?:싼|저렴)|싼\s*(?:데|곳|거)|저렴한"
+SPICY = r"(?:매운|맵|느끼|짠|기름진)\S*\s*(?:거|것|음식)?\s*(?:은|는)?\s*(?:말고|빼고|싫|못)"
+INDOOR = r"실내"
+# 자료에 없어서 확인해 줄 수 없는 조건. 추천은 하되 모른다고 말한다.
+DETAILS = ((r"콘센트|충전", "콘센트"), (r"와이파이|wifi", "와이파이"), (r"무료|공짜", "입장료"), (r"주차", "주차"), (r"강아지|반려|애견", "반려동물 입장"), (r"흡연", "흡연 자리"),
+           (r"유모차|휠체어|엘리베이터", "휠체어와 유모차로 다닐 수 있는지"), (r"맛있는|맛집|평점|후기", "맛과 후기"), (r"룸\s*(?:있|으로)|단체|\d+\s*명", "자리 크기"))
+
+
+def unknown_details(text):
+    """문장에 있지만 자료에 없는 조건을 알리는 말. 없으면 None"""
+    names = [name for pattern, name in DETAILS if re.search(pattern, text, re.I)]
+    if _find(SPICY, text):
+        return "맵기 같은 맛은 자료에 없어서 다른 곳으로 바꿔 봤어요."
+    if _find(TOO_DEAR, text):
+        return "가격은 자료에 없어서, 보통 비싼 업종을 뒤로 보냈어요."
+    return f"{', '.join(names)}{'은' if (ord(names[-1][-1]) - 0xAC00) % 28 else '는'} 자료에 없어요. 가기 전에 확인해 주세요." if names else None
+
+
 def _named(text, shown):
     """{문장 속 낱말: 가게 id}. "리얼스터디카페 닫혔고"처럼 이름의 앞부분만 말해도 찾는다."""
     out = {}
@@ -357,7 +383,16 @@ def _named(text, shown):
 
 def rejected(text, shown):
     """못 가게 됐다고 한 곳의 id. shown은 화면에 있던 순서"""
-    if not shown or not (_find(CLOSED, text) or _find(OTHER, text)):
+    if not shown:
+        return []
+    if _find(TOO_DEAR, text):
+        return [shown[0]["id"]]
+    if _find(SPICY, text):
+        return [p["id"] for p in shown[:3]]
+    if _find(r"빼|말고|싫|별로", text):         # "세 번째는 빼고"
+        if placed := [shown[i]["id"] for pattern, i in ORDER if re.search(pattern, text) and i < len(shown)]:
+            return placed
+    if not (_find(CLOSED, text) or _find(OTHER, text)):
         return []
     if named := _named(text, shown):
         return list(dict.fromkeys(named.values()))

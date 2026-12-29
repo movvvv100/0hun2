@@ -133,6 +133,9 @@ def fits(p):
             cap("any", 0.1)
         elif category == "문화공간":
             cap("see", 0.7)
+        elif category == "영화관":      # "구경"은 대개 두 시간짜리 영화를 뜻하지 않는다
+            cap("see", 0.65)
+            cap("any", 0.5)
         elif category == "공연장":      # 공연 시간에만 들어갈 수 있다
             cap("see", 0.55)
             cap("any", 0.45)

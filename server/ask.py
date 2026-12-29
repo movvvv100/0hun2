@@ -182,7 +182,7 @@ def length(minutes):
     return f"{minutes}분" if minutes < 60 else f"{minutes // 60}시간" + (f" {minutes % 60}분" if minutes % 60 else "")
 
 
-def changes(before, after, shown, picks, spent=0, rain=False, here=None):
+def changes(before, after, shown, picks, spent=0, rain=False, here=None, indoor=False):
     """전과 달라진 것을 사람이 읽을 말로. 처음 묻는 것이면 빈 목록"""
     if before is None:
         return []
@@ -199,6 +199,8 @@ def changes(before, after, shown, picks, spent=0, rain=False, here=None):
         out.append(f"남은 시간 {length(before['max_minutes'])} → {length(after['max_minutes'])}")
     if rain:
         out.append("비가 와서 야외는 뒤로")
+    elif indoor:
+        out.append("실내 위주로")
     if before["radius_m"] != after["radius_m"]:
         out.append(f"거리 {before['radius_m']}m → {after['radius_m']}m")
     if before["course"] != after["course"]:
@@ -292,11 +294,13 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
         home, (lat, lon) = (lat, lon), (r["here"]["lat"], r["here"]["lon"])
     start = dict(r["before"] or ranking.conditions())
     raining = event == "rain" or bool(RAIN.search(text))
+    indoor = not event and re.search(rules.INDOOR, text) is not None
+    r["indoor"] = indoor and not raining
 
     def weather():
         """사용자가 비가 온다고 하면 관측값보다 그 말을 믿는다."""
         sky = sky_of(lat, lon)
-        return {**(sky or {}), "sky": "비"} if raining and (not sky or sky["sky"] == "비 없음") else sky
+        return {**(sky or {}), "sky": "비"} if (raining or indoor) and (not sky or sky["sky"] == "비 없음") else sky
 
     # 1. 규칙으로 읽는다. AI가 답하지 못하면 이것이 답이 된다.
     if event:
@@ -324,7 +328,10 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
         if re.search("비건|채식", text) and not read["keywords"]:       # 고깃집을 내놓지 않는다
             read["keywords"] = ["비건", "채식", "샐러드", "두부", "비빔", "인도"]
     elif not understood:
-        r["say"] = "무엇을 찾는지 잘 모르겠어서 가까운 곳으로 골랐어요. ‘1시간 작업할 곳’처럼 목적과 시간을 적어 주세요."
+        r["say"] = "무슨 뜻인지 몰라서 조건을 그대로 뒀어요. ‘더 가까운 데’, ‘카페로’, ‘1시간 남았어’처럼 적어 주세요." if r["before"] else \
+            "무엇을 찾는지 잘 모르겠어서 가까운 곳으로 골랐어요. ‘1시간 작업할 곳’처럼 목적과 시간을 적어 주세요."
+    elif not event and (unsure := rules.unknown_details(text)):
+        r["say"] = unsure
     if r["fixed_minutes"]:
         read["max_minutes"], read["min_minutes"] = r["fixed_minutes"], None
     if r["fixed_kind"]:
@@ -565,8 +572,8 @@ def _reply(status, code, by, c, picks, trace, r, sky=None, raining=False, unders
     here = r["here"]["name"][:80] if r.get("here") and r["event"] == "closed" else None
     return {"status": status, "message_code": code, "by": by, "ai_ready": ai_ready(), "understood": understood,
             "intent": {k: c[k] for k in ("min_minutes", "max_minutes", "budget_krw", "quiet", "kind", "excludes_cafe", "keywords", "course", "tastes")},
-            "note": note or (r.get("say") if by != "ai" or r.get("say") and not r["say"].startswith("무엇을") else None), "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
+            "note": note or (r.get("say") if by != "ai" or r.get("say") and not r["say"].startswith("무") else None), "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
             "picks": [short(p) for p in ([{**p, "label": "한 곳만 간다면"} for p in picks] if course else label(picks))],
             "course": {"stops": [short(p) for p in stops], "total_minutes": course["total_minutes"]} if course else None,
-            "changes": changes(r["before"], c, r["shown"], stops or picks, r["spent_minutes"], raining, here),
+            "changes": changes(r["before"], c, r["shown"], stops or picks, r["spent_minutes"], raining, here, r.get("indoor", False)),
             "weather": f"{sky['temperature_c']}°C {sky['sky']}" if sky and not raining and "temperature_c" in sky else None, "trace": trace}
