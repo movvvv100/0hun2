@@ -226,9 +226,9 @@ final class AgentStore: ObservableObject {
         var first = await Self.send(body, timeout: 14)
         // 처음 가 보는 동네는 서버가 가게 목록을 받는 데 시간이 걸린다.
         var tries = 0
-        while token == mine, tries < 4, let waiting = first, waiting.status == "unavailable", waiting.messageCode == "STILL_LOADING" {
+        while token == mine, tries < 8, let waiting = first, waiting.status == "unavailable", waiting.messageCode == "STILL_LOADING" {
             tries += 1
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
             guard token == mine else { return }
             first = await Self.send(body, timeout: 14)
         }

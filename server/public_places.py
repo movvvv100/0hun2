@@ -225,6 +225,11 @@ def _read_cell(cell):
     return None
 
 
+def is_partial(lat, lon):
+    """가까운 가게만 먼저 준 상태인지. 전체는 뒤에서 받고 있다."""
+    return not has_national_file() and cell_of(lat, lon) not in _cells
+
+
 def is_saved(lat, lon):
     """받아 둔 자료가 있는 동네인지. 있으면 인터넷 없이 답한다."""
     return any(_cell_file(cell_of(lat, lon), folder).is_file() for folder in (CELL_DIR, WARM_DIR))

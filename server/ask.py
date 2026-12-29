@@ -370,6 +370,8 @@ def _ask(req, model, search, now, sky_of):
         read["kind"] = r["fixed_kind"]
     try:
         places, sky = [p for p in search(lat, lon) if p["kind"] != "popup" or events.is_on(p, now.date())], weather()
+        if search is with_popups and public_places.is_partial(lat, lon):
+            r.setdefault("say", "처음 찾는 동네라 가까운 가게부터 골랐어요. 잠시 뒤 다시 찾으면 더 나와요.")
     except public_places.PlacesError as e:
         print(f"[{e.code}] {e}", flush=True)
         return _reply("unavailable", e.code, None, read, [], [], r, understood=understood)

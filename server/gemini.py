@@ -96,7 +96,7 @@ def make_model(system, specs, post=_post, sleep=time.sleep, models=None, one_try
         start()
         while True:
             left = end - time.monotonic()
-            can_race = len(running) < 2 and len(names) > 1 and left > 2
+            can_race = len(running) < min(3, len(models or MODELS)) and len(names) > 1 and left > 2
             done, _ = wait(running, timeout=max(0.05, min(left, hedge) if can_race else left), return_when=FIRST_COMPLETED)
             if not done:
                 if end - time.monotonic() <= 0.1:

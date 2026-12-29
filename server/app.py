@@ -72,6 +72,8 @@ class Handler(BaseHTTPRequestHandler):
             print(f"[{e.code}] {e}", flush=True)
             status, code, places = 503, e.code, public_places.osm_only(lat, lon, radius, kind)
         else:
+            if kind != "see" and public_places.is_partial(lat, lon):       # 앱이 이것을 전부로 알고 저장하지 않게 한다
+                status, code = 503, "STILL_LOADING"
             print(f"[OK] {kind} {radius}m 안 {len(places)}곳", flush=True)
         self.reply(status, {"message_code": code, "weather": sky,
                             "places": [for_app(p, now, sky) for p in public_places.trim(places, lat, lon)]})
