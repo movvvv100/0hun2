@@ -613,7 +613,7 @@ def _besides(places, c, made, at, now, sky, home):
 
 def _missing(asked, used, at, now):
     """찾던 팝업이 이 근처에 없을 때 하는 말"""
-    if asked["keywords"] == used["keywords"] or used["keywords"] or asked["kind"] != "see" or asked["keywords"][:1] not in (["팝업"], ["굿즈"], ["콜라보"]):
+    if asked["keywords"] == used["keywords"] or used["keywords"] or asked["keywords"][:1] not in (["팝업"], ["굿즈"], ["콜라보"]):
         return None
     found = events.nearest(*at, now.date(), asked["tastes"])
     if found and found[1] <= asked["radius_m"]:
