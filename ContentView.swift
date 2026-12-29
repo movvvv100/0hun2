@@ -60,7 +60,7 @@ struct ContentView: View {
         MKCoordinateRegion(center: OriginStore.pilotCoordinate, span: MKCoordinateSpan(latitudeDelta: 0.008, longitudeDelta: 0.008))
     )
 
-    private let situations = ["플랜 B", "혼자 쉬기", "1·2차", "동네 구경", "팝업", "데이트"]
+    private let situations = ["플랜 B", "쉴 곳", "1·2차", "동네 구경", "팝업", "데이트"]
     /// 결과에 보여줄 곳. 수집한 장소 중 반경 안이고 못 간다고 하지 않은 곳
     private var visiblePlaces: [FoundPlace] {
         finder.places.filter { $0.distance <= radius && !skippedIDs.contains($0.id) }
@@ -336,7 +336,7 @@ struct ContentView: View {
         selectedSituation = situation
         visitContext = ""
         switch situation {
-        case "혼자 쉬기": intent = VisitIntent(minMinutes: 60, maxMinutes: 120, quiet: true, kind: .coffee)
+        case "쉴 곳": intent = VisitIntent(minMinutes: 60, maxMinutes: 120, quiet: true, kind: .coffee)
         case "1·2차":
             visitContext = "두 시간 동안 밥 먹고 카페까지"
             intent = VisitIntent(maxMinutes: 120, kind: .meal)
@@ -490,7 +490,7 @@ struct ContentView: View {
     private func situationSymbol(_ situation: String) -> String {
         switch situation {
         case "플랜 B": return "arrow.uturn.backward.circle.fill"
-        case "혼자 쉬기": return "cup.and.saucer.fill"
+        case "쉴 곳": return "cup.and.saucer.fill"
         case "1·2차": return "person.2.fill"
         case "팝업": return "sparkles"
         case "데이트": return "heart.fill"
