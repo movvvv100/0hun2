@@ -255,6 +255,28 @@ class Ask(unittest.TestCase):
         self.assertIn("헬로키티", r["note"])
         self.assertTrue(r["picks"])
 
+    def test_demo_date_asks_ai_for_three_stop_course(self):
+        demo = "여자친구랑 데이트 왔는데 예약한 곳이 문을 닫아서 3시간 정도 둘러볼 곳 알려줘. 애니 캐릭터 좋아해. 팝업 추천 좀."
+        for text in (demo, "둘러볼 팝업 추천해줘", "3시간 코스로 팝업 추천해줘",
+                     "3시간 정도 둘러볼 곳 알려줘. 팝업 추천 좀.", "애니를 좋아해요. 팝업 추천해줘",
+                     "캐릭터 좋아합니다. 팝업 있어?", "두 시간 남았어. 팝업 갈래", "여자친구랑 왔어요 팝업 보여줘"):
+            self.assertIsNone(events.asked_name(text), text)
+        self.assertEqual(events.asked_name("포켓몬 팝업"), "포켓몬")
+        self.assertEqual(events.asked_name("산리오 팝업"), "산리오")
+        self.assertEqual(events.asked_name("슬램덩크 팝업 가고 싶어"), "슬램덩크")
+        self.assertEqual(events.asked_name("드래곤볼 팝업"), "드래곤볼")
+        self.assertEqual(events.asked_name("뽀로로 팝업"), "뽀로로")
+        now = datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST)
+        shops = [self.CAFE, *events.near(37.5572, 126.9245, now.date())]
+        called, steps = [], iter([call("search_places", kind="see", radius=1000, keywords=["팝업"]),
+                                  call("plan_course", first="see", second="coffee", third="see"), call("finish", course_id="course1")])
+        def model(messages, left):
+            called.append(1)
+            return next(steps, None)
+        r = ask.ask({**REQ, "text": demo, **self.HONGDAE}, model=model, search=lambda *a: shops, now=now, sky_of=lambda *a: None)
+        self.assertTrue(called)
+        self.assertEqual((r["by"], len(r["course"]["stops"])), ("ai", 3))
+
     def test_spoken_order_of_three(self):
         import rules
         self.assertEqual(rules.steps("전시 보고 밥 먹고 카페 4시간 코스"), ["see", "meal", "coffee"])

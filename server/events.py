@@ -64,7 +64,7 @@ def tags_of(p):
     return p["tags"] if "tags" in p else [name for name, (_, shop) in TASTES.items() if shop and re.search(shop, p["name"])]
 
 
-COMMON = re.compile(r"애니|캐릭터|만화|게임|굿즈|패션|뷰티|근처|주변|추천|서울|요즘|지금|열린|하는|좋은|괜찮은|재밌는|재미있는|무료|다른|여기|이\s*동네|데이트|볼만한|가까운|인기|홍대|성수|용산|잠실|여의도|합정|팝업|오늘|혹시|그리고|아니면|보고|먹고|\S+(?:고|해|서|데|면|는|은|한|에|에서|랑|의)$")
+COMMON = re.compile(r"애니|캐릭터|만화|게임|굿즈|패션|뷰티|근처|주변|추천|서울|요즘|지금|열린|하는|좋은|괜찮은|재밌는|재미있는|무료|다른|여기|이\s*동네|데이트|볼만한|가까운|인기|홍대|성수|용산|잠실|여의도|합정|팝업|오늘|혹시|그리고|아니면|보고|먹고|둘러볼|가볼|해볼|코스로|\S+(?:고|해|서|데|면|는|은|한|에|에서|랑|의|줘|요|니다|으로)$")
 
 
 def asked_name(text):
@@ -76,7 +76,9 @@ def asked_name(text):
             if len(word) >= 3 and not COMMON.search(word) and word not in ("스토어", "콜라보", "유니버스", "못말려", "시공간", "대모험", "올리브영", "홀리데이", "페스타") and word in whole:
                 return word
     m = re.search(r"(\S{3,})\s*팝업", text)
-    return m[1] if m and not COMMON.search(m[1]) else None
+    if not m or re.search(r"[.?!]$", m[1]):
+        return None
+    return m[1] if not COMMON.search(m[1]) else None
 
 
 def nearest(lat, lon, day, tastes=()):
