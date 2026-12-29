@@ -21,6 +21,7 @@ import gemini
 import local_ai
 import muse
 import public_places
+import quality
 import ranking
 import rules
 from ranking import BUFFER, KST, RADII
@@ -550,6 +551,14 @@ def _request(r, c, now):
     return "\n".join(lines)
 
 
+NO_SIGHTS = "걸어갈 거리에는 구경할 곳으로 확인된 자료가 없어요."
+
+
+def _no_sights(places, lat, lon):
+    """시각이나 뺀 곳과 상관없이, 걸어갈 거리에 구경할 곳이 하나도 없는지"""
+    return not any((p.get("fits") or quality.fits(p))["see"] and public_places.meters(lat, lon, p["lat"], p["lon"]) <= 1000 for p in places)
+
+
 def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home):
     """AI 없이 고른다. 가까이에 없으면 거리만 한 단계씩 넓힌다. 시간, 예산, 메뉴는 마음대로 바꾸지 않는다."""
     if c["course"]:
@@ -559,6 +568,11 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
                 made = course.plan(places, *at, shorter, shorter["course"], now, sky, home)
                 if made:
                     return _reply("ok", code, "rules", shorter, _besides(places, shorter, made[0], at, now, sky, home), trace, r, sky, raining, understood, made[0], _missing(c, shorter, at, now))
+        if "see" in c["course"] and not c["keywords"] and _no_sights(places, *at):
+            other = {**c, "kind": "meal", "course": ["meal", "coffee"], "radius_m": 1000}
+            made = course.plan(places, *at, other, other["course"], now, sky, home)
+            if made:
+                return _reply("ok", code, "rules", other, [], trace, r, sky, raining, understood, made[0], NO_SIGHTS + " 밥과 카페로 코스를 짰어요.")
         c = {**c, "course": None}
     picks = ranking.varied(ranking.rank(places, *at, c, now, sky, home), c)
     while not picks and c["radius_m"] < 1000:
@@ -573,6 +587,8 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
     if not picks and c["keywords"][:1] in (["팝업"], ["굿즈"], ["콜라보"]):       # 이 동네에 없으면 다른 구경거리라도 주고, 가까운 팝업을 알려 준다
         c = {**c, "keywords": []}
         picks = ranking.varied(ranking.rank(places, *at, c, now, sky, home), c)
+    if not picks and c["kind"] == "see" and _no_sights(places, *at):
+        r.setdefault("say", NO_SIGHTS + " 카페나 밥으로 찾아보세요.")
     picks = [{**p, "reason": explain(p, c)} for p in picks]
     return _reply("ok" if picks else "empty", code or (None if picks else "NO_PICK"), "rules", c, picks, trace, r, sky, raining, understood, None, _missing(asked, c, at, now))
 

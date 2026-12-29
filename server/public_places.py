@@ -405,6 +405,8 @@ def curate(places):
     # 영업시간을 아는 쪽을 남기려고 먼저 본다.
     for p in sorted(places, key=lambda p: not p.get("hours")):
         p = {**p, "name": quality.tidy_name(p["name"])}
+        if p["kind"] == "restaurant":
+            p["category"] = quality.true_category(p["name"], p.get("category"))
         p["fits"] = quality.fits(p)
         if not any(p["fits"].values()):
             continue

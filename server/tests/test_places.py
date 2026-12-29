@@ -144,6 +144,16 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual(len(pp.search(LAT, LON, 1000, "coffee", opener, wait=4)), 1)
         self.assertIn(pp.cell_of(LAT, LON), pp._cells)
 
+    def test_wrong_categories_are_corrected_by_name(self):
+        import quality
+        for name, was, want in (("쉐이크쉑잠실", "피자", "버거"), ("KFC 건대입구역점", "피자", "치킨"), ("피자와치킨", "피자", "피자"), ("봉산묵집", "백반/한정식", "백반/한정식")):
+            self.assertEqual(quality.true_category(name, was), want, name)
+
+    def test_non_sights_are_left_out(self):
+        import quality
+        for name, kind, category in (("농구장", "park", "공원"), ("멸치어묵생국수", "culture", "전망"), ("와이에듀", "book", "서점")):
+            self.assertEqual(quality.fits({"name": name, "kind": kind, "category": category})["see"], 0, name)
+
     def test_bars_and_canteens_are_left_out(self):
         got = [pp.kind_of(c, "") for c in ("I21104", "I20701", "I20702", "I20101", "I21001", "I21006")]
         self.assertEqual(got, [None, None, "restaurant", "restaurant", "bakery", "restaurant"])

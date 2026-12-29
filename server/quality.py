@@ -91,6 +91,34 @@ USUAL_COST = {"소고기 구이/찜": 35000, "횟집": 30000, "복 요리 전문
               "파스타/스테이크": 18000, "족발/보쌈": 17000, "돼지고기 구이/찜": 16000, "닭/오리고기 구이/찜": 15000, "마라탕/훠궈": 13000, "경양식": 14000}
 
 
+# 공공데이터의 업종은 신고한 값이라 틀린 것이 있다(쉐이크쉑이 피자, KFC가 백반). 상호가 분명하면 상호를 믿는다.
+NAME_SAYS = (("KFC|치킨|통닭", "치킨"), ("롯데리아|맥도날드|버거킹|맘스터치|쉐이크쉑|버거", "버거"), ("써브웨이|서브웨이|이삭토스트|샌드위치|토스트", "토스트/샌드위치/샐러드"), ("피자", "피자"),
+             ("돈까스|돈가스|카츠", "일식 카레/돈가스/덮밥"), ("쌀국수", "베트남식 전문"), ("칼국수", "국수/칼국수"), ("마라탕|훠궈", "마라탕/훠궈"), ("국밥|해장국", "국/탕/찌개류"),
+             ("파스타", "파스타/스테이크"), ("떡볶이|김밥", "김밥/만두/분식"), ("족발|보쌈", "족발/보쌈"), ("곱창|막창", "곱창 전골/구이"))
+NAME_SAYS = tuple((re.compile(pattern), category) for pattern, category in NAME_SAYS)
+
+
+def true_category(name, category):
+    """상호가 한 가지 업종만 가리키면 그 업종, 아니면 등록된 업종 그대로"""
+    said = {c for pattern, c in NAME_SAYS if pattern.search(name)}
+    return said.pop() if len(said) == 1 else category
+
+
+def meal_cut(p, at, minutes):
+    """식사로 고를 때 시간대에 덜 어울리는 만큼 뺄 점수. at은 도착하는 시각"""
+    category, noon = p.get("category"), 10 <= at.hour < 15
+    if category in QUICK:           # 오래 있을 수 있으면 간단히 때우는 곳은 조금 뒤로
+        return 0 if minutes and minutes <= 50 else 0.1 if noon else 0.15
+    if noon:
+        return 0.15 if category in ("치킨", "족발/보쌈", "곱창 전골/구이") else 0.07 if category in ("돼지고기 구이/찜", "소고기 구이/찜") else 0
+    return 0
+
+
+def unsettled(p):
+    """조용히 오래 앉아 있기 어려울 것 같은 카페: 테이크아웃 체인, 지하상가, 빵집"""
+    return p["name"].startswith(TAKEOUT) or p["kind"] == "bakery" or p["kind"] == "cafe" and re.search("지하|휴게소|키오스크", p["name"]) is not None
+
+
 def fits(p):
     """{목적: 맞는 정도}. 0이면 그 목적에는 보여 주지 않는다."""
     name, kind, category = p["name"], p["kind"], p.get("category") or ""
@@ -129,8 +157,8 @@ def fits(p):
             cap("meal", 0.85)
     elif kind == "culture":
         if NOT_A_SIGHT.search(name):
-            cap("see", 0.15)
-            cap("any", 0.1)
+            cap("see", 0)
+            cap("any", 0)
         elif category == "문화공간":
             cap("see", 0.7)
         elif category == "영화관":      # "구경"은 대개 두 시간짜리 영화를 뜻하지 않는다
@@ -139,12 +167,18 @@ def fits(p):
         elif category == "공연장":      # 공연 시간에만 들어갈 수 있다
             cap("see", 0.55)
             cap("any", 0.45)
+    elif kind in ("park", "market") and re.search("식당|국수|생생정보|상회|마트$", name):
+        cap("see", 0)
+        cap("any", 0)
+    elif kind == "park" and re.search("농구장|축구장|족구장|테니스장|운동장|체육|배드민턴|풋살|놀이터|학교", name) or kind == "market" and name in ("상가", "시장"):
+        cap("see", 0)
+        cap("any", 0)
     elif kind == "park" and TINY_PARK.search(name):
         cap("see", 0.6)
         cap("any", 0.45)
     elif kind == "book" and not BOOKS.search(name):
-        cap("see", 0.2)
-        cap("any", 0.15)
+        cap("see", 0)
+        cap("any", 0)
     if CANTEEN.search(name) and kind in ("restaurant", "cafe", "bakery") and not any(b in name for b in BRANDS):
         for purpose in out:
             cap(purpose, 0.25)

@@ -67,6 +67,9 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
         if not fit:
             continue
         fit += 0.2 if c["quiet"] and p["kind"] in ("study", "library", "park", "book") else 0
+        fit -= 0.18 if c["quiet"] and quality.unsettled(p) else 0
+        if kind == "meal" and not words:
+            fit -= quality.meal_cut(p, now + datetime.timedelta(minutes=walk), c["max_minutes"])
         fit += 0.35 if tastes and tastes & set(events.tags_of(p)) else 0
         fit -= 0.15 if p.get("booking") else 0         # 그냥 가서 바로 들어갈 수 있는 곳이 먼저다
         fit -= 0.35 if c["budget_krw"] and quality.USUAL_COST.get(p.get("category"), 0) > c["budget_krw"] else 0

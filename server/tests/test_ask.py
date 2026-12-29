@@ -230,7 +230,7 @@ class Ask(unittest.TestCase):
             r = fast(text)
             self.assertEqual((r["status"], r["picks"], bool(r["note"])), ("empty", [], True), text)
         for text in ("병원 앞인데 카페 갈래", "은행나무길 산책", "노래방 말고 카페"):
-            self.assertIsNone(fast(text)["note"], text)
+            self.assertNotIn("아직 자료에 없어요", fast(text)["note"] or "", text)
         self.assertIn("술집은 자료에 없어요", fast("술 마실 곳")["note"])
         beef = {"id": "beef", "name": "한우집", "kind": "restaurant", "category": "소고기 구이/찜", "lat": 37.5301, "lon": 126.9648, "address": ""}
         self.assertEqual(fast("비건 식당", shops=[beef])["picks"], [])
@@ -400,6 +400,13 @@ class Ask(unittest.TestCase):
         soba = {"id": "soba", "name": "소바식당", "kind": "restaurant", "category": "일식 면 요리", "lat": 37.5301, "lon": 126.9648, "address": ""}
         self.assertIn("‘라멘’", fast("라멘 먹을래", shops=[soba])["note"])
         self.assertIsNone(fast("라멘 먹을래", shops=[{**soba, "name": "멘야라멘"}])["note"])
+
+    def test_no_sights_becomes_meal_and_coffee(self):
+        shops = [self.CAFE, {**self.CAFE, "id": "rice", "name": "백반 하나", "kind": "restaurant", "category": "백반/한정식"}]
+        r = fast("데이트 왔는데 3시간 정도 둘러볼 곳", shops=shops, now=AT.replace(day=29), **self.HONGDAE)
+        self.assertEqual((r["intent"]["course"], len(r["course"]["stops"])), (["meal", "coffee"], 2))
+        self.assertIn("구경할 곳으로 확인된 자료가 없어요", r["note"])
+        self.assertIn("구경할 곳으로 확인된 자료가 없어요", fast("구경할 곳", shops=shops, now=AT.replace(day=29), **self.HONGDAE)["note"])
 
     def test_ai_plans_course(self):
         shops = SHOPS + [{"id": "soup", "name": "국밥명가", "kind": "restaurant", "category": "국/탕/찌개류", "lat": 37.5310, "lon": 126.9648, "address": ""}]
