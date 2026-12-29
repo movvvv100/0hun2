@@ -347,7 +347,7 @@ def _ask(req, model, search, now, sky_of):
             read["course"], read["kind"] = tour, tour[0]
         elif read["kind"] != start["kind"]:
             read["course"] = None
-        if named := events.asked_name(text):         # "슬램덩크 팝업"처럼 하나를 말하면 그 팝업을 먼저 찾는다
+        if not read["course"] and (named := events.asked_name(text)):         # "슬램덩크 팝업"처럼 하나를 말하면 그 팝업을 먼저 찾는다
             read.update(kind="see", keywords=[named], course=None)
             understood = True
     beyond = None if event else rules.not_covered(text)
@@ -381,7 +381,7 @@ def _ask(req, model, search, now, sky_of):
         return plain(None)
 
     # 2. AI Agent
-    if not event and events.asked_name(text):           # 콕 집어 말한 것은 찾아보기만 하면 되므로 AI에게 맡기지 않는다
+    if not event and not read["course"] and events.asked_name(text):           # 콕 집어 말한 것은 찾아보기만 하면 되므로 AI에게 맡기지 않는다
         return plain(None)
     deadline = agent.DEADLINE_S
     if model is None and gemini.setting("AI_PROVIDER") == "ollama":
@@ -559,6 +559,9 @@ def _no_sights(places, lat, lon):
     return not any((p.get("fits") or quality.fits(p))["see"] and public_places.meters(lat, lon, p["lat"], p["lon"]) <= 1000 for p in places)
 
 
+WORD = {"meal": "식사할", "coffee": "쉬어 갈", "see": "구경할", "work": "작업할"}
+
+
 def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home):
     """AI 없이 고른다. 가까이에 없으면 거리만 한 단계씩 넓힌다. 시간, 예산, 메뉴는 마음대로 바꾸지 않는다."""
     if c["course"]:
@@ -587,6 +590,11 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
     if not picks and c["keywords"][:1] in (["팝업"], ["굿즈"], ["콜라보"]):       # 이 동네에 없으면 다른 구경거리라도 주고, 가까운 팝업을 알려 준다
         c = {**c, "keywords": []}
         picks = ranking.varied(ranking.rank(places, *at, c, now, sky, home), c)
+    if not picks and c["keywords"] and not r["event"] and c["kind"] in WORD and "비건" not in c["keywords"]:       # 빈 화면 대신 같은 목적의 다른 곳을 보여 주고, 바꿨다고 말한다
+        other = {**c, "keywords": []}
+        picks = ranking.varied(ranking.rank(places, *at, other, now, sky, home), other)
+        if picks:
+            r["say"], c = f"걸어갈 거리에서 지금 갈 만한 ‘{c['keywords'][0]}’ 가게를 찾지 못해, {WORD[c['kind']]} 다른 곳을 골랐어요.", other
     if not picks and c["kind"] == "see" and _no_sights(places, *at):
         r.setdefault("say", NO_SIGHTS + " 카페나 밥으로 찾아보세요.")
     picks = [{**p, "reason": explain(p, c)} for p in picks]
@@ -605,7 +613,7 @@ def _besides(places, c, made, at, now, sky, home):
 
 def _missing(asked, used, at, now):
     """찾던 팝업이 이 근처에 없을 때 하는 말"""
-    if asked["keywords"] == used["keywords"] or used["keywords"]:
+    if asked["keywords"] == used["keywords"] or used["keywords"] or asked["kind"] != "see" or asked["keywords"][:1] not in (["팝업"], ["굿즈"], ["콜라보"]):
         return None
     found = events.nearest(*at, now.date(), asked["tastes"])
     if found and found[1] <= asked["radius_m"]:

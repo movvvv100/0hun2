@@ -143,6 +143,8 @@ final class AgentStore: ObservableObject {
     private(set) var appliedRadius: Int?
     private var deadlineMinutes: Int?
     private var token = UUID()
+    /// 서버에 닿지 못했을 때 같은 질문을 다시 보낸다
+    private var again: (() async -> Void)?
 
     struct Here: Encodable, Equatable {
         let lat: Double
@@ -160,12 +162,18 @@ final class AgentStore: ObservableObject {
         isThinking = false
         isUnreachable = false
         reply = nil
+        again = nil
         appliedIntent = nil
         appliedRadius = nil
         deadline = nil
         deadlineMinutes = nil
         here = nil
         stopGoing()
+    }
+
+    func retry() {
+        guard let again, !isAsking else { return }
+        Task { await again() }
     }
 
     struct Question {
@@ -180,6 +188,9 @@ final class AgentStore: ObservableObject {
              apply: @escaping (AgentReply, VisitIntent) -> Void) async {
         token = UUID()
         let mine = token
+        again = { [weak self] in
+            await self?.ask(question, center: center, intent: intent, radius: radius, skippedIDs: skippedIDs, apply: apply)
+        }
         isAsking = true
         isThinking = false
         isUnreachable = false
@@ -223,7 +234,14 @@ final class AgentStore: ObservableObject {
         }
 
         body.mode = "fast"
+        let sentAt = Date()
         var first = await Self.send(body, timeout: 14)
+        // 와이파이가 바뀌는 순간처럼 바로 끊긴 것은 한 번 더 보내 본다.
+        if first == nil, token == mine, Date().timeIntervalSince(sentAt) < 3 {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard token == mine else { return }
+            first = await Self.send(body, timeout: 14)
+        }
         // 처음 가 보는 동네는 서버가 가게 목록을 받는 데 시간이 걸린다.
         var tries = 0
         while token == mine, tries < 8, let waiting = first, waiting.status == "unavailable", waiting.messageCode == "STILL_LOADING" {
@@ -467,7 +485,10 @@ struct AgentPicksView: View {
             } else {
                 if agent.isAsking { progress("상황에 맞는 곳을 고르고 있어요") }
                 if let reply = agent.reply { picksSection(reply) }
-                if agent.isUnreachable { hint("추천 서버에 연결하지 못했어요. 아래 목록에서 골라 주세요.") }
+                if agent.isUnreachable {
+                    hint("추천 서버에 연결하지 못했어요. 서버가 켜져 있고 같은 와이파이인지 확인해 주세요. 그동안 아래 목록에서 고를 수 있어요.")
+                    button("다시 연결하기", isMain: true) { agent.retry() }
+                }
             }
         }
     }

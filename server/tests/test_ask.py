@@ -46,6 +46,18 @@ class Ask(unittest.TestCase):
         for said in ("한 시간 반 작업", "40분 남았어", "세 시 기차", "삼십 분"):
             self.assertTrue(ask.SAYS_TIME.search(said), said)
 
+    def test_korean_numbers_and_missing_menu(self):
+        import datetime, events, rules
+        now = datetime.datetime(2027, 1, 5, 14, 0)
+        for text, left in (("사십 분 쉴 곳", 40), ("이십오분만", 25), ("다섯 시 기차", 180), ("부족한 시간", None), ("네 시작할게", None), ("분위기 좋은 데", None)):
+            self.assertEqual(rules.minutes(text, now), (None, left) if left else None, text)
+        for text in ("둘 다 애니 좋아함 팝업 위주로", "데이트하러 왔어, 갈 데가 없어졌어, 팝업 추천 좀"):
+            self.assertIsNone(events.asked_name(text), text)
+        meal = {**SHOPS[0], "id": "밥집", "name": "동네 밥집", "kind": "restaurant", "category": "한식"}
+        r = fast("근처 파스타집 추천 좀", shops=[meal])
+        self.assertEqual([p["id"] for p in r["picks"]], ["밥집"])
+        self.assertIn("파스타", r["note"])          # 조용히 바꾸지 않고 말한다
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다

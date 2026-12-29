@@ -75,7 +75,7 @@ def asked_name(text):
             word = public_places.plain(word)
             if len(word) >= 3 and not COMMON.search(word) and word not in ("스토어", "콜라보", "유니버스", "못말려", "시공간", "대모험", "올리브영", "홀리데이", "페스타") and word in whole:
                 return word
-    m = re.search(r"(\S{3,})\s*팝업", text)
+    m = re.match(r"\s*(?:혹시\s*|근처\s*|여기\s*)?(\S{3,})\s*팝업", text)         # 목록에 없는 이름은 문장 맨 앞에 올 때만 이름으로 본다
     if not m or re.search(r"[.?!]$", m[1]):
         return None
     return m[1] if not COMMON.search(m[1]) else None
