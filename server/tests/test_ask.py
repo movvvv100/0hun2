@@ -245,6 +245,13 @@ class Ask(unittest.TestCase):
         self.assertIn("see → coffee → see", seen[0])
         self.assertEqual((r["by"], [t["result"] for t in r["trace"]], len(r["course"]["stops"])), ("ai", ["ok", "error", "ok", "ok"], 3))
 
+    def test_ai_is_told_about_taste(self):
+        book = {"id": "b", "name": "동네서점", "kind": "book", "category": "서점", "lat": 37.5571, "lon": 126.9246, "address": ""}
+        steps = iter([call("search_places", kind="see", radius=200), call("finish", picks=[{"id": "b", "reason": "좋아요"}]), call("finish", picks=[{"id": "event-hd-haikyu", "reason": "좋아요"}, {"id": "b", "reason": "좋아요"}])])
+        r = ask.ask({**REQ, "text": "나 애니 좋아하는데 1시간 남았어", **self.HONGDAE}, model=lambda m, t: next(steps, None),
+                    search=lambda *a: [book, *events.near(37.5572, 126.9245)], now=AT.replace(day=29), sky_of=lambda *a: None)
+        self.assertEqual(([t["result"] for t in r["trace"]], r["picks"][0]["id"]), (["ok", "error", "ok"], "event-hd-haikyu"))
+
     def test_night_and_later_days(self):
         everything = [self.CAFE, *events.near(37.5572, 126.9245)]
         for day in (AT.replace(day=29, hour=21), AT.replace(year=2027, month=3, day=1)):
