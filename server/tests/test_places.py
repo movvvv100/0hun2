@@ -125,6 +125,25 @@ class PlacesTest(unittest.TestCase):
         gate.set()
         self.assertEqual(len(pp.search(LAT, LON, 1000, "coffee", slow, wait=5)), 1)
 
+    def test_near_places_come_first_in_a_new_area(self):
+        """전체를 받는 요청이 늦어도, 가까운 곳만 물은 답이 오면 그것부터 준다. 전체가 오면 그다음부터 쓴다."""
+        gate, shops, near = threading.Event(), only_food([item(1)]), []
+        def opener(url):
+            if f"radius={pp.NEAR_RADIUS}&" not in url:
+                gate.wait(5)
+            else:
+                near.append(parse_qs(urlsplit(url).query))
+            return shops(url)
+        with mock.patch.object(pp, "GRACE_S", 0.05), mock.patch.object(pp, "NEAR_AFTER_S", 0.05):
+            t0 = time.monotonic()
+            self.assertEqual(len(pp.search(LAT, LON, 1000, "coffee", opener, wait=4)), 1)
+            self.assertLess(time.monotonic() - t0, 2)
+        self.assertEqual({(q["cx"][0], q["cy"][0]) for q in near}, {(f"{LON:.6f}", f"{LAT:.6f}")})
+        self.assertNotIn(pp.cell_of(LAT, LON), pp._cells)       # 일부만 받은 것은 저장하지 않는다
+        gate.set()
+        self.assertEqual(len(pp.search(LAT, LON, 1000, "coffee", opener, wait=4)), 1)
+        self.assertIn(pp.cell_of(LAT, LON), pp._cells)
+
     def test_bars_and_canteens_are_left_out(self):
         got = [pp.kind_of(c, "") for c in ("I21104", "I20701", "I20702", "I20101", "I21001", "I21006")]
         self.assertEqual(got, [None, None, "restaurant", "restaurant", "bakery", "restaurant"])

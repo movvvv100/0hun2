@@ -22,7 +22,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait as wait_any
 from concurrent.futures import TimeoutError as Waiting
 from pathlib import Path
 
@@ -53,6 +53,8 @@ KINDS = {
 }
 _pool = ThreadPoolExecutor(max_workers=6)       # 격자 하나를 맡는 일꾼
 _pages = ThreadPoolExecutor(max_workers=8)      # 쪽 하나를 받는 일꾼
+_near_pool, _near_pages = ThreadPoolExecutor(max_workers=2), ThreadPoolExecutor(max_workers=4)     # 처음 가는 동네에서 가까운 곳부터 받는 일꾼
+NEAR_RADIUS, NEAR_AFTER_S, GRACE_S = 550, 0.8, 1.0     # 전체가 0.8초 안에 안 오면 가까운 곳도 묻고, 그것이 먼저 오면 전체는 1초만 더 기다린다
 _cells: dict = {}
 _merged: dict = {}               # 칸마다 지도 자료까지 합친 목록. 원본이 바뀌면 다시 만든다
 _loading: dict = {}
@@ -142,8 +144,8 @@ def _explain(text):
     return PlacesError("PROVIDER_ERROR", "공공데이터 서버가 알 수 없는 응답을 보냈어요.")
 
 
-def _page(key, lat, lon, query, page, opener):
-    params = {"serviceKey": key, "type": "json", "radius": CELL_RADIUS, "cx": f"{lon:.6f}", "cy": f"{lat:.6f}",
+def _page(key, lat, lon, query, page, opener, radius=None):
+    params = {"serviceKey": key, "type": "json", "radius": radius or CELL_RADIUS, "cx": f"{lon:.6f}", "cy": f"{lat:.6f}",
               "numOfRows": PAGE_SIZE, "pageNo": page, query[0]: query[1]}
     try:
         body = opener(f"{URL}?{urllib.parse.urlencode(params)}").decode("utf-8", "replace")
@@ -177,17 +179,18 @@ def _page_twice(*args):
         return _page(*args)
 
 
-def _fetch_cell(lat, lon, opener):
+def _fetch_cell(lat, lon, opener, pages=None, radius=None):
+    pages = pages or _pages
     key = load_key()
     if not key:
         raise PlacesError("NO_KEY", "인증키가 없어요. python3 set_key.py 를 먼저 실행해 주세요.")
-    first = [_pages.submit(_page_twice, key, lat, lon, q, 1, opener) for q in QUERIES]
+    first = [pages.submit(_page_twice, key, lat, lon, q, 1, opener, radius) for q in QUERIES]
     rest, items = [], []
     for query, job in zip(QUERIES, first):
         got, total = job.result()
         items += got
         last = min(MAX_PAGES, math.ceil(total / PAGE_SIZE))
-        rest += [_pages.submit(_page_twice, key, lat, lon, query, page, opener) for page in range(2, last + 1)]
+        rest += [pages.submit(_page_twice, key, lat, lon, query, page, opener, radius) for page in range(2, last + 1)]
     for job in rest:
         items += job.result()[0]
     places = {}
@@ -222,6 +225,11 @@ def _read_cell(cell):
     return None
 
 
+def is_saved(lat, lon):
+    """받아 둔 자료가 있는 동네인지. 있으면 인터넷 없이 답한다."""
+    return any(_cell_file(cell_of(lat, lon), folder).is_file() for folder in (CELL_DIR, WARM_DIR))
+
+
 def _save_cell(cell, at, places):
     fields = ("id", "name", "kind", "category", "lat", "lon", "address")
     try:
@@ -248,7 +256,26 @@ def _refresh(cell, opener, now):
             _loading.pop(cell, None)
 
 
-def _cell(cell, opener, now, wait):
+def _near_first(job, at, opener, seconds):
+    """처음 가는 동네는 전체(반경 1.4km)를 받는 데 오래 걸린다. 가까운 곳만 따로 받아, 먼저 온 쪽으로 답한다."""
+    end = time.monotonic() + seconds
+    if job in wait_any([job], timeout=min(NEAR_AFTER_S, seconds)).done:
+        return job.result()
+    spot = [round(x / (GRID / 2)) * (GRID / 2) for x in at]       # 정확한 위치는 보내지 않는다. 약 250m 단위로 뭉갠다
+    near = _near_pool.submit(_fetch_cell, *spot, opener, _near_pages, NEAR_RADIUS)
+    done, _ = wait_any([job, near], timeout=max(0, end - time.monotonic()), return_when=FIRST_COMPLETED)
+    if job not in done:
+        got = near.exception() is None and near.result() if near in done else []
+        try:
+            return job.result(timeout=max(0, min(GRACE_S, end - time.monotonic()) if got else end - time.monotonic()))
+        except Waiting:
+            if got:
+                return got
+            raise
+    return job.result()
+
+
+def _cell(cell, opener, now, wait, at=None):
     if cell not in _cells:
         saved = _read_cell(cell)
         if saved:
@@ -263,7 +290,7 @@ def _cell(cell, opener, now, wait):
     if known:       # 오래됐어도 바로 답하고, 새 자료는 뒤에서 받는다
         return known[1]
     try:
-        return job.result(timeout=wait)
+        return _near_first(job, at, opener, wait) if at else job.result(timeout=wait)
     except Waiting:
         raise PlacesError("STILL_LOADING", "공공데이터 서버가 느려서 뒤에서 계속 받고 있어요.") from None
 
@@ -346,7 +373,7 @@ def search(lat, lon, radius, kind, opener=_open, now=time.time, wait=WAIT_SECOND
         if has_national_file():
             places = _merged[cell][1] if cell in _merged else _from_file(cell[0] * GRID, cell[1] * GRID, CELL_RADIUS)
         else:
-            places = _cell(cell, opener, now, min(wait, 3) if kind == "see" else wait)
+            places = _cell(cell, opener, now, min(wait, 3) if kind == "see" else wait, (lat, lon))
     except PlacesError:
         if kind != "see":       # 구경할 곳은 대부분 지도 자료에 있다
             raise

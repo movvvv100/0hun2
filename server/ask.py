@@ -8,7 +8,10 @@ AI가 정하는 것: 무엇을 찾을지, 부족하면 어떻게 바꿔 다시 �
 """
 from __future__ import annotations
 
+import json
 import re
+import threading
+import time
 from datetime import datetime
 
 import agent
@@ -289,7 +292,31 @@ def label(picks):
 
 # ---------------------------------------------------------------- 답하기
 
+SIMILAR = {"일식 면", "베트남", "회/초밥", "구이", "반점", "훠궈"}      # 찾는 메뉴 대신 넓게 잡은 업종
+REMEMBER_S = 180
+_answers: dict = {}         # 똑같은 질문 -> (AI가 답한 때, 답). 뒤로 갔다가 다시 물을 때 AI를 또 부르지 않는다
+_answers_lock = threading.Lock()
+
+
 def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
+    """규칙이나 AI로 답한다. AI의 답은 3분 동안 기억한다. 시험(model이나 now를 넣은 때)에서는 기억하지 않는다."""
+    if model is not None or now is not None or not isinstance(req, dict) or req.get("mode") == "fast":
+        return _ask(req, model, search, now, sky_of)
+    key = json.dumps(req, sort_keys=True, ensure_ascii=False)
+    with _answers_lock:
+        known = _answers.get(key)
+    if known and time.monotonic() - known[0] < REMEMBER_S:
+        return known[1]
+    answer = _ask(req, model, search, now, sky_of)
+    if answer["by"] == "ai":
+        with _answers_lock:
+            if len(_answers) > 200:
+                _answers.clear()
+            _answers[key] = (time.monotonic(), answer)
+    return answer
+
+
+def _ask(req, model, search, now, sky_of):
     r = _validate(req)
     now = now or datetime.now(KST)
     lat, lon, text, shown, event = r["lat"], r["lon"], r["text"], r["shown"], r["event"]
@@ -390,8 +417,7 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
         if kind not in KINDS:
             raise ValueError(f"kind는 {KINDS} 중 하나")
         radius = min(RADII, key=lambda x: abs(x - int(radius)))
-        if r["fixed_kind"] and kind != r["fixed_kind"]:
-            raise ValueError(f"사용자가 직접 {r['fixed_kind']}을 골랐으므로 바꿀 수 없음")
+        kind = r["fixed_kind"] or kind          # 사용자가 직접 고른 목적은 AI가 바꿀 수 없다. 되돌려 보내지 않고 바로 맞춘다
         c = dict(state["c"])
         if event:       # 버튼으로 말한 변화는 코드가 이미 조건에 넣었다
             c["radius_m"] = min(radius, c["radius_m"]) if event in ("closer", "rain") else radius
@@ -461,16 +487,20 @@ def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
 
     def finish(picks=None, course_id=None):
         if course_id is not None:
-            if course_id not in state["courses"]:
+            made = state["courses"].get(course_id) or next((x for i, x in state["courses"].items() if re.sub(r"\D", "", str(course_id)) == i[6:]), None)
+            if not made:
                 raise ValueError("plan_course가 준 course_id를 넣을 것")
-            state["course"] = state["courses"][course_id]
-            return {"count": len(state["course"]["stops"])}
+            state["course"] = made
+            return {"count": len(made["stops"])}
         picks = picks or []
         ids = [p["id"] for p in picks]
         c = state["c"]
         if wants_course and not state["courses"] and not state["told"]:
             state["told"] = True
             raise ValueError(f"이 사람은 여러 곳을 이어 가고 싶어 한다. plan_course를 {' → '.join(wants_course)} 순서로 불러 코스를 고를 것")
+        if state["courses"] and not all(i in state["found"] for i in ids):         # 코스를 짜 놓고 그 안의 가게를 picks에 적은 것
+            said = json.dumps(picks, ensure_ascii=False)
+            return finish(course_id=next((i for i, x in state["courses"].items() if i in said or any(p["id"] in said for p in x["stops"])), "course1"))
         liked = lambda p: bool(set(c["tastes"]) & set(events.tags_of(p)))
         if c["tastes"] and c["kind"] in ("see", "any") and not state["told_taste"] and not any(liked(state["found"][i]) for i in ids if i in state["found"]):
             state["told_taste"] = True
@@ -569,7 +599,16 @@ def _missing(asked, used, at, now):
 KEEP = ("id", "name", "kind", "category", "lat", "lon", "address", "distance", "walk_minutes", "back_minutes", "stay_minutes", "open", "hours_today", "likely_closed", "reason", "label", "booking", "source")
 
 
+def _only_similar(r, c, picks):
+    """"라멘"을 찾았는데 자료에 라멘집이 없어 소바집만 나온 때 그렇다고 말한다."""
+    menu = c["keywords"][0] if len(c["keywords"]) > 1 and c["keywords"][1] in SIMILAR else None
+    if not menu or r["event"] or any(menu in p["name"] + (p.get("category") or "") for p in picks):
+        return None
+    return f"‘{menu}’ 가게는 이 근처 자료에서 찾지 못해 비슷한 업종으로 골랐어요."
+
+
 def _reply(status, code, by, c, picks, trace, r, sky=None, raining=False, understood=True, course=None, note=None):
+    note = note or (_only_similar(r, c, picks or []) if picks and not course else None)
     short = lambda p: {**{k: p.get(k) for k in KEEP}, "until": events.until_text(p)}
     stops = []
     if course:

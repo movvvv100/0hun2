@@ -1,4 +1,4 @@
-import io, json, sys, threading, unittest, urllib.error, urllib.request
+import http.client, http.server, io, json, sys, threading, time, unittest, urllib.error, urllib.request
 from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -16,9 +16,9 @@ find = lambda **a: call("search_places", **{"kind": "work", "radius": 1000, **a}
 pick = lambda *ids: call("finish", picks=[{"id": i, "reason": "가까워요"} for i in ids])
 
 
-def play(*steps, req=REQ, shops=SHOPS):
+def play(*steps, req=REQ, shops=SHOPS, now=AT):
     left = iter(steps)
-    return ask.ask(req, model=lambda m, t: next(left, None), search=lambda *a: shops, now=AT, sky_of=lambda *a: None)
+    return ask.ask(req, model=lambda m, t: next(left, None), search=lambda *a: shops, now=now, sky_of=lambda *a: None)
 
 
 def fast(text="", before=None, event=None, shops=SHOPS, now=AT, **more):
@@ -62,7 +62,7 @@ class Ask(unittest.TestCase):
 
     def test_user_choice_is_kept(self):
         r = play(find(kind="coffee"), find(kind="work"), pick("near"), req={**REQ, "fixed_kind": "work"})
-        self.assertEqual((r["trace"][0]["result"], r["intent"]["kind"]), ("error", "work"))
+        self.assertEqual((r["trace"][0]["result"], r["intent"]["kind"]), ("ok", "work"))
 
     def test_failures_let_app_continue(self):
         def down(*a): raise TimeoutError
@@ -332,6 +332,74 @@ class Ask(unittest.TestCase):
         with mock.patch("builtins.print"):
             for text in (json.dumps(bad), "없어요", "[깨진"):
                 self.assertEqual(muse.popups("홍대", "애니", [self.CAFE], AT.date(), answer(text)), [])
+
+    def test_slow_model_is_raced(self):
+        """첫 모델이 늦으면 다음 모델에도 묻고 먼저 온 답을 쓴다. 다음 물음부터는 그 모델을 먼저 쓴다."""
+        asked = []
+        def post(body, timeout):
+            asked.append(body["model"])
+            if body["model"] == "slow":
+                time.sleep(0.6)
+            return {"choices": [{"message": {"tool_calls": [{"id": "1", "function": {"name": body["model"], "arguments": "{}"}}]}}]}
+        step, t0 = gemini.make_model("s", [], post, models=["slow", "quick"], hedge=0.1), time.monotonic()
+        self.assertEqual(step([{"role": "user", "content": "q"}], 10)["tool"], "quick")
+        self.assertLess(time.monotonic() - t0, 0.5)
+        step([{"role": "user", "content": "q"}], 10)
+        self.assertEqual(asked, ["slow", "quick", "quick"])
+
+    def test_connection_is_reused_and_recovers(self):
+        seen, status = [], [200, 200, 200, 429]
+        class H(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                seen.append(self.client_address[1])
+                self.send_response(status[len(seen) - 1])
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+                self.close_connection = len(seen) == 2      # 알리지 않고 끊는 서버
+            def log_message(self, *a): pass
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"https://127.0.0.1:{server.server_port}/x"
+        with mock.patch("urllib.request.getproxies", return_value={}), mock.patch("http.client.HTTPSConnection", http.client.HTTPConnection):
+            for _ in range(3):
+                self.assertEqual(gemini._post({}, 3, url), {})
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                gemini._post({}, 3, url)
+        self.assertEqual((e.exception.code, len(seen), seen[0] == seen[1], seen[1] == seen[2]), (429, 4, True, False))
+        server.shutdown()
+        server.server_close()
+
+    def test_same_question_is_answered_from_memory(self):
+        req, calls = {**REQ, "text": "기억 시험 1시간 작업"}, []
+        def fake(*a):
+            calls.append(1)
+            return {"by": "ai" if len(calls) < 3 else "rules"}
+        with mock.patch.object(ask, "_ask", fake):
+            ask.ask(req), ask.ask(dict(req))
+            self.assertEqual(len(calls), 1)
+            ask.ask({**req, "text": "다른 말"})
+            self.assertEqual(len(calls), 2)
+            ask.ask({**req, "text": "규칙이 답한 것"}), ask.ask({**req, "text": "규칙이 답한 것"})      # AI가 답하지 못한 것은 다시 묻는다
+            self.assertEqual(len(calls), 4)
+
+    def test_course_written_as_picks_is_accepted(self):
+        for args in ({"picks": [{"id": "course1", "reason": ""}]}, {"course_id": "1"}):
+            r = play(call("plan_course", first="see", second="coffee", third="see"), call("finish", **args), req={**REQ, "text": self.DATE, **self.HONGDAE},
+                     shops=[self.CAFE, *events.near(37.5572, 126.9245)], now=AT.replace(day=29))
+            self.assertEqual((r["by"], len((r["course"] or {"stops": []})["stops"])), ("ai", 3), args)
+
+    def test_added_and_cut_time(self):
+        import rules
+        for text, want in (("30분 더 생겼어", 90), ("한 시간 더 있어도 돼", 120), ("20분 줄었어", 40), ("반으로 줄었어", 30), ("40분으로 줄었어", None), ("더 걸어도 돼", None)):
+            self.assertEqual(rules.shifted(text, 60), want, text)
+
+    def test_similar_menu_is_said(self):
+        soba = {"id": "soba", "name": "소바식당", "kind": "restaurant", "category": "일식 면 요리", "lat": 37.5301, "lon": 126.9648, "address": ""}
+        self.assertIn("‘라멘’", fast("라멘 먹을래", shops=[soba])["note"])
+        self.assertIsNone(fast("라멘 먹을래", shops=[{**soba, "name": "멘야라멘"}])["note"])
 
     def test_ai_plans_course(self):
         shops = SHOPS + [{"id": "soup", "name": "국밥명가", "kind": "restaurant", "category": "국/탕/찌개류", "lat": 37.5310, "lon": 126.9648, "address": ""}]

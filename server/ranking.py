@@ -45,23 +45,29 @@ def sky_of(lat, lon):
 def rank(places, lat, lon, c, now, sky=None, home=None):
     """lat, lon은 지금 있는 곳, home은 돌아가야 하는 곳(없으면 지금 있는 곳).
     목적에 맞는 정도 60%, 가까움 40%. 시각, 날씨, 남은 시간, 예산에 따라 맞는 정도를 낮춘다(quality.py)."""
-    found = []
+    found, words, excluded, kind, tastes = [], [public_places.plain(k) for k in c["keywords"]], set(c["exclude_place_ids"]), c["kind"], set(c["tastes"])
+    high = (c["radius_m"] + 1) / 111_000
+    wide = high / math.cos(math.radians(lat))
     for p in places:
-        d = round(public_places.meters(lat, lon, p["lat"], p["lon"]))
-        text = public_places.plain(p["name"] + (p.get("category") or ""))
-        if (d > c["radius_m"] or p["id"] in c["exclude_place_ids"] or (c["excludes_cafe"] and p["kind"] == "cafe")
-                or c["keywords"] and not any(public_places.plain(k) in text for k in c["keywords"])):
+        if abs(p["lat"] - lat) > high or abs(p["lon"] - lon) > wide or "fits" in p and not p["fits"][kind]:      # 대부분은 여기서 걸러진다
             continue
+        d = round(public_places.meters(lat, lon, p["lat"], p["lon"]))
+        if d > c["radius_m"] or p["id"] in excluded or (c["excludes_cafe"] and p["kind"] == "cafe"):
+            continue
+        if words:
+            text = public_places.plain(p["name"] + (p.get("category") or ""))
+            if not any(w in text for w in words):
+                continue
         walk = walk_minutes(d)
         back = walk_minutes(public_places.meters(*home, p["lat"], p["lon"])) if home else walk
         seen = hours.at_minute(p.get("hours"), now, walk)
         is_open = seen["open"] if seen else None
         fits, doubt = quality.now_fits({**p, "open": is_open}, now + datetime.timedelta(minutes=walk), sky)
-        fit = fits[c["kind"]]
+        fit = fits[kind]
         if not fit:
             continue
         fit += 0.2 if c["quiet"] and p["kind"] in ("study", "library", "park", "book") else 0
-        fit += 0.35 if set(c["tastes"]) & set(events.tags_of(p)) else 0
+        fit += 0.35 if tastes and tastes & set(events.tags_of(p)) else 0
         fit -= 0.15 if p.get("booking") else 0         # 그냥 가서 바로 들어갈 수 있는 곳이 먼저다
         fit -= 0.35 if c["budget_krw"] and quality.USUAL_COST.get(p.get("category"), 0) > c["budget_krw"] else 0
         stay, need = None, quality.need(p)

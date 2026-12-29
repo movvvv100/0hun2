@@ -220,7 +220,7 @@ def now_fits(p, at, sky=None):
 def penalty(p, at, sky=None):
     """(지금 시각과 날씨 때문에 뺄 점수, 닫았을 것 같은지)"""
     closed = p.get("open") is None and likely_closed(p, at)
-    cut = (0.45 if closed else 0) + (0.4 if (p["kind"] in ("park", "market") or p.get("category") == "명소" and re.search("거리|광장|길$|로드|다리|대교", p["name"])) and is_rough(sky) else 0)
+    cut = (0.45 if closed else 0) + (0.4 if sky and (p["kind"] in ("park", "market") or p.get("category") == "명소" and re.search("거리|광장|길$|로드|다리|대교", p["name"])) and is_rough(sky) else 0)
     cut += 0.3 if p["kind"] == "park" and not closed and not 7 <= at.hour < 20 else 0
     return round(cut, 3), closed
 
