@@ -27,16 +27,16 @@ def setting(name, default=""):
     return value or default
 
 
-def _post(body, timeout):
-    req = urllib.request.Request(URL, json.dumps(body).encode(), {
-        "Authorization": "Bearer " + setting(KEY_NAME), "Content-Type": "application/json"})
+def _post(body, timeout, url=URL, key_name=KEY_NAME):
+    req = urllib.request.Request(url, json.dumps(body).encode(), {
+        "Authorization": "Bearer " + setting(key_name), "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 
 
-def make_model(system, specs, post=_post, sleep=time.sleep):
+def make_model(system, specs, post=_post, sleep=time.sleep, models=None, one_try=ONE_TRY):
     first = setting("GEMINI_MODEL")
-    names = list(dict.fromkeys([*([first] if first else []), *MODELS]))
+    names = list(models or dict.fromkeys([*([first] if first else []), *MODELS]))
 
     def step(messages, remaining):
         out = [{"role": "system", "content": system}]
@@ -53,7 +53,7 @@ def make_model(system, specs, post=_post, sleep=time.sleep):
         while True:
             left = end - time.monotonic()
             try:
-                data = post({"model": names[0], **body}, min(left, ONE_TRY))
+                data = post({"model": names[0], **body}, min(left, one_try))
                 break                           # 되는 모델을 찾으면 이 대화가 끝날 때까지 그것만 쓴다
             except (urllib.error.HTTPError, OSError) as e:
                 code = getattr(e, "code", None)

@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import app, ask, gemini, local_ai, public_places, ranking
+import app, ask, events, gemini, local_ai, muse, public_places, ranking
 
 AT = datetime(2026, 12, 28, 14, 30, tzinfo=ask.KST)
 SHOPS = [{"id": "near", "name": "가까운 카페", "kind": "cafe", "lat": 37.5308, "lon": 126.9648, "address": ""},
@@ -206,6 +206,59 @@ class Ask(unittest.TestCase):
         self.assertNotEqual(b["course"]["stops"][0]["id"], stops[0]["id"])        # 닫힌 곳만 바꿔 코스를 다시 짠다
         c = fast("30분 안에 밥 먹고 카페까지", shops=shops)
         self.assertEqual((c["course"], c["intent"]["course"], c["picks"][0]["kind"]), (None, None, "restaurant"))      # 두 곳은 시간이 모자란다
+
+    DATE = "여자친구랑 데이트 왔는데 기존에 예약했던 장소가 문을 닫아서 3시간 정도 둘러볼 곳 좀 알려줘 취향은 애니캐릭터 좋아해 팝업 추천 좀"
+    HONGDAE = {"lat": 37.5572, "lon": 126.9245}
+    CAFE = {"id": "cafe", "name": "카페 하나", "kind": "cafe", "lat": 37.5570, "lon": 126.9250, "address": "서울특별시 마포구 양화로 188", "category": "카페"}
+
+    def date(self, day, text=DATE, **more):
+        shops = [self.CAFE, {**self.CAFE, "id": "rice", "name": "백반 하나", "kind": "restaurant", "category": "백반/한정식"}, *events.near(37.5572, 126.9245, day.date())]
+        return fast(text, shops=shops, now=day, **self.HONGDAE, **more)
+
+    def test_date_with_popups_and_taste(self):
+        r = self.date(AT.replace(day=29))
+        self.assertEqual((r["intent"]["course"], r["intent"]["tastes"], r["intent"]["max_minutes"]), (["see", "coffee", "see"], ["애니", "캐릭터"], 180))
+        self.assertEqual(len(r["course"]["stops"]), 3)
+        self.assertLessEqual(r["course"]["total_minutes"], 180)
+        self.assertTrue(all(p["kind"] == "popup" for p in r["picks"]) and r["picks"] and all(p["source"].startswith("https://") for p in r["picks"]))
+        self.assertEqual(self.date(AT.replace(day=29, hour=18))["intent"]["course"], ["see", "meal", "coffee"])     # 저녁때면 밥을 넣는다
+        b = fast(before=r, event="closed", shops=[self.CAFE, *events.near(37.5572, 126.9245, AT.date())], now=AT.replace(day=29), target=r["course"]["stops"][0]["id"], **self.HONGDAE)
+        self.assertNotIn(r["course"]["stops"][0]["id"], [p["id"] for p in b["course"]["stops"]])
+
+    def test_ended_popups_disappear(self):
+        names = lambda day: {p["name"] for p in events.near(37.5572, 126.9245, day)}
+        d = AT.date().replace
+        self.assertIn("나루토 SOMACO X-MARKET", names(d(day=31)))
+        self.assertNotIn("나루토 SOMACO X-MARKET", names(d(year=2027, month=1, day=1)))
+        self.assertNotIn("슈가슈가룬 팝업", names(d(day=28)))
+        for p in events.load():
+            self.assertTrue(p["source"].startswith("http") and p["category"] and set(p["tags"]), p["name"])
+
+    def test_no_popup_nearby_is_said(self):
+        r = fast("팝업 추천해줘", shops=[*SHOPS, {"id": "m", "name": "동네 미술관", "kind": "culture", "category": "미술관", "lat": 37.5301, "lon": 126.9649, "address": ""}], now=AT.replace(day=29))
+        self.assertEqual([p["id"] for p in r["picks"]], ["m"])
+        self.assertIn("확인된 팝업이 없어서", r["note"])
+
+    def test_reserved_only_popup_is_not_recommended(self):
+        shops = events.near(37.5257, 126.9290, AT.date().replace(day=29))
+        r = fast("팝업 보고 싶어", shops=shops, lat=37.5257, lon=126.9290, now=AT.replace(day=29))
+        self.assertIn("치이카와 클리닉 팝업", [p["name"] for p in shops])
+        self.assertNotIn("치이카와 클리닉 팝업", [p["name"] for p in r["picks"]])
+
+    def test_ai_theme_not_in_our_data_is_replaced(self):
+        for said, ok in (("애니 굿즈샵이 밀집한 곳이라 좋아요", False), ("걸어가기 좋은 거리예요", True)):
+            r = play(find(), call("finish", picks=[{"id": "near", "reason": said}]))
+            self.assertEqual(r["picks"][0]["reason"] == said, ok, said)
+
+    def test_muse_popups_need_address_period_and_source(self):
+        row = {"name": "새 애니 팝업", "address": "서울 마포구 양화로 188 4층", "start": "2026-12-20", "end": "2027-01-05", "source": "https://example.com/a"}
+        bad = [{**row, "address": "서울 어딘가"}, {**row, "end": "2026-12-01"}, {**row, "source": ""}, {**row, "end": None}, "x"]
+        answer = lambda text: lambda prompt: {"output": [{"type": "web_search_call"}, {"type": "message", "content": [{"type": "output_text", "text": text}]}]}
+        got = muse.popups("홍대", "애니", [self.CAFE], AT.date(), answer("찾은 결과: " + json.dumps([row], ensure_ascii=False)))
+        self.assertEqual([(p["name"], p["lat"], p["tags"]) for p in got], [("새 애니 팝업", self.CAFE["lat"], ["애니"])])
+        with mock.patch("builtins.print"):
+            for text in (json.dumps(bad), "없어요", "[깨진"):
+                self.assertEqual(muse.popups("홍대", "애니", [self.CAFE], AT.date(), answer(text)), [])
 
     def test_ai_plans_course(self):
         shops = SHOPS + [{"id": "soup", "name": "국밥명가", "kind": "restaurant", "category": "국/탕/찌개류", "lat": 37.5310, "lon": 126.9648, "address": ""}]

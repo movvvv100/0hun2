@@ -1,0 +1,29 @@
+# 사람이 웹에서 확인해 적은 팝업·전시·굿즈 목록. 확인한 날 2026-12-29. 끝난 곳은 서버가 저절로 뺀다. 기간과 시간은 source에서 옮겼고, 모르면 비워 둔다.
+id,name,category,area,place,address,lat,lon,start,end,hours,closed_on,booking,tags,source
+hd-sanx,산엑스 유니버스 팝업,팝업,홍대,AK플라자 홍대 2층,서울 마포구 양화로 188,37.55774,126.92649,2026-12-11,2027-01-10,Mo-Fr 11:00-22:00; Sa-Su 10:30-22:00,,,캐릭터,https://mohazi.net/magazine/seoul-anime-popups-cafes-winter/
+hd-sugar,슈가슈가룬 팝업,팝업,홍대,AK플라자 홍대 4층,서울 마포구 양화로 188,37.55774,126.92649,2026-12-29,2027-01-26,,,,애니,https://x.com/limition_pick/status/2122147642981445950
+hd-haikyu,리락쿠마×하이큐!! 팝업,팝업,홍대,AK플라자 홍대 3층,서울 마포구 양화로 188,37.55774,126.92649,2026-12-03,2027-01-13,,,,애니 캐릭터,https://popga.co.kr/content/magazine/653
+hd-naruto,나루토 SOMACO X-MARKET,팝업,홍대,AK플라자 홍대 2층,서울 마포구 양화로 188,37.55774,126.92649,,2026-12-31,,,,애니,https://gachamall.com/magazine/naruto-somaco-x-market-akplaza-hongdae/
+hd-animate,애니메이트 홍대점,굿즈샵,홍대,AK플라자 홍대 5층,서울 마포구 양화로 188,37.55774,126.92649,,,,,,애니 캐릭터,https://x.com/animate_hongdae
+hj-gbc,걸즈 밴드 크라이 콜라보 카페,콜라보 카페,합정,딜라이트스퀘어 B동 지하 1층 애니플러스샵,서울 마포구 월드컵로3길 14,37.55101,126.91165,2026-11-26,2027-01-10,,,예약이나 접수 방식을 확인하세요,애니,https://mohazi.net/magazine/seoul-anime-popups-cafes-winter/
+ys-capcom,캡콤 스토어 서울 팝업,팝업,용산,아이파크몰 3층 도파민 스테이션,서울 용산구 한강대로23길 55,37.52977,126.96474,2026-12-28,2027-01-10,"Su-Th 10:30-20:30; Fr-Sa 10:30-21:00",,,게임 캐릭터,https://www.campaigninsight.co.kr/news/articleView.html?idxno=8233
+ys-mandu,만두기 사우나 팝업,팝업,용산,아이파크몰 3층 도파민 스테이션,서울 용산구 한강대로23길 55,37.52977,126.96474,2026-12-30,2027-01-06,10:30-22:00,,,캐릭터,https://blog.namanecard.com/capcom-store-seoul-yongsan-popup-dates-ko/
+ys-mallang,말랑페스타 팝업,팝업,용산,아이파크몰,서울 용산구 한강대로23길 55,37.52977,126.96474,2027-01-01,2027-01-07,10:30-22:00,,,캐릭터,https://blog.namanecard.com/capcom-store-seoul-yongsan-popup-dates-ko/
+ys-slam,슬램덩크 디 오리진 팝업,팝업,용산,아이파크몰 6층 대원뮤지엄,서울 용산구 한강대로23길 55,37.52977,126.96474,2026-12-11,2027-01-10,Su-Th 11:00-20:30; Fr-Sa 11:00-21:00,,당일 예약이나 현장 대기로 들어가요,애니,https://mohazi.net/magazine/seoul-anime-popups-cafes-winter/
+ys-titan,진격의 거인 팝업,팝업,용산,아이파크몰 3층,서울 용산구 한강대로23길 55,37.52977,126.96474,2027-01-08,2027-01-20,10:30-22:00,,,애니,https://gachamall.com/magazine/attack-on-titan-final-season-popup-yongsan-iparkmall/
+yd-chii,치이카와 클리닉 팝업,팝업,여의도,더현대 서울 5층,서울 영등포구 여의대로 108,37.5252,126.92911,2026-11-27,2027-01-10,Mo-Th 10:30-20:00; Fr-Su 10:30-20:30,2027-01-01,사전 예약한 사람만 들어가요,애니 캐릭터,https://unayaha.com/events/kr-2026-11-chiikawa-clinic-thehyundai/
+yd-ganadi,가나디 우체국 팝업,팝업,여의도,더현대 서울 지하 1층,서울 영등포구 여의대로 108,37.5252,126.92911,2026-12-15,2026-12-31,,,예약 방식을 확인하세요,캐릭터,https://gachamall.com/magazine/ganadi-post-office-popup-thehyundai-seoul/
+yd-dinto,디즈니×딘토 팝업,팝업,여의도,더현대 서울 지하 2층,서울 영등포구 여의대로 108,37.5252,126.92911,2026-12-24,2026-12-30,,,,캐릭터 뷰티,https://gachamall.com/magazine/disney-dinto-popup-thehyundai-seoul/
+yd-cider,샵사이다 드림 홀리데이 클로젯 팝업,팝업,여의도,더현대 서울 5층,서울 영등포구 여의대로 108,37.5252,126.92911,2026-12-17,2026-12-31,,,,패션,https://www.pap-magazine.com/article/seoul-fashion-beauty-popup-stores
+ss-shin,짱구는 못말려 시공간 대모험,체험 전시,성수,연무장5길 9-13,서울 성동구 연무장5길 9-13,37.54418,127.05211,2026-10-17,2027-01-24,,,요금과 예약을 확인하세요,애니 캐릭터,https://sungsuya.com/visit/pop-ups/2026-12/
+ss-disney,디즈니 스타라이트 빌리지 팝업,팝업,성수,에스팩토리 D동,서울 성동구 연무장15길 11,37.54282,127.05891,2026-12-08,2027-01-31,11:00-19:00,,금~일요일은 예약이 먼저예요,캐릭터,https://gachamall.com/magazine/disney-starlight-village-popup-seongsu-sfactory/
+ss-monchi,몬치치 해피 윈터 팝업,팝업,성수,에스팩토리 D동,서울 성동구 연무장15길 11,37.54282,127.05891,2026-12-25,2027-01-17,,,,캐릭터,https://gachamall.com/magazine/monchhichi-happy-winter-popup-seongsu-sfactory/
+ss-stranger,기묘한 이야기 팝업,팝업,성수,렉트 커먼즈 성수,서울 성동구 연무장5길 9-16,37.54444,127.05266,2026-12-04,2027-02-01,11:00-21:00,,,드라마,https://popga.co.kr/content/magazine/606
+ss-nintendo,닌텐도 게임 캐릭터 팝업,팝업,성수,팝콘D스퀘어 성수 5층,서울 성동구 연무장길 37-29,37.54346,127.05382,2026-12-18,2027-01-24,,,,게임 캐릭터,https://gnoejuy.com/entry/2027-january-exhibitions-popups-best-10
+ss-potter,올리브영×해리포터 팝업,팝업,성수,올리브영N 성수 1층,서울 성동구 연무장7길 13,37.54417,127.05448,2026-12-31,2027-01-31,,,,뷰티 영화,https://www.thewklyn.com/schedule/?bmode=view&idx=177382341
+ss-cueren,쿠에른 홀리데이 팝업,팝업,성수,성수이로 71,서울 성동구 성수이로 71,37.54162,127.05587,2026-12-01,2027-01-17,,,,패션,https://sungsuya.com/visit/pop-ups/2026-12/
+js-toptoy,탑토이 팝업,팝업,잠실,롯데월드몰 1층,서울 송파구 올림픽로 300,37.51375,127.10445,2026-12-18,2027-01-03,10:30-22:00,,,캐릭터,https://popga.co.kr/popup/21119
+js-duo,듀오링고 팝업,팝업,잠실,롯데월드몰,서울 송파구 올림픽로 300,37.51375,127.10445,2026-12-21,2026-12-30,,,당일 학습 화면을 보여 줘야 들어가요,캐릭터,http://www.popcornnews.net/news/articleView.html?idxno=144947
+js-mnm,OPI×M&M's 팝업,팝업,잠실,롯데월드몰 5층,서울 송파구 올림픽로 300,37.51375,127.10445,2026-12-17,2027-01-17,,,,뷰티 캐릭터,https://www.lwt.co.kr/ko/event/all.do?category=pop-up
+js-saiki,사이키 쿠스오의 재난 콜라보 카페,콜라보 카페,잠실,롯데월드 쇼핑몰동 지하 1층 애니메이트 카페,서울 송파구 올림픽로 240,37.51131,127.09814,2026-12-11,2027-01-05,,,,애니,https://mohazi.net/magazine/seoul-anime-popups-cafes-winter/
+js-onepiece,원피스 무기와라스토어,굿즈샵,잠실,롯데월드 지하 1층,서울 송파구 올림픽로 240,37.51131,127.09814,,2026-12-31,,,,애니,https://gachamall.com/magazine/one-piece-mugiwara-store-lotteworld-jamsil/

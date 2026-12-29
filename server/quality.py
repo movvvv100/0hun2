@@ -15,8 +15,8 @@ TABLE = {
     "work": {"study": 1, "library": 1, "cafe": 0.75},
     "meal": {"restaurant": 1, "bakery": 0.4},
     "coffee": {"cafe": 1, "bakery": 0.8},
-    "see": {"culture": 1, "park": 0.9, "market": 0.8, "book": 0.6, "library": 0.3},
-    "any": {"culture": 0.9, "cafe": 0.8, "restaurant": 0.8, "park": 0.8, "market": 0.7, "bakery": 0.6, "book": 0.6, "library": 0.5, "study": 0.2},
+    "see": {"popup": 1, "culture": 1, "park": 0.9, "market": 0.8, "book": 0.6, "library": 0.3},
+    "any": {"popup": 0.85, "culture": 0.9, "cafe": 0.8, "restaurant": 0.8, "park": 0.8, "market": 0.7, "bakery": 0.6, "book": 0.6, "library": 0.5, "study": 0.2},
 }
 
 # ---------------------------------------------------------------- 이름
@@ -161,7 +161,7 @@ def need(p):
         return 60
     if p["kind"] == "restaurant":
         return 15 if category in QUICK else 40 if category in HEAVY else 25
-    return {"study": 30, "library": 20, "culture": 30, "market": 15}.get(p["kind"], 10)
+    return {"study": 30, "library": 20, "culture": 30, "market": 15, "popup": 20}.get(p["kind"], 10)
 
 
 # ---------------------------------------------------------------- 보통 여는 시간
@@ -183,6 +183,8 @@ def usual_hours(p):
         return (9 * 60, 24 * 60) if category == "영화관" else (13 * 60, 21 * 60) if category == "공연장" else (10 * 60, 18 * 60)
     if kind == "market":
         return 9 * 60, 20 * 60
+    if kind == "popup":
+        return 11 * 60, 20 * 60
     if kind == "book":
         return 10 * 60, 21 * 60
     if kind == "cafe":

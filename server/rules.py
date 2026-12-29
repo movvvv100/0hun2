@@ -4,6 +4,8 @@ from __future__ import annotations
 import datetime
 import re
 
+import events
+
 WALK = r"(?:걸어서|도보)\s*(?:로\s*)?\d+\s*분|\d+\s*분\s*(?:거리|정도\s*거리)"
 CLOCK = r"(오전|오후|아침|낮|저녁|밤)?\s*(?<!\d)(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?(?!\s*부터)"
 HOUR_PAIR = r"(한\s*두|두\s*세|두세|서너)\s*시간"
@@ -168,6 +170,7 @@ CLOSED = r"닫혔|닫았|닫은|문\s*(?:을\s*)?안|폐업|없어졌|사라졌|
 OTHER = r"다른\s*(?:데|곳|거|식당|카페)|딴\s*(?:데|곳)|또\s*없"
 ORDER = (("첫|1\\s*번|맨\\s*위|제일\\s*위", 0), ("두\\s*번|2\\s*번|둘째", 1), ("세\\s*번|3\\s*번|셋째", 2))
 MORE_MENUS = (
+    ("팝업", ["팝업"], "see"), ("굿즈\\s*(?:샵|숍|매장|가게)|가챠", ["굿즈", "팝업"], "see"), ("콜라보\\s*카페", ["콜라보"], "see"),
     ("(?<![가-힣])회\\s*(?:어때|좀|당|땡)", ["횟집", "회/초밥", "수산"], "meal"), ("중국\\s*(?:음식|요리)", ["중국집", "반점", "중화"], "meal"),
     ("라떼|아메리카노|에스프레소|드립", [], "coffee"),
     ("순대국|순댓국|국물|찌개|탕\\s", ["국/탕", "국밥", "찌개", "해장"], "meal"),
@@ -227,7 +230,7 @@ def understand(text, conditions, now=None):
                 understood = True
                 break
     for pattern, words, value in MORE_MENUS:
-        if not menu_said and re.search(pattern, rest + " "):
+        if (not menu_said or words[:1] == ["팝업"]) and re.search(pattern, rest + " "):
             set_kind(value)
             c["keywords"], understood = list(words), True
             break
@@ -253,6 +256,10 @@ def understand(text, conditions, now=None):
         c["quiet"], understood = False, True
     if _find(MONEY_OK, text):
         c["budget_krw"], understood = None, True
+    if tastes := events.tastes_in(text):
+        c["tastes"], understood = sorted({*c["tastes"], *tastes}), True
+        if c["kind"] == "any" and said is None and not menu_said:
+            set_kind("see")
     reach = radius(text, before["radius_m"])
     if reach:
         c["radius_m"], understood = reach, True
@@ -271,6 +278,21 @@ def radius(text, current):
     if _find(VERY_NEAR, text):
         return min(current, 500)
     return min(current, 500) if _find(NEAR, text) else None
+
+
+DATE = r"데이트|여자\s*친구|남자\s*친구|여친|남친|애인|소개팅|썸"
+TOUR = r"코스|동선|둘러|돌아보|돌아다니|놀\s*(?:거리|만|데|곳)|몇\s*군데|여기저기"
+
+
+def tour_kinds(text, c, now):
+    """둘이 다니거나 코스를 원하면서 두 시간 넘게 남았으면 들를 곳의 순서. 밥때가 끼면 밥을 넣는다."""
+    if not (_find(r"코스|동선", text) or _find(DATE, text) and _find(TOUR, text)) or c["kind"] not in ("see", "any") or (c["max_minutes"] or 180) < 100:
+        return None
+    if (c["max_minutes"] or 180) < 150:
+        return ["see", "coffee"]
+    middle = now.hour * 60 + now.minute + 45
+    hungry = (11 * 60 + 15 <= middle <= 13 * 60 + 30 or 17 * 60 + 15 <= middle <= 19 * 60 + 45) and not _find(r"(?:밥|점심|저녁|식사)\S*\s*(?:이미\s*|다\s*|방금\s*)?(?:먹었|했)", text)
+    return ["see", "meal", "coffee"] if hungry else ["see", "coffee", "see"]
 
 
 def course_kinds(text):

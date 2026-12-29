@@ -48,8 +48,8 @@ KINDS = {
     "work": {"study", "library", "cafe"},
     "meal": {"restaurant", "bakery"},
     "coffee": {"cafe", "bakery"},
-    "see": {"culture", "park", "market", "book", "library"},
-    "any": {"study", "library", "cafe", "bakery", "restaurant", "culture", "park", "market", "book"},
+    "see": {"popup", "culture", "park", "market", "book", "library"},
+    "any": {"study", "library", "cafe", "bakery", "restaurant", "popup", "culture", "park", "market", "book"},
 }
 _pool = ThreadPoolExecutor(max_workers=6)       # 격자 하나를 맡는 일꾼
 _pages = ThreadPoolExecutor(max_workers=8)      # 쪽 하나를 받는 일꾼

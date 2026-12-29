@@ -7,6 +7,7 @@ import math
 import urllib.parse
 import urllib.request
 
+import events
 import hours
 import public_places
 import quality
@@ -19,7 +20,7 @@ PACE, BUFFER = 67, 7        # 1분에 걷는 거리(m), 돌아올 때 남겨 두
 
 def conditions(**changed):
     return {"kind": "any", "min_minutes": None, "max_minutes": None, "budget_krw": None, "quiet": False,
-            "excludes_cafe": False, "radius_m": 1000, "keywords": [], "exclude_place_ids": [], "course": None, **changed}
+            "excludes_cafe": False, "radius_m": 1000, "keywords": [], "exclude_place_ids": [], "course": None, "tastes": [], **changed}
 
 
 def walk_minutes(distance):
@@ -60,6 +61,8 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
         if not fit:
             continue
         fit += 0.2 if c["quiet"] and p["kind"] in ("study", "library", "park", "book") else 0
+        fit += 0.35 if set(c["tastes"]) & set(events.tags_of(p)) else 0
+        fit -= 0.15 if p.get("booking") else 0         # 그냥 가서 바로 들어갈 수 있는 곳이 먼저다
         fit -= 0.35 if c["budget_krw"] and quality.USUAL_COST.get(p.get("category"), 0) > c["budget_krw"] else 0
         stay, need = None, quality.need(p)
         if c["max_minutes"]:
@@ -82,13 +85,18 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
     return front + rest
 
 
+def can_walk_in(p):
+    """지금 가도 들어갈 수 있을 것 같은 곳. 닫혔거나, 닫았을 것 같거나, 미리 예약한 사람만 받는 곳이 아니다."""
+    return p["open"] is not False and not p["likely_closed"] and not events.CLOSED_TO_WALK_IN.search(p.get("booking") or "")
+
+
 def varied(ranked, c, count=3):
     """비슷한 곳 셋보다 서로 다른 선택지를 준다. 다만 훨씬 덜 맞는 곳을 종류가 다르다고 고르지는 않는다.
     닫혔거나 닫았을 것 같은 곳도 고르지 않는다."""
-    good = [p for p in ranked if p["open"] is not False and not p["likely_closed"]]
+    good = [p for p in ranked if can_walk_in(p)]
     out, seen = [], set()
     for p in good:
-        key = (p["kind"], p.get("category") if p["kind"] in ("restaurant", "culture") else None)
+        key = (p["kind"], p.get("category") if p["kind"] in ("restaurant", "culture") else p["id"] if p["kind"] == "popup" and c["tastes"] else None)
         if p["score"] >= good[0]["score"] - 0.22 and (key not in seen or c["keywords"]):
             seen.add(key)
             out.append(p)

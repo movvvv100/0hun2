@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import ask
+import events
 import gemini
 import hours
 import public_places
@@ -28,7 +29,8 @@ def for_app(p, now, sky):
     seen = hours.state(p.get("hours"), now)
     is_open = seen["open"] if seen else None
     cut, doubt = quality.penalty({**p, "open": is_open}, now, sky)
-    return {**{k: v for k, v in p.items() if k not in ("hours", "on_osm")}, "open": is_open,
+    hidden = ("hours", "on_osm", "start", "end", "closed_on", "area", "tags", "booking", "source")
+    return {**{k: v for k, v in p.items() if k not in hidden}, "kind": "culture" if p["kind"] == "popup" else p["kind"], "open": is_open,
             "hours_today": seen["today"] if seen else None, "closes_in": seen["until"] if seen else None,
             "cut": cut, "likely_closed": doubt, "need_min": quality.need(p), "chain": quality.chain(p["name"]),
             "usual_cost": quality.USUAL_COST.get(p.get("category"))}
@@ -54,6 +56,8 @@ class Handler(BaseHTTPRequestHandler):
         now, sky, status, code = datetime.now(ranking.KST), ranking.sky_of(lat, lon), 200, None
         try:
             places = public_places.search(lat, lon, radius, kind)
+            if kind in ("see", "any"):
+                places += [{**p, "fits": quality.fits(p)} for p in events.near(lat, lon, now.date(), radius)]
         except public_places.PlacesError as e:      # 지도 자료로 아는 곳이라도 먼저 준다
             print(f"[{e.code}] {e}", flush=True)
             status, code, places = 503, e.code, public_places.osm_only(lat, lon, radius, kind)

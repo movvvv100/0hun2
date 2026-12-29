@@ -15,8 +15,10 @@ struct AgentReply: Decodable {
         let kind: String
         let excludesCafe: Bool
         let keywords: [String]
-        /// 두 곳 코스를 원하면 그 목적 둘
+        /// 이어서 들르는 코스를 원하면 그 목적 두셋
         let course: [String]?
+        /// 문장에서 말한 취향 (애니, 캐릭터 등)
+        let tastes: [String]?
     }
     struct Pick: Decodable, Identifiable, Equatable {
         let id: String
@@ -34,7 +36,13 @@ struct AgentReply: Decodable {
         let reason: String
         /// 셋 중에서 이곳이 어떤 선택인지 (추천, 가장 가까워요 등)
         let label: String
+        /// 팝업이면 끝나는 날, 예약 안내, 기간을 확인한 글
+        let until: String?
+        let booking: String?
+        let source: String?
 
+        var sourceURL: URL? { source.flatMap { URL(string: $0) } }
+        var isPopup: Bool { kind == "popup" }
         var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
         /// 앱 목록에서 쓰는 번호
         var placeID: String { "server-\(id)" }
@@ -60,6 +68,8 @@ struct AgentReply: Decodable {
     let excluded: [String]
     let picks: [Pick]
     let course: Course?
+    /// 찾던 것이 이 동네에 없을 때 알리는 말
+    let note: String?
     /// 상황이 바뀌어 달라진 것
     let changes: [String]
     let weather: String?
@@ -67,7 +77,7 @@ struct AgentReply: Decodable {
 
     var isFromAI: Bool { by == "ai" }
     /// 지도에 번호로 표시할 곳
-    var places: [Pick] { course?.stops ?? picks }
+    var places: [Pick] { (course?.stops ?? []) + picks }
 }
 
 /// 버튼 하나로 말하는 상황 변화
@@ -104,9 +114,11 @@ struct Going: Equatable {
     let pick: AgentReply.Pick
     /// 이때 그곳에서 나와야 늦지 않는다. 시간을 정하지 않았으면 nil
     var leaveBy: Date?
-    /// 코스의 다음 장소
-    var next: AgentReply.Pick?
+    /// 코스에서 남은 장소. 들를 순서대로
+    var rest: [AgentReply.Pick] = []
     var startedAt = Date()
+
+    var next: AgentReply.Pick? { rest.first }
 }
 
 /// 상황을 서버에 보내고 답을 보관한다. 규칙으로 고른 답을 바로 보여 주고, AI가 연결되어 있으면 AI가 고른 답으로 바꾼다.
@@ -196,7 +208,7 @@ final class AgentStore: ObservableObject {
             body.here = here
             body.before = Body.Before(minMinutes: spent > 0 ? nil : intent.minMinutes, maxMinutes: remaining, budgetKrw: intent.budgetKRW, quiet: intent.quiet,
                                       kind: intent.kind.rawValue, excludesCafe: intent.excludesCafe, radiusM: radius, keywords: intent.keywords,
-                                      course: intent.kind == appliedIntent?.kind ? reply?.intent.course : nil,
+                                      course: intent.kind == appliedIntent?.kind ? reply?.intent.course : nil, tastes: reply?.intent.tastes,
                                       excludePlaceIds: skippedIDs.compactMap { FoundPlace.serverID(from: $0) })
             body.shown = (reply?.places ?? []).map { Body.Shown(id: $0.id, name: $0.name) }
             body.event = question.event?.rawValue
@@ -270,7 +282,7 @@ final class AgentStore: ObservableObject {
     func go(on course: AgentReply.Course, from origin: CLLocationCoordinate2D) {
         guard let first = course.stops.first else { return }
         let leaveBy = Date().addingTimeInterval(Double(first.walkMinutes + (first.stayMinutes ?? 40)) * 60)
-        start(Going(pick: first, leaveBy: leaveBy, next: course.stops.dropFirst().first), from: here?.coordinate ?? origin)
+        start(Going(pick: first, leaveBy: leaveBy, rest: Array(course.stops.dropFirst())), from: here?.coordinate ?? origin)
     }
 
     /// 코스의 다음 장소로
@@ -278,7 +290,9 @@ final class AgentStore: ObservableObject {
         guard let done = going, let next = done.next else { return }
         here = Here(lat: done.pick.lat, lon: done.pick.lon, name: done.pick.name)
         let planned = Date().addingTimeInterval(Double(next.walkMinutes + (next.stayMinutes ?? 40)) * 60)
-        start(Going(pick: next, leaveBy: lastLeave(from: next) ?? planned), from: done.pick.coordinate)
+        let rest = Array(done.rest.dropFirst())
+        // 뒤에 갈 곳이 남았으면 계획한 만큼만 머물고, 마지막이면 돌아갈 시각까지 있어도 된다.
+        start(Going(pick: next, leaveBy: rest.isEmpty ? lastLeave(from: next) ?? planned : planned, rest: rest), from: done.pick.coordinate)
     }
 
     func stopGoing() {
@@ -353,6 +367,7 @@ final class AgentStore: ObservableObject {
             let radiusM: Int
             let keywords: [String]
             let course: [String]?
+            let tastes: [String]?
             let excludePlaceIds: [String]
         }
         struct Shown: Encodable {
@@ -419,6 +434,13 @@ enum MapLinks {
         return parts?.url
     }
 
+    /// 요즘 분위기와 줄을 직접 보도록 인스타그램 검색을 연다. 앱에서 글을 가져오지는 않는다.
+    static func instagram(name: String) -> URL? {
+        var parts = URLComponents(string: "https://www.instagram.com/explore/search/keyword/")
+        parts?.queryItems = [URLQueryItem(name: "q", value: name)]
+        return parts?.url
+    }
+
     /// 영업시간과 가격을 직접 확인하도록 네이버 지도 검색을 연다.
     static func info(name: String, address: String?) -> URL? {
         let words = (address ?? "").split(separator: " ").filter { $0 != "대한민국" && !$0.contains(",") && Int($0) == nil }
@@ -455,11 +477,18 @@ struct AgentPicksView: View {
     @ViewBuilder
     private func picksSection(_ reply: AgentReply) -> some View {
         if !reply.changes.isEmpty { changesCard(reply.changes) }
+        if let note = reply.note { hint(note) }
         if reply.status == "unavailable" {
             hint(reply.messageCode == "STILL_LOADING" ? "이 동네 가게 목록을 아직 받고 있어요. 잠시 뒤 다시 눌러 주세요." : "가게 목록을 불러오지 못했어요. Mac의 서버 화면을 확인해 주세요.")
         } else if let course = reply.course {
             heading(reply)
             courseCard(course)
+            if !reply.picks.isEmpty {
+                Text("한 곳만 간다면").font(.system(size: 13, weight: .bold)).foregroundStyle(.white).padding(.top, 6)
+                ForEach(Array(reply.picks.enumerated()), id: \.element.id) { index, pick in
+                    pickCard(pick, number: course.stops.count + index + 1, showsLabel: false)
+                }
+            }
         } else if reply.picks.isEmpty {
             hint("지금 조건에 맞으면서 열려 있을 만한 곳을 찾지 못했어요. 시간이나 목적을 바꿔 보세요.")
         } else {
@@ -494,6 +523,8 @@ struct AgentPicksView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(stop.name).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                         Text(stop.reason).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85))
+                        facts(stop)
+                        links(stop)
                     }
                     .padding(.bottom, 12)
                     Spacer(minLength: 0)
@@ -510,22 +541,49 @@ struct AgentPicksView: View {
         .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.teal.opacity(0.6), lineWidth: 1))
     }
 
-    private func pickCard(_ pick: AgentReply.Pick, number: Int) -> some View {
+    /// 끝나는 날과 예약 안내. 팝업에만 있다.
+    @ViewBuilder
+    private func facts(_ pick: AgentReply.Pick) -> some View {
+        if let until = pick.until { Text("\(until) 열려요").font(.system(size: 12, weight: .semibold)).foregroundStyle(.teal) }
+        if let booking = pick.booking { Text(booking).font(.system(size: 12)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+    }
+
+    /// 가기 전에 직접 확인하는 곳
+    private func links(_ pick: AgentReply.Pick) -> some View {
+        HStack(spacing: 16) {
+            link("인스타 보기", MapLinks.instagram(name: pick.name))
+            link("네이버 지도", MapLinks.info(name: pick.name, address: pick.address))
+            if pick.isPopup { link("안내 글", pick.sourceURL) }
+        }
+    }
+
+    @ViewBuilder
+    private func link(_ title: String, _ url: URL?) -> some View {
+        if let url {
+            Button { openURL(url) } label: {
+                Text(title).font(.system(size: 13, weight: .medium)).underline().foregroundStyle(Color.white.opacity(0.78)).frame(minHeight: 36).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func pickCard(_ pick: AgentReply.Pick, number: Int, showsLabel: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .top, spacing: 11) {
                 Text("\(number)").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(number == 1 ? Color.black : Color.white)
                     .frame(width: 30, height: 30).background(number == 1 ? Color.teal : Color.white.opacity(0.14), in: Circle())
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(pick.label).font(.system(size: 11, weight: .bold)).foregroundStyle(.teal)
+                    if showsLabel { Text(pick.label).font(.system(size: 11, weight: .bold)).foregroundStyle(.teal) }
                     Text(pick.name).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                     Text(pick.reason).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                     if let hours = pick.hoursToday { Text("오늘 \(hours)").font(.system(size: 11)).foregroundStyle(muted) }
+                    facts(pick)
+                    links(pick)
                 }
                 Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
                 button("여기로 갈게요", isMain: number == 1) { agent.go(to: pick, from: origin) }
-                button("영업 확인") { if let url = MapLinks.info(name: pick.name, address: pick.address) { openURL(url) } }
                 button("못 가요") { onEvent(.closed, pick.id) }
             }
         }
@@ -602,6 +660,8 @@ struct AgentPicksView: View {
             switch step.tool {
             case "finish": return "\(step.count ?? 0)곳 고름"
             case "check_weather": return "날씨 확인"
+            case "find_new_popups": return "웹에서 팝업 \(step.count ?? 0)곳 찾음"
+            case "plan_course": return "코스 \(step.count ?? 0)개 계산"
             default: return "\(step.count ?? 0)곳 검색"
             }
         }

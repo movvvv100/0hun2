@@ -71,6 +71,12 @@ struct ContentView: View {
         return visiblePlaces.filter { !picked.contains($0.id) }
     }
 
+    /// 지도에는 추천을 가리지 않게 가까운 곳부터 조금만 올린다. 아래 목록에는 모두 나온다.
+    private var mapPlaces: [FoundPlace] {
+        let picked = agent.reply?.places ?? []
+        return Array(otherPlaces.filter { place in !picked.contains { abs($0.lat - place.latitude) < 0.0003 && abs($0.lon - place.longitude) < 0.0004 } }.prefix(picked.isEmpty ? 40 : 12))
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             mapLayer
@@ -145,9 +151,9 @@ struct ContentView: View {
             .annotationTitles(.hidden)
             if showResults {
                 ForEach(Array((agent.reply?.places ?? []).enumerated()), id: \.element.id) { index, pick in
-                    Marker(pick.name, monogram: Text("\(index + 1)"), coordinate: pick.coordinate).tint(.teal)
+                    Marker(pick.name, monogram: Text("\(index + 1)"), coordinate: spread(pick, index)).tint(.teal)
                 }
-                ForEach(otherPlaces) { place in
+                ForEach(mapPlaces) { place in
                     Marker(place.name, systemImage: place.kind.symbol, coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)).tint(place.kind.tint)
                 }
             }
@@ -374,6 +380,16 @@ struct ContentView: View {
         ask(AgentStore.Question(text: "두 시간 동안 밥 먹고 카페까지", isFollowUp: true))
         await wait(7)
         if let course = agent.reply?.course { agent.go(on: course, from: origin.coordinate) }
+        await wait(6)
+        // 데이트와 팝업. 새로 묻는 것이라 처음 화면에서 다시 시작한다.
+        agent.reset()
+        skippedIDs = []
+        intent = VisitIntent()
+        visitContext = "여자친구랑 데이트 왔는데 예약했던 장소가 문을 닫아서 3시간 정도 둘러볼 곳 알려줘 애니 캐릭터 좋아해 팝업 추천 좀"
+        IntentParser.apply(visitContext, to: &intent)
+        ask(AgentStore.Question(text: visitContext))
+        await wait(9)
+        if let course = agent.reply?.course { agent.go(on: course, from: origin.coordinate) }
     }
     #endif
 
@@ -519,6 +535,14 @@ struct ContentView: View {
     }
 
     /// 결과 창 위로 남는 지도 부분에 출발점과 추천한 곳(또는 가는 길)이 모두 보이게 맞춘다.
+    /// 한 건물에 여러 곳이 있으면 핀이 포개져 하나만 보인다. 뒤의 것을 옆으로 조금 옮겨 그린다(위치 계산에는 쓰지 않는다).
+    private func spread(_ pick: AgentReply.Pick, _ index: Int) -> CLLocationCoordinate2D {
+        let before = (agent.reply?.places ?? []).prefix(index).filter { abs($0.lat - pick.lat) < 0.00012 && abs($0.lon - pick.lon) < 0.00015 }.count
+        guard before > 0 else { return pick.coordinate }
+        let angle = Double(before) * 2.4
+        return CLLocationCoordinate2D(latitude: pick.lat + 0.00042 * sin(angle), longitude: pick.lon + 0.00053 * cos(angle))
+    }
+
     private func focusMap() {
         var rect = MKMapRect.null
         if let route = agent.route {
