@@ -489,12 +489,42 @@ def several(text, looking=False):
     return ["see"] * {"두": 2, "세": 3, "2": 2, "3": 3}[m[1]]
 
 
+def menus_said(text):
+    """[(목적, 문장에서 나온 자리, 찾는 말)] 문장에 나온 메뉴와 볼거리"""
+    out = [("see" if a in SEE_MENUS else "coffee" if a in COFFEE_MENUS else "meal", m.start(), words) for a, words in MENUS for m in [re.search(a, text)] if m]
+    return out + [(kind_, m.start(), words) for a, words, kind_ in MORE_MENUS for m in [re.search(a, text + " ")] if m]
+
+
+def course_words(text, kinds):
+    """코스의 곳마다 찾는 말. "전시 보고 파스타"면 전시의 말과 파스타의 말을 모두 담는다."""
+    text, out = re.sub(BEFORE, " ", re.sub(DONE, " ", text)), []
+    for kind_ in dict.fromkeys(kinds):
+        words = next((words for k, _, words in sorted(menus_said(text), key=lambda x: x[1]) if k == kind_), [])
+        out += [w for w in words[:5] if w not in out]
+    return out[:10]
+
+
+def word_kind(word):
+    """찾는 말이 가리키는 목적"""
+    for table, value in ((SEE_MENUS, "see"), (COFFEE_MENUS, "coffee")):
+        if any(word in words for said, words in MENUS if said in table):
+            return value
+    if word in ("팝업", "굿즈", "콜라보"):
+        return "see"
+    if word in ("스터디", "도서관", "학습관"):
+        return "work"
+    return next((k for _, words, k in MORE_MENUS if word in words), None) or next((k for _, w, k in CHAINS if w == word and k), "meal")
+
+
 def steps(text):
     """"전시 보고 밥 먹고 카페"처럼 두세 곳을 차례로 말했으면 그 순서. 아니면 None"""
     text = re.sub(BEFORE, " ", re.sub(DONE, " ", text))
     if not _find(JOINED, text) or _find(NOT_THIS, text):
         return None
-    said = sorted((m.start(), name) for name, pattern in STEP for m in [re.search(pattern, text)] if m)
+    first = {name: m.start() for name, pattern in STEP for m in [re.search(pattern, text)] if m}
+    for kind_, at, _ in menus_said(text):
+        first[kind_] = min(at, first.get(kind_, at))
+    said = sorted((at, name) for name, at in first.items())
     names = [name for _, name in said][:3]
     return names if len(names) >= 2 else None
 
@@ -572,7 +602,7 @@ def rejected(text, shown):
 # 화면에 있는 곳에 대해 묻는 말 가운데 자료로 답할 수 있는 것
 QUESTIONS = (("until", r"언제\s*까지|며칠\s*까지|끝나는\s*날|아직\s*(?:해|하나|하니|하는\s*거)"), ("booking", r"예약\S*\s*(?:해야|필요\s*(?:해|한|하)|하고\s*가|없이|안\s*(?:해도|하고))"),
              ("hours", r"몇\s*시\s*(?:까지|에)|영업\s*시간|언제\s*(?:열|닫|여[는나])|(?:지금\s*(?:해|하나|열려|열었)\S*|문\s*(?:열었|연\s*거)\S*)\s*\?"), ("stay", r"얼마나\s*(?:있|머물|오래)|몇\s*분\s*(?:있|머물)"), ("walk", r"얼마나\s*(?:걸|멀|걷)|몇\s*분\s*(?:걸|거리)|걸어서\s*(?:몇|얼마)"),
-             ("where", r"어디(?:야|에\s*있|예요|에요|죠|임|지)|주소|위치"), ("what", r"뭐\s*(?:하는|파는)\s*(?:데|곳|집)|어떤\s*(?:데|곳)(?:이|야)|무슨\s*(?:가게|집|곳|팝업)"),
+             ("where", r"어디(?:야|에\s*있|예요|에요|죠|임|지)|주소|위치"), ("what", r"뭐\s*(?:하는|파는)\s*(?:데|곳|집)|어떤\s*(?:데|곳)(?:이|야)|무슨\s*(?:가게|집|곳|팝업)|이름이?\s*(?:뭐|무엇)"),
              ("price", r"얼마(?:야|예요|에요|정도|쯤|나\s*해|\s*하|지|\?)|가격|입장료"))
 
 
@@ -600,6 +630,7 @@ def _number_time(text):
 
 RESET = r"처음부터\s*(?:다시)?|리셋|초기화|조건\s*(?:다|전부|모두)?\s*(?:지워|지우|없애|풀어)"
 THANKS = r"^\s*(?:이제\s*)?(?:집\s*(?:에\s*)?(?:갈래|갈게|가자|가야지|가야겠다)|(?:그만\s*)?갈게)[요!.~\s]*$|^\s*(?:정말\s*|진짜\s*)?(?:고마워|고맙|감사|땡큐|ㄱㅅ|좋아|좋네|오케이|ㅇㅋ|굿|알겠어)[요!.~ㅎㅋ\s습니다합]*$"
+PICK = r"(?:거기|여기|그걸|이걸|저기|그곳)\s*(?:로|으로)?\s*(?:갈게|할게|가자|할래|갈래|정했|결정)"
 CHOOSE = r"(?:(\d)\s*번|(첫|두|세)\s*번째)\s*\S{0,3}\s*(?:갈게|할게|가자|할래|갈래|정했|좋아|선택)"
 
 

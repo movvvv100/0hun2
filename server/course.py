@@ -9,6 +9,7 @@ import hours
 import public_places
 import quality
 import ranking
+import rules
 from ranking import BUFFER, walk_minutes
 
 SEE_WORDS = {"팝업", "굿즈", "콜라보", "미술관", "박물관", "공원", "서점", "시장", "영화관"}      # 구경할 곳을 가리키는 찾는 말
@@ -45,16 +46,25 @@ def _side(places, lat, lon, c, kind, keywords, now, sky, home):
     return top
 
 
+def split_words(kinds, keywords):
+    """{목적: 찾는 말}. "전시 보고 파스타"의 파스타는 밥을 고를 때만 쓴다. 코스에 없는 목적의 말은 첫 곳에 쓴다."""
+    out = {}
+    for word in keywords:
+        value = rules.word_kind(word)
+        out.setdefault(value if value in kinds else kinds[0], []).append(word)
+    return out
+
+
 def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3, keep=()):
     """[{id, stops: [첫 곳, 다음 곳, ...], total_minutes}]. 서로 다른 가게로 된 코스를 좋은 순서로 돌려준다. keep은 되도록 남겨 둘 곳의 id"""
     sides, most = [], 25 if len(kinds) == 2 else 12
-    target = "see" if "see" in kinds and c["keywords"][:1] and c["keywords"][0] in SEE_WORDS else kinds[0]        # 찾는 말이 가리키는 곳
-    used, later, hits = False, now, set()
+    asked = split_words(kinds, c["keywords"])
+    used, later, hits = set(), now, set()
     for kind in kinds:
-        top = _side(places, lat, lon, c, kind, c["keywords"] if kind == target else [], later, sky, home)       # 도착할 무렵에 여는지로 고른다
-        if kind == target and c["keywords"]:
+        top = _side(places, lat, lon, c, kind, asked.get(kind, []), later, sky, home)       # 도착할 무렵에 여는지로 고른다
+        if kind in asked:
             hits |= {p["id"] for p in top}
-        if used and kind == target and c["keywords"]:       # 팝업이 하나뿐이면 다른 구경거리로 채운다
+        if kind in used and kind in asked:       # 팝업이 하나뿐이면 다른 구경거리로 채운다
             top += [p for p in _side(places, lat, lon, c, kind, [], later, sky, home) if p["id"] not in {x["id"] for x in top}]
         if kind == "see" and len(kinds) > 2:        # 가까운 서점이나 공원만으로 후보가 차지 않게 한다
             seen, mixed = {}, []
@@ -65,7 +75,7 @@ def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3, keep=())
                     mixed.append(p)
             top = mixed
         sides.append(top[:most])
-        used, later = used or kind == target, later + datetime.timedelta(minutes=STAY[kind][1])
+        used, later = used | {kind}, later + datetime.timedelta(minutes=STAY[kind][1])
     roomy = len(kinds) > 2 and (c["max_minutes"] or 180) >= 150 and c["radius_m"] > 500        # 오래 다닐 때는 10분쯤 걷는 것보다 볼 것이 중요하다
     found = []
     for combo in itertools.product(*sides):

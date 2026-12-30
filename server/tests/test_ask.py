@@ -177,6 +177,24 @@ class Ask(unittest.TestCase):
         self.assertEqual((r["intent"]["kind"], r["intent"]["avoid"], r["intent"]["max_minutes"]), ("meal", ["고기"], 60))
         self.assertEqual(ask.rules.english("KFC 가자"), "KFC 가자")
 
+    def test_each_stop_has_its_own_menu(self):
+        import check_demo
+        go = lambda text, before=None: ask.ask(check_demo.request(text, check_demo.HONGDAE, before, "fast"), now=datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), sky_of=lambda *a: None)
+        r = go("팝업 보고 파스타")
+        self.assertEqual(r["course"]["stops"][0]["kind"], "popup")
+        self.assertIn("파스타", r["course"]["stops"][1]["name"] + (r["course"]["stops"][1]["category"] or ""))
+        r = go("구경은 됐어", r)
+        self.assertEqual((r["intent"]["kind"], r["intent"]["keywords"]), ("meal", ["파스타"]))
+        r = go("커피 마시고 우주인밥상")          # 없는 말이 섞여도 멈추지 않는다
+        self.assertTrue(r["picks"] or r["course"])
+        self.assertEqual(ask.course.split_words(["see", "meal"], ["미술관", "초밥"]), {"see": ["미술관"], "meal": ["초밥"]})
+
+    def test_ai_forgets_the_menu(self):
+        at = lambda i, name, kind, category, n: {"id": i, "name": name, "kind": kind, "category": category, "lat": 37.5299 + n / 1000, "lon": 126.9648, "address": ""}
+        shops = SHOPS + [at("soup", "국밥명가", "restaurant", "국/탕/찌개류", 1), at("pasta", "파스타집", "restaurant", "파스타/스테이크", 3)]
+        r = play(call("plan_course", first="coffee", second="meal"), call("finish", course_id="course1"), req={**REQ, "text": "커피 마시고 파스타 먹자"}, shops=shops)
+        self.assertEqual((r["by"], [p["id"] for p in r["course"]["stops"]]), ("ai", ["near", "pasta"]))
+
     def test_polite_refusals(self):
         for text in ("고기는 안 드셔", "엄마가 고기를 못 드세요", "고기 안 좋아해"):
             self.assertIn("고기", fast(text)["intent"]["avoid"], text)
