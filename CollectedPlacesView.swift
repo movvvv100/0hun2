@@ -76,11 +76,14 @@ struct CollectedPlacesView: View {
                         if !places.isEmpty { unverifiedNotice }
                     }
                     #if DEBUG
-                    Button(action: onShowEngineDemo) {
-                        Text("검증된 정보로 추천하는 화면 미리보기 (가상 장소)").font(.system(size: 12, weight: .medium)).foregroundStyle(muted)
-                            .frame(maxWidth: .infinity).frame(height: 40)
+                    // Xcode의 실행 옵션에 -enginePreview 1 을 넣었을 때만 보인다. 그냥 실행하면 발표 화면에 나오지 않는다.
+                    if UserDefaults.standard.bool(forKey: "enginePreview") {
+                        Button(action: onShowEngineDemo) {
+                            Text("검증된 정보로 추천하는 화면 미리보기 (가상 장소)").font(.system(size: 12, weight: .medium)).foregroundStyle(muted)
+                                .frame(maxWidth: .infinity).frame(height: 40)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                     #endif
                 }
                 .padding(.horizontal, 20).padding(.bottom, 22)
@@ -129,7 +132,9 @@ struct CollectedPlacesView: View {
         case .coffee: what = "카페"
         case .see: what = "구경할 곳"
         }
-        return "\(what) \(places.count + (agent.reply?.places.count ?? 0))곳"
+        let count = places.count + (agent.reply?.places.count ?? 0)
+        if count == 0 { return agent.reply?.messageCode == "NOT_COVERED" ? "찾아 드릴 수 없는 곳이에요" : "갈 만한 곳이 없어요" }
+        return "\(what) \(count)곳"
     }
 
     // MARK: - 장소 한 줄
