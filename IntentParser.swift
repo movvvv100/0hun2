@@ -32,6 +32,8 @@ struct VisitIntent: Equatable {
     var minMinutes: Int?
     var maxMinutes = VisitIntent.noTimeLimit
     var maxWalkMinutes: Int?
+    var minimumStay: Int?
+    var maxRoundWalk: Int?
     var budgetKRW: Int?     // nil = 제한 없음
     var quiet = false
     var kind = VisitKind.any
@@ -49,6 +51,8 @@ struct VisitIntent: Equatable {
 
     var summary: String {
         var parts = [timeText, kind == .any ? "어떤 곳이든" : kind.title]
+        if let minimumStay { parts.append("최소 체류 \(minimumStay)분") }
+        if let maxRoundWalk { parts.append("왕복 도보 \(maxRoundWalk)분 이내") }
         if let maxWalkMinutes { parts.append("편도 \(maxWalkMinutes)분 이내") }
         if quiet { parts.append("조용한 곳") }
         if excludesCafe { parts.append("카페 제외") }
@@ -69,7 +73,10 @@ struct VisitIntent: Equatable {
 
 /// 적거나 말한 문장에서 시간·예산·목적·분위기를 찾는다. 문장에 없는 조건은 바꾸지 않는다.
 enum IntentParser {
-    static let walkPattern = #"(?:편도|걸어서|도보)\s*(?:로\s*)?(\d+)\s*분|(\d+)\s*분\s*(?:정도\s*)?거리"#
+    static let walkPattern = #"(?:편도|걸어서|도보)\s*(?:로\s*)?(\d+)\s*분|(\d+)\s*분\s*(?:(?:정도\s*)?거리|안쪽)"#
+    static let roundWalkPattern = #"왕복\s*(?:도보\s*)?(\d{1,4})\s*분"#
+    static let stayPattern = #"(?:최소(?:한)?|적어도|체류(?:\s*시간)?(?:은|는)?\s*(?:최소)?)\s*(\d{1,4})\s*분(?!\s*(?:전|뒤|남|거리|걸어|도보))|(?<=에서)\s*(\d{1,4})\s*분\s*정도\s*(?=쉬|쉴|머물|작업|공부)|(?<!\d)(\d{1,4})\s*분\s*(?:이상(?:은)?|은|만큼은)\s*(?=(?:카페에서\s*)?(?:작업|앉|머물|머무|체류|쉴|쉬|공부|식사|집중|있고|있을|있어))"#
+    static let clearStayPattern = #"(?:최소\s*)?체류(?:\s*시간)?(?:은|는)?\s*(?:상관없|상관\s*없|제한\s*없|해제|취소|기본)"#
     static let digitalPattern = #"(?<![\d:])([01]?\d|2[0-3])(?:：|:)([0-5]\d)(?![\d:])"#
     static let earlyPattern = #"(?<!\d)(\d{1,3})\s*분\s*(?:전(?:에|에는|까지)?(?=\s|[.,!?]|$|도착|돌아|복귀)|여유\s*(?:를\s*)?두)"#
     /// "5시 20분", "오후 3시 반". "2시간"과 "2시부터"는 아니다.
@@ -107,6 +114,17 @@ enum IntentParser {
         if let time = minutes(in: text) {
             intent.minMinutes = time.min
             intent.maxMinutes = time.max
+            understood = true
+        }
+        if contains(clearStayPattern, text) {
+            intent.minimumStay = nil
+            understood = true
+        } else if let stay = minimumStay(in: text) {
+            intent.minimumStay = stay
+            understood = true
+        }
+        if let round = roundWalkLimit(in: text) {
+            intent.maxRoundWalk = round
             understood = true
         }
         if let walk = walkLimit(in: text) {
@@ -154,16 +172,38 @@ enum IntentParser {
         return nil
     }
 
+    private static func withoutClock(_ text: String) -> String {
+        text.replacingOccurrences(of: digitalPattern, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: clockPattern, with: " ", options: .regularExpression)
+    }
+
+    static func roundWalkLimit(in text: String) -> Int? {
+        guard let raw = match(roundWalkPattern, withoutClock(text))?[1], let value = Int(raw) else { return nil }
+        return min(1440, max(1, value))
+    }
+
+    static func minimumStay(in text: String) -> Int? {
+        let rest = withoutClock(text)
+            .replacingOccurrences(of: roundWalkPattern, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: walkPattern, with: " ", options: .regularExpression)
+        guard let found = match(stayPattern, rest), let raw = found[1] ?? found[2] ?? found[3],
+              let value = Int(raw), value > 0 else { return nil }
+        return min(1440, value)
+    }
+
     static func walkLimit(in text: String) -> Int? {
-        guard let found = match(walkPattern, text), let raw = found[1] ?? found[2], let value = Int(raw) else { return nil }
+        let rest = withoutClock(text).replacingOccurrences(of: roundWalkPattern, with: " ", options: .regularExpression)
+        guard let found = match(walkPattern, rest), let raw = found[1] ?? found[2], let value = Int(raw) else { return nil }
         return min(1440, max(1, value))
     }
 
     static func minutes(in original: String, now: Date = Date()) -> (min: Int?, max: Int)? {
         let text = original.replacingOccurrences(of: digitalPattern, with: "$1시 $2분", options: .regularExpression)
         let left = minutesUntilClock(in: text, now: now)
-        let rest = text.replacingOccurrences(of: clockPattern, with: " ", options: .regularExpression)
+        let rest = withoutClock(text)
+            .replacingOccurrences(of: roundWalkPattern, with: " ", options: .regularExpression)
             .replacingOccurrences(of: walkPattern, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: stayPattern, with: " ", options: .regularExpression)
         if let left, let raw = match(earlyPattern, rest)?[1], let margin = Int(raw) {
             return (nil, max(1, left - margin))
         }

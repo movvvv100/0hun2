@@ -6,7 +6,10 @@ import re
 
 import events
 
-WALK = r"(?:편도|걸어서|도보)\s*(?:로\s*)?(\d+)\s*분|(\d+)\s*분\s*(?:정도\s*)?거리"
+WALK = r"(?:편도|걸어서|도보)\s*(?:로\s*)?(\d+)\s*분|(\d+)\s*분\s*(?:(?:정도\s*)?거리|안쪽)"
+ROUND_WALK = r"왕복\s*(?:도보\s*)?(\d{1,4})\s*분"
+STAY = r"(?:최소(?:한)?|적어도|체류(?:\s*시간)?(?:은|는)?\s*(?:최소)?)\s*(\d{1,4})\s*분(?!\s*(?:전|뒤|남|거리|걸어|도보))|(?<=에서)\s*(\d{1,4})\s*분\s*정도\s*(?=쉬|쉴|머물|작업|공부)|(?<!\d)(\d{1,4})\s*분\s*(?:이상(?:은)?|은|만큼은)\s*(?=(?:카페에서\s*)?(?:작업|앉|머물|머무|체류|쉴|쉬|공부|식사|집중|있고|있을|있어))"
+CLEAR_STAY = r"(?:최소\s*)?체류(?:\s*시간)?(?:은|는)?\s*(?:상관없|상관\s*없|제한\s*없|해제|취소|기본)"
 DIGITAL = r"(?<![\d:])([01]?\d|2[0-3])(?:：|:)([0-5]\d)(?![\d:])"
 EARLY = r"(?<!\d)(\d{1,3})\s*분\s*(?:전(?:에|에는|까지)?(?=\s|[.,!?]|$|도착|돌아|복귀)|여유\s*(?:를\s*)?두)"
 CLOCK = r"(오전|오후|아침|낮|저녁|밤)?\s*(?<!\d)(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?(?!\s*부터)"
@@ -129,7 +132,9 @@ def minutes(text, now):
     """(최소, 최대) 또는 None"""
     text = re.sub(r"24\s*시간", " ", digits(text))          # "24시간 하는 데"는 남은 시간이 아니다
     text = re.sub(DIGITAL, r"\1시 \2분", text)
-    t = re.sub(WALK, " ", re.sub(CLOCK, " ", text))
+    t = re.sub(CLOCK, " ", text)
+    for pattern in (ROUND_WALK, WALK, STAY):
+        t = re.sub(pattern, " ", t)
     # 시각에 붙은 복귀 여유는 남은 시간과 별개다. "10분 전시"는 제외한다.
     left = until_clock(text, now)
     if left is not None and (early := re.search(EARLY, t)):
@@ -391,7 +396,18 @@ def understand(text, conditions, now=None):
         c["tastes"], understood = sorted({*c["tastes"], *tastes}), True
         if c["kind"] == "any" and said is None and not menu_said:
             set_kind("see")
-    if walk := re.search(WALK, text):
+    # 체류 하한은 전체 시간 범위의 하한(min_minutes)과 별도로 유지한다.
+    durations = re.sub(CLOCK, " ", re.sub(DIGITAL, " ", text))
+    if _find(CLEAR_STAY, durations):
+        c["minimum_stay"], understood = None, True
+    elif stay := re.search(STAY, re.sub(WALK, " ", re.sub(ROUND_WALK, " ", durations))):
+        c["minimum_stay"], understood = min(1440, int(stay[1] or stay[2] or stay[3])) or None, True
+    if trip := re.search(ROUND_WALK, durations):
+        c["max_round_walk"], understood = min(1440, max(1, int(trip[1]))), True
+    elif _find(r"왕복\s*한도\s*해제", text):
+        c["max_round_walk"], understood = None, True
+    if walk := re.search(WALK, re.sub(ROUND_WALK, " ", durations)):
+        understood = True
         c["max_walk_minutes"] = max(1, min(1440, int(walk[1] or walk[2])))
     elif _find(FAR_OK, text):
         c["max_walk_minutes"] = None
@@ -407,7 +423,7 @@ def radius(text, current):
     """걸을 수 있는 거리에 대한 말. 없으면 None"""
     if _find(FAR_OK, text):
         return 1000
-    if m := re.search(WALK, text):
+    if m := re.search(WALK, re.sub(ROUND_WALK, " ", text)):
         reach = int(m[1] or m[2]) * 67 / 1.3
         return next((r for r in RADII if r >= reach * 0.8), 1000)
     if _find(SORE, text):         # 500m면 9분을 걷는다. 200m 안에 없으면 고르는 쪽에서 넓힌다

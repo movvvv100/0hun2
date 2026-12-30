@@ -9,6 +9,7 @@ struct TimeMapData: Decodable {
         let walk, back, required, stayCap: Int
         let hoursKnown: Bool
         var closesIn: Int? = nil
+        var address: String? = nil
 
         var longestWalk: Int { max(walk, back) }
 
@@ -32,9 +33,10 @@ struct VisitWindow: Equatable {
     var minutes: Int
     var minimum = 0
     var walkLimit: Int?
+    var roundWalk: Int?
 
     func accepts(_ p: TimeMapData.Place, buffer: Int) -> Bool {
-        p.required <= minutes && p.longestWalk <= (walkLimit ?? Int.max)
+        p.required <= minutes && p.walk + p.back <= (roundWalk ?? Int.max) && p.longestWalk <= (walkLimit ?? Int.max)
             && p.stay(minutes, buffer: buffer) >= minimum
     }
 }
@@ -60,7 +62,7 @@ struct TimeChoices {
     let alternatives: [Option]
 
     init(_ data: TimeMapData, _ window: VisitWindow) {
-        let all = data.places + (data.extra ?? [])
+        let all = (data.places + (data.extra ?? [])).filter { $0.walk + $0.back <= (window.roundWalk ?? Int.max) }
         let inside = all.filter { $0.longestWalk <= (window.walkLimit ?? Int.max) }
         let matches = inside.filter { window.accepts($0, buffer: data.buffer) }
         eligible = matches
@@ -168,6 +170,7 @@ struct DepartureForecast: Decodable {
     struct Frame: Decodable, Identifiable {
         let delay, count: Int
         let places: [TimeMapData.Place]
+        var hoursKnownCount: Int? = nil
         var id: Int { delay }
 
         func fraction(of peak: Int) -> Double {
@@ -237,7 +240,8 @@ struct VisitAssessment {
     let out, back, waiting, needed, usable, margin: Int
     let limitedByClosing: Bool
     let exceedsWalk: Bool
-    var fits: Bool { !exceedsWalk && margin >= 0 }
+    let exceedsRoundWalk: Bool
+    var fits: Bool { !exceedsWalk && !exceedsRoundWalk && margin >= 0 }
 
     init(place: TimeMapData.Place, window: VisitWindow, buffer: Int,
          route: WalkPair?, delays: DelayAssumptions) {
@@ -254,6 +258,7 @@ struct VisitAssessment {
         usable = max(0, available)
         margin = available - minimum
         limitedByClosing = close < leave
+        exceedsRoundWalk = outbound + inbound > (window.roundWalk ?? Int.max)
         exceedsWalk = max(outbound, inbound) > (window.walkLimit ?? Int.max)
     }
 }
@@ -519,8 +524,35 @@ struct TimeMapInput: Identifiable {
     let initial: Int
     let original: Int?
     let fixedWalk: Int?
+    let initialStay: Int
+    let roundWalk: Int?
     let separateStart: Bool
     let reference = Date()
+}
+
+/// 한 방향만 성공했을 때는 기존 추정치와 섞지 않는다.
+private enum WalkingRoute {
+    private static func walk(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) async throws -> Int {
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: from))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: to))
+        request.transportType = .walking
+        let response = try await MKDirections(request: request).calculate()
+        guard let seconds = response.routes.first?.expectedTravelTime, seconds.isFinite, seconds > 0 else {
+            throw URLError(.badServerResponse)
+        }
+        return max(1, Int(ceil(seconds / 60)))
+    }
+
+    static func pair(_ place: TimeMapData.Place, from start: CLLocationCoordinate2D,
+                     to home: CLLocationCoordinate2D) async throws -> WalkPair {
+        let destination = CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
+        let out = try await walk(from: start, to: destination)
+        try Task.checkCancellation()
+        let back = try await walk(from: destination, to: home)
+        try Task.checkCancellation()
+        return WalkPair(out: out, back: back)
+    }
 }
 
 struct TimeMapView: View {
@@ -539,6 +571,9 @@ struct TimeMapView: View {
     @State private var showingLegend = false
     @State private var requested: VisitWindow?
     @State private var advice: MapAdvice?
+    @State private var routes: [String: WalkPair] = [:]
+    @State private var routeFailures: Set<String> = []
+    @State private var checkingList = false
     @State private var adviceFailed = false
     @State private var selectedID: String?
     @State private var camera: MapCameraPosition
@@ -546,7 +581,7 @@ struct TimeMapView: View {
     init(input: TimeMapInput, apply: @escaping (Int) -> Void) {
         self.input = input
         self.apply = apply
-        _window = State(initialValue: VisitWindow(minutes: input.initial, walkLimit: input.fixedWalk))
+        _window = State(initialValue: VisitWindow(minutes: input.initial, minimum: input.initialStay, walkLimit: input.fixedWalk, roundWalk: input.roundWalk))
         _deadline = State(initialValue: input.reference.addingTimeInterval(Double(input.initial) * 60))
         _camera = State(initialValue: .region(Self.region(input)))
     }
@@ -559,7 +594,7 @@ struct TimeMapView: View {
     }
 
     private var limit: Int { window.minutes }
-    private var maximum: Int { max(240, input.initial) }
+    private var maximum: Int { max(240, input.initial, input.initialStay) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -648,6 +683,7 @@ struct TimeMapView: View {
             adjusted = true
             deadline = Date().addingTimeInterval(Double(next.minutes) * 60)
         }
+        checkingList = false
         requested = nil
         advice = nil
         adviceFailed = false
@@ -756,6 +792,10 @@ struct TimeMapView: View {
                 Spacer(minLength: 0)
                 if data.partial || failed { Text("일부 자료").foregroundStyle(TimeTheme.amber) }
             }.font(.caption).foregroundStyle(TimeTheme.muted)
+            if let round = window.roundWalk {
+                Text("왕복 도보 \(round)분 이내").font(.caption).foregroundStyle(TimeTheme.muted)
+            }
+            HoursSummary(total: places.count, known: places.filter(\.hoursKnown).count)
             if let p = choice, let index = places.firstIndex(where: { $0.id == p.id }) {
                 detail(p, index: index, places: places, buffer: data.buffer)
             } else {
@@ -777,7 +817,7 @@ struct TimeMapView: View {
             if places.count + choices.excluded.count > 100 {
                 Text("지도에는 후보를 우선해 최대 100곳을 표시해요. 화살표로 모든 방문 후보를 볼 수 있어요.").font(.caption)
             }
-            if window.minimum == 0 && window.walkLimit == input.fixedWalk {
+            if window.minimum == input.initialStay && window.walkLimit == input.fixedWalk {
                 if (adjusted || input.original == nil) && limit != input.original && limit >= 10 {
                     Button {
                         dismiss()
@@ -790,7 +830,7 @@ struct TimeMapView: View {
                     Text("결과 화면에서 코스와 반경이 달라질 수 있어요.").font(.caption).foregroundStyle(.secondary)
                 }
             } else {
-                Text("최소 체류와 변경한 편도 한도는 시간 지도에서만 적용돼요. 닫으면 원래 추천이 유지돼요.")
+                Text("변경한 최소 체류와 편도 한도는 시간 지도에서만 적용돼요. 닫으면 원래 추천이 유지돼요.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -918,25 +958,43 @@ struct TimeMapView: View {
     @ViewBuilder
     private func recommendations(_ data: TimeMapData, places: [TimeMapData.Place]) -> some View {
         if let advice {
-            let results = advice.matches(in: places)
+            let results = Array(advice.matches(in: places).prefix(3))
             if results.isEmpty {
                 Button("후보 정보가 바뀌었어요 · 다시 불러오기") { dataReload() }
             } else {
                 Text(advice.by == "ai" ? "AI가 고른 곳" : "조건에 맞춰 고른 곳").font(.headline)
                 ForEach(results) { p in
-                    Button { select(p) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(p.name).font(.subheadline.bold())
-                                Text("도보 \(p.walk)분 · \(p.hoursKnown ? "영업시간 자료 있음" : "영업시간 미확인")")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text("체류 \(p.stay(limit, buffer: data.buffer))분").font(.subheadline.bold()).foregroundStyle(TimeTheme.accent)
-                            Image(systemName: "scope")
-                        }.frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                    routeRow(p, buffer: data.buffer)
                 }
+                if checkingList {
+                    HStack {
+                        ProgressView()
+                        Text("왕복 도보 경로 확인 중")
+                        Spacer()
+                        Button("취소") { checkingList = false }
+                    }
+                } else if results.contains(where: { routes[$0.id] == nil }) {
+                    Button { checkingList = true } label: {
+                        Label("Apple 지도에서 추천 \(results.count)곳 왕복 비교", systemImage: "figure.walk")
+                            .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+                Text("왕복 경로를 확인한 곳은 경로 기준으로 표시해요. 지도 핀과 전체 숫자는 거리 추정치예요.")
+                    .font(.caption).foregroundStyle(TimeTheme.muted)
+                    .task(id: checkingList) {
+                        guard checkingList else { return }
+                        for p in results where routes[p.id] == nil {
+                            guard !Task.isCancelled else { return }
+                            do {
+                                routes[p.id] = try await WalkingRoute.pair(p, from: input.start, to: input.home)
+                                routeFailures.remove(p.id)
+                            } catch {
+                                guard !Task.isCancelled else { return }
+                                routeFailures.insert(p.id)
+                            }
+                        }
+                        if !Task.isCancelled { checkingList = false }
+                    }
             }
         } else if adviceFailed {
             Text("다시 확인하지 못했어요. 지도에서 후보를 계속 살펴볼 수 있어요.").font(.caption)
@@ -958,7 +1016,30 @@ struct TimeMapView: View {
         }
     }
 
+    private func routeRow(_ p: TimeMapData.Place, buffer: Int) -> some View {
+        let pair = routes[p.id]
+        let check = VisitAssessment(place: p, window: window, buffer: buffer, route: pair, delays: DelayAssumptions())
+        let source = pair != nil ? "Apple 지도" : routeFailures.contains(p.id) ? "경로 조회 실패 · 거리 추정" : "거리 추정"
+        return Button { select(p) } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(p.name).font(.subheadline.bold())
+                    Spacer()
+                    Image(systemName: "scope")
+                }
+                Text("\(source) · 갈 때 \(check.out)분 · 복귀 \(check.back)분")
+                    .foregroundStyle(TimeTheme.muted)
+                Text(check.fits ? "예상 체류 \(check.usable)분" :
+                     check.exceedsWalk || check.exceedsRoundWalk ? "도보 한도 초과" : "체류 시간 \(-check.margin)분 부족")
+                    .font(.subheadline.bold()).foregroundStyle(check.fits ? TimeTheme.accent : TimeTheme.amber)
+                Text(p.hoursKnown ? "영업시간표 있음" : "영업시간 미확인")
+                    .foregroundStyle(p.hoursKnown ? TimeTheme.muted : TimeTheme.amber)
+            }.font(.caption).frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
     private func dataReload() {
+        checkingList = false
         requested = nil
         advice = nil
         adviceFailed = false
@@ -987,13 +1068,17 @@ struct TimeMapView: View {
                 }
             }
             TripEvidence(place: p, start: input.start, home: input.home,
-                         window: window, buffer: buffer, deadline: deadline).id(p.id)
+                         window: window, buffer: buffer, deadline: deadline,
+                         sharedRoute: routes[p.id], onRoute: { pair in
+                             routes[p.id] = pair
+                             routeFailures.remove(p.id)
+                         }).id(p.id)
         }
         .timePanel()
     }
 }
 
-/// 경로는 사용자가 요청한 장소의 두 방향만 조회한다. 한쪽이라도 실패하면 추정으로 남긴다.
+/// 선택한 장소와 추천 목록은 같은 왕복 경로를 사용한다. 지연 가정은 이 카드에만 적용한다.
 private struct TripEvidence: View {
     let place: TimeMapData.Place
     let start, home: CLLocationCoordinate2D
@@ -1001,7 +1086,10 @@ private struct TripEvidence: View {
     let buffer: Int
     let deadline: Date
     @State private var delays = DelayAssumptions()
-    @State private var route: WalkPair?
+    var sharedRoute: WalkPair? = nil
+    var onRoute: ((WalkPair) -> Void)? = nil
+    @State private var localRoute: WalkPair?
+    private var route: WalkPair? { sharedRoute ?? localRoute }
     @State private var checking = false
     @State private var failed = false
     @State private var expanded = false
@@ -1023,6 +1111,12 @@ private struct TripEvidence: View {
             if !place.hoursKnown {
                 Label("영업시간 미확인 · 방문 전 확인하세요", systemImage: "clock.badge.questionmark")
                     .foregroundStyle(TimeTheme.amber)
+                if let url = MapLinks.info(name: place.name, address: place.address) {
+                    Link(destination: url) {
+                        Label("네이버 지도에서 영업시간 확인", systemImage: "arrow.up.right.square")
+                            .frame(minHeight: 44)
+                    }
+                }
             } else if let close = place.closesIn {
                 Label("출발 후 약 \(close)분 뒤 영업 마감", systemImage: "clock")
                     .foregroundStyle(TimeTheme.muted)
@@ -1030,7 +1124,7 @@ private struct TripEvidence: View {
                 Label("영업시간 자료 있음", systemImage: "clock").foregroundStyle(TimeTheme.muted)
             }
             if route != nil || delays.active {
-                Text("경로와 지연은 이 카드에만 반영돼요. 지도와 최대 체류는 거리 기준이에요.")
+                Text("지도와 전체 후보 수는 거리 기준이에요. 지연 가정은 이 카드에만 적용돼요.")
                     .foregroundStyle(TimeTheme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
@@ -1099,6 +1193,9 @@ private struct TripEvidence: View {
                 Text("갈 때 \(check.out)분 · 체류 \(check.usable)분 · 복귀 \(check.back)분")
                     .font(.subheadline.bold()).foregroundStyle(.white)
             }
+            if check.exceedsRoundWalk {
+                Label("왕복 도보 \(window.roundWalk ?? 0)분 한도 초과", systemImage: "exclamationmark.triangle.fill")
+            }
             if check.exceedsWalk {
                 Label("편도 \(window.walkLimit ?? 0)분 한도 초과", systemImage: "exclamationmark.triangle.fill")
             }
@@ -1117,32 +1214,37 @@ private struct TripEvidence: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func walk(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) async throws -> Int {
-        let request = MKDirections.Request()
-        request.source = MKMapItem(placemark: MKPlacemark(coordinate: from))
-        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: to))
-        request.transportType = .walking
-        let response = try await MKDirections(request: request).calculate()
-        guard let seconds = response.routes.first?.expectedTravelTime, seconds.isFinite, seconds > 0 else {
-            throw URLError(.badServerResponse)
-        }
-        return max(1, Int(ceil(seconds / 60)))
-    }
-
     private func verifyRoutes() async {
         failed = false
-        let destination = CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
         do {
-            let out = try await walk(from: start, to: destination)
-            try Task.checkCancellation()
-            let back = try await walk(from: destination, to: home)
-            try Task.checkCancellation()
-            route = WalkPair(out: out, back: back)
+            let pair = try await WalkingRoute.pair(place, from: start, to: home)
+            localRoute = pair
+            onRoute?(pair)
         } catch {
             guard !Task.isCancelled else { return }
             failed = true
         }
         checking = false
+    }
+}
+
+private struct HoursSummary: View {
+    let total: Int
+    let known: Int?
+
+    var body: some View {
+        if total > 0 {
+            Group {
+                if let known, (0...total).contains(known) {
+                    Text("영업시간표 있음 \(known)곳 · 미확인 \(total - known)곳")
+                        .foregroundStyle(known < total ? TimeTheme.amber : TimeTheme.muted)
+                } else {
+                    Text("영업시간은 각 장소에서 확인하세요").foregroundStyle(TimeTheme.muted)
+                }
+            }
+            .font(.caption).fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("timeMap.hoursSummary")
+        }
     }
 }
 
@@ -1166,7 +1268,7 @@ private struct LiveCountdown: View {
                         metric(assumed ? "지도 남은 시간" : "남은 시간", value, tint)
                             .accessibilityLabel("남은 시간 \(left)분")
                         separator
-                        metric("방문 후보", "\(count)곳", count == 0 ? TimeTheme.amber : .white)
+                        metric("시간 조건 충족", "\(count)곳", count == 0 ? TimeTheme.amber : .white)
                             .accessibilityIdentifier("timeMap.count")
                         separator
                         metric("최대 체류", longestStay.map { "\($0)분" } ?? "—", .white)
@@ -1356,12 +1458,13 @@ private struct DepartureSimulator: View {
                 }
                 Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 1) {
-                    Text("방문 후보").font(.caption).foregroundStyle(TimeTheme.muted)
+                    Text("시간 조건 충족").font(.caption).foregroundStyle(TimeTheme.muted)
                     Text("\(frame.count)곳").font(.system(.title, design: .rounded).bold())
                         .foregroundStyle(frame.count == 0 ? TimeTheme.amber : TimeTheme.accent)
                         .lineLimit(1).minimumScaleFactor(0.65).contentTransition(.numericText())
                 }
             }.monospacedDigit()
+            HoursSummary(total: frame.count, known: frame.hoursKnownCount)
             HStack(alignment: .bottom, spacing: 4) {
                 ForEach(result.frames) { step in
                     delayBar(step, peak: peak)
@@ -1438,7 +1541,7 @@ private struct DepartureSimulator: View {
             Text(primary.name).font(.headline)
             TripEvidence(place: primary, start: start, home: input.home,
                          window: VisitWindow(minutes: remaining, minimum: plan.window.minimum,
-                                             walkLimit: plan.window.walkLimit),
+                                             walkLimit: plan.window.walkLimit, roundWalk: plan.window.roundWalk),
                          buffer: result.buffer, deadline: plan.deadline).id(primary.id)
             Divider()
             if let backup {

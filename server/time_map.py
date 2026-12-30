@@ -34,7 +34,8 @@ def preview(sent, now):
     start = (here["lat"], here["lon"]) if here else origin
     home = origin if here else None
     c = {**request["before"], "course": None, "max_minutes": request["fixed_minutes"] if minimum is not None else 1440,
-         "min_minutes": None}
+         # 지도에서 사용자가 하한을 바꿀 수 있도록 기초 자료에는 업종 기준만 적용한다.
+         "min_minutes": None, "minimum_stay": None}
     nearby = ask.with_popups(*start)
     sky = ranking.sky_of(*start)
     if simulation:
@@ -63,7 +64,7 @@ def _row(p, conditions, at):
     # 체류 상한은 총시간에도 영향을 받으므로 실제 영업 마감은 별도로 보낸다.
     seen = hours.at_minute(p.get("hours"), at, walk) if p["open"] is True else None
     until = seen.get("until") if seen else None
-    return {"id": p["id"], "name": p["name"], "lat": p["lat"], "lon": p["lon"],
+    return {"id": p["id"], "name": p["name"], "address": p.get("address"), "lat": p["lat"], "lon": p["lon"],
             "walk": walk, "back": back, "hours_known": p["open"] is True,
             "required": walk + back + ranking.BUFFER + ranking.minimum_stay(p, conditions),
             "stay_cap": p["stay_minutes"], "closes_in": walk + until if until is not None else None}
@@ -92,7 +93,9 @@ def simulate(places, conditions, minimum, now, sky, start, home, target):
         pins = list(found.values())[:100]
         if target in found and all(p["id"] != target for p in pins):
             pins[-1] = found[target]
-        frames.append({"delay": delay, "count": len(found), "places": [_row(p, c, at) for p in pins]})
+        frames.append({"delay": delay, "count": len(found),
+                       "hours_known_count": sum(p["open"] is True for p in found.values()),
+                       "places": [_row(p, c, at) for p in pins]})
     return {"frames": frames, "minutes": total, "buffer": ranking.BUFFER,
             "ai_ready": ask.ai_ready(), "partial": public_places.is_partial(*start)}
 

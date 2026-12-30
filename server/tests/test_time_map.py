@@ -83,6 +83,15 @@ class TimeMap(unittest.TestCase):
         with self.assertRaises(ask.InvalidRequest):
             time_map.preview({**request, "fixed_minutes": None}, AT)
 
+    def test_map_can_preview_a_different_floor(self):
+        self.conditions.update(kind="work", max_walk_minutes=5, minimum_stay=20)
+        req = {**self.req, "mode": "fast", "fixed_minutes": 30}
+        self.assertFalse(time_map.preview({**req, "minimum_stay": 20}, AT)["ids"])
+        self.assertEqual(time_map.preview({**req, "minimum_stay": 19}, AT)["ids"], ["near"])
+        self.assertEqual(self.conditions["minimum_stay"], 20)
+        frame = self.simulate()["frames"][0]
+        self.assertEqual((frame["hours_known_count"], frame["count"]), (1, 2))
+
     def test_decision_agent_and_fallback(self):
         self.conditions.update(kind="work", max_walk_minutes=5)
         request = {**self.req, "mode": "ai", "fixed_minutes": 30, "minimum_stay": 19}
@@ -146,7 +155,9 @@ class TimeMap(unittest.TestCase):
         with self.assertRaises(ask.InvalidRequest):
             time_map.preview({**self.req, "simulation": True}, AT)
         self.rows[:] = [{**SHOPS[0], "id": f"x{n:03d}"} for n in range(112)]
+        self.rows[-1]["hours"] = "Mo 10:00-19:00"
         self.rows.append(self.rows[0])
+        self.assertEqual(self.simulate()["frames"][0]["hours_known_count"], 1)
         frame = self.simulate(target="x111")["frames"][0]
         self.assertEqual((frame["count"], len(frame["places"])), (112, 100))
         self.assertIn("x111", [p["id"] for p in frame["places"]])
@@ -246,6 +257,10 @@ precondition(shifted.advanced(to: 28) == nil && moving.advanced(to: 0) == nil)
 func assess(_ p: TimeMapData.Place, _ delay: DelayAssumptions, _ route: WalkPair? = nil) -> VisitAssessment {
     VisitAssessment(place: p, window: demo.window, buffer: map.buffer, route: route, delays: delay)
 }
+let roundLimit = VisitWindow(minutes: 30, minimum: 15, roundWalk: 5)
+let routed = VisitAssessment(place: near, window: roundLimit, buffer: 7,
+                             route: WalkPair(out: 2, back: 4), delays: DelayAssumptions())
+precondition(!routed.fits && routed.exceedsRoundWalk && routed.margin == 2)
 let normal = assess(near, DelayAssumptions())
 precondition(normal.fits && normal.usable == 19 && normal.margin == 4)
 let queue = assess(near, DelayAssumptions(order: true))

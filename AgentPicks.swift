@@ -11,6 +11,8 @@ struct AgentReply: Decodable {
         let minMinutes: Int?
         let maxMinutes: Int?
         let maxWalkMinutes: Int?
+        let minimumStay: Int?
+        let maxRoundWalk: Int?
         let budgetKrw: Int?
         let quiet: Bool
         let kind: String
@@ -36,6 +38,7 @@ struct AgentReply: Decodable {
         let backMinutes: Int
         let stayMinutes: Int?
         let hoursToday: String?
+        let open: Bool?
         let reason: String
         /// 셋 중에서 이곳이 어떤 선택인지 (추천, 가장 가까워요 등)
         let label: String
@@ -266,7 +269,8 @@ final class AgentStore: ObservableObject {
                 here = Here(lat: going.pick.lat, lon: going.pick.lon, name: going.pick.name)
             }
             body.here = here
-            body.before = Body.Before(minMinutes: spent > 0 ? nil : intent.minMinutes, maxMinutes: remaining, maxWalkMinutes: intent.maxWalkMinutes, budgetKrw: intent.budgetKRW, quiet: intent.quiet,
+            body.before = Body.Before(minMinutes: spent > 0 ? nil : intent.minMinutes, maxMinutes: remaining, maxWalkMinutes: intent.maxWalkMinutes,
+                                      minimumStay: intent.minimumStay, maxRoundWalk: intent.maxRoundWalk, budgetKrw: intent.budgetKRW, quiet: intent.quiet,
                                       kind: intent.kind.rawValue, excludesCafe: intent.excludesCafe, radiusM: radius, keywords: intent.keywords,
                                       course: intent.kind == appliedIntent?.kind ? reply?.intent.course : nil, tastes: reply?.intent.tastes, avoid: reply?.intent.avoid,
                                       excludePlaceIds: skippedIDs.compactMap { FoundPlace.serverID(from: $0) })
@@ -349,6 +353,8 @@ final class AgentStore: ObservableObject {
         var next = current
         next.minMinutes = answer.intent.minMinutes
         next.maxWalkMinutes = answer.intent.maxWalkMinutes
+        next.minimumStay = answer.intent.minimumStay
+        next.maxRoundWalk = answer.intent.maxRoundWalk
         next.maxMinutes = answer.intent.maxMinutes ?? VisitIntent.noTimeLimit
         next.kind = VisitKind(rawValue: answer.intent.kind) ?? current.kind
         next.keywords = answer.intent.keywords
@@ -461,6 +467,8 @@ final class AgentStore: ObservableObject {
             let minMinutes: Int?
             let maxMinutes: Int?
             let maxWalkMinutes: Int?
+            let minimumStay: Int?
+            let maxRoundWalk: Int?
             let budgetKrw: Int?
             let quiet: Bool
             let kind: String
@@ -521,6 +529,7 @@ final class AgentStore: ObservableObject {
         body.event = "refresh"
         body.here = here
         body.before = Body.Before(minMinutes: nil, maxMinutes: original, maxWalkMinutes: intent.maxWalkMinutes,
+                                  minimumStay: intent.minimumStay, maxRoundWalk: intent.maxRoundWalk,
                                   budgetKrw: intent.budgetKRW, quiet: intent.quiet, kind: intent.kind.rawValue,
                                   excludesCafe: intent.excludesCafe, radiusM: radius, keywords: intent.keywords,
                                   course: nil, tastes: reply?.intent.tastes, avoid: reply?.intent.avoid,
@@ -534,7 +543,8 @@ final class AgentStore: ObservableObject {
         let initial = deadline.map { max(1, Int(ceil($0.timeIntervalSinceNow / 60))) } ?? original ?? 60
         return TimeMapInput(request: request, start: here?.coordinate ?? origin, home: origin, originName: name,
                             purpose: intent.kind.title, radius: radius, initial: initial, original: original,
-                            fixedWalk: intent.maxWalkMinutes, separateStart: here != nil)
+                            fixedWalk: intent.maxWalkMinutes, initialStay: intent.minimumStay ?? 0,
+                            roundWalk: intent.maxRoundWalk, separateStart: here != nil)
     }
 
     /// AI가 늦게 응답해도 원래 복귀 시각을 지나도록 타임라인을 밀지 않는다.
@@ -638,6 +648,8 @@ struct AgentPicksView: View {
     /// 서버가 기억하고 있는 조건. 누르면 그 조건을 푸는 말을 대신 보낸다.
     private func remembered(_ intent: AgentReply.Intent) -> [(label: String, say: String)] {
         var out = (intent.avoid ?? []).map { (label: "\($0) 빼기", say: "\($0)도 괜찮아") }
+        if let stay = intent.minimumStay { out.append((label: "최소 체류 \(stay)분", say: "최소 체류 해제")) }
+        if let round = intent.maxRoundWalk { out.append((label: "왕복 도보 \(round)분 이내", say: "왕복 한도 해제")) }
         if let walk = intent.maxWalkMinutes { out.append((label: "편도 \(walk)분 이내", say: "멀어도 괜찮아")) }
         if let budget = intent.budgetKrw { out.append((label: "\(budget.formatted())원", say: "예산은 상관없어")) }
         if let menu = intent.keywords.first, isSinglePlace(intent) { out.append((label: "\(menu) 찾기", say: "메뉴는 상관없어")) }
@@ -854,7 +866,13 @@ struct AgentPicksView: View {
                     if showsLabel { Text(pick.label).font(.system(size: 11, weight: .bold)).foregroundStyle(.teal) }
                     Text(pick.name).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                     Text(pick.reason).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
-                    if let hours = pick.hoursToday { Text("오늘 \(hours)").font(.system(size: 11)).foregroundStyle(muted) }
+                    if pick.open == true {
+                        Text(pick.hoursToday.map { "영업시간표 · \($0)" } ?? "영업시간표 기준 영업")
+                            .font(.caption).foregroundStyle(muted)
+                    } else {
+                        Text(pick.open == false ? "영업시간표 기준 영업 종료" : "영업시간 미확인 · 방문 전 확인하세요")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
                     facts(pick)
                     links(pick)
                 }
