@@ -486,12 +486,15 @@ def _ask(req, model, search, now, sky_of):
     wants_course = read["course"] if not event else None
     if state["limit"]:
         state["c"]["max_minutes"], state["c"]["min_minutes"] = state["limit"], None
+    moved = not event and rules.shifted(rules.digits(text), start["max_minutes"]) is not None
     said_minutes = read["max_minutes"] if read["max_minutes"] != start["max_minutes"] else None
 
     def set_time(c, until, available_minutes):
         """AI가 읽은 시간을 조건에 넣는다. 지어낸 시간은 버리고, 빠뜨리면 규칙이 읽은 값을 쓴다."""
         limits = [state["limit"]]
-        if SAYS_TIME.search(text):
+        if moved:               # "30분 늦어진대"는 30분이 아니라 30분 더다. 더하고 빼는 것은 코드가 한다
+            limits.append(read["max_minutes"])
+        elif SAYS_TIME.search(text):
             if available_minutes is not None and available_minutes < 1:
                 raise ValueError("available_minutes는 1 이상")
             limits += [minutes_until(until, now) if until else None, int(available_minutes) if available_minutes is not None else None]
@@ -603,7 +606,7 @@ def _ask(req, model, search, now, sky_of):
             raise ValueError("고를 수 있게 서로 다른 곳을 2~3곳 고를 것")
         # 나중 검색에서 시간이 줄었을 수 있으므로 고른 뒤에 한 번 더 확인한다
         ok = lambda i: i in state["found"] and i not in c["exclude_place_ids"] and (
-            c["max_minutes"] is None or c["max_minutes"] - state["found"][i]["walk_minutes"] - state["found"][i]["back_minutes"] - BUFFER >= 10)
+            c["max_minutes"] is None or c["max_minutes"] - state["found"][i]["walk_minutes"] - state["found"][i]["back_minutes"] - BUFFER >= (7 if c["kind"] == "meal" and quality.quick(state["found"][i]) else 10))
         if not 1 <= len(ids) <= 3 or len(set(ids)) != len(ids) or not all(ok(i) for i in ids):
             raise ValueError("목록에 있고 시간이 되는 id로 1~3곳을 고를 것")
         state["picks"] = [{**state["found"][p["id"]], "reason": _reason(p["reason"], state["found"][p["id"]], c)} for p in picks]

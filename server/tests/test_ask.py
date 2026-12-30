@@ -130,6 +130,12 @@ class Ask(unittest.TestCase):
     def test_vegetarian_joins_a_meat_table(self):
         self.assertIn("비건", fast("한 명이 채식이래", fast("고깃집"))["intent"]["keywords"])
 
+    def test_ai_cannot_misread_a_delay(self):
+        before = fast("커피 40분")
+        q = {**REQ, "text": "기차가 30분 늦어진대", "before": {**{k: v for k, v in before["intent"].items()}, "radius_m": before["radius"], "exclude_place_ids": []}}
+        r = play(find(available_minutes=30), pick("near"), req=q)
+        self.assertEqual((r["by"], r["intent"]["max_minutes"]), ("ai", 70))
+
     def test_polite_refusals(self):
         for text in ("고기는 안 드셔", "엄마가 고기를 못 드세요", "고기 안 좋아해"):
             self.assertIn("고기", fast(text)["intent"]["avoid"], text)
