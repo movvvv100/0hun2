@@ -146,6 +146,12 @@ class Ask(unittest.TestCase):
         self.assertTrue(r["picks"])
         self.assertNotIn("해리포터", " ".join(p["name"] for p in r["picks"]))
 
+    def test_only_is_not_ten_thousand(self):
+        for text, want in (("현금만 5천원", 5000), ("커피만 3천원", 3000), ("만 5천원", 15000), ("만오천원", 15000), ("2만 5천원", 25000), ("이만 원", 20000), ("한 만원", 10000), ("딱 만원", 10000), ("만원 이하", 10000)):
+            self.assertEqual(ask.rules.budget(ask.rules.digits(text)), want, text)
+        r = fast("월급날이라 비싼 거 먹자")
+        self.assertEqual((r["intent"]["kind"], r["intent"]["budget_krw"]), ("meal", None))
+
     def test_dear_places_are_fine(self):
         self.assertIsNone(fast("좀 비싼 데도 돼")["intent"]["budget_krw"])
         self.assertTrue(fast("너무 비싸")["intent"]["budget_krw"])
@@ -216,6 +222,21 @@ class Ask(unittest.TestCase):
         self.assertIn(shown[1]["id"], ask.ask({**check_demo.request("거기 문 닫았대", at, first, "fast"), "shown": shown, "target": shown[1]["id"]}, now=now, sky_of=lambda *a: None)["excluded"])
         self.assertTrue(fast("ㅁㄴㅇㄹ", fast("커피"))["hold"])
         self.assertFalse(fast("더 가까운 데", fast("커피"))["hold"])
+
+    def test_unexpected_error_does_not_stop_the_app(self):
+        real = ask.rules.read
+        def broken(text, *more):
+            if "펑" in text: raise KeyError("없는 것")
+            return real(text, *more)
+        first = fast("커피")
+        go = lambda **more: ask.ask({**REQ, "mode": "fast", **more}, search=lambda *a: SHOPS, sky_of=lambda *a: None)
+        with mock.patch.object(ask.rules, "read", broken), mock.patch("traceback.print_exc"):
+            self.assertEqual(go(text="펑")["status"], "ok")
+            r = go(text="펑", before={**first["intent"], "radius_m": 1000, "exclude_place_ids": []}, shown=[{"id": "near", "name": "가까운 카페"}])
+            self.assertTrue(r["hold"])
+            self.assertIn("처리하지 못했어요", r["note"])
+            with self.assertRaises(KeyError):           # 시험에서는 드러난다
+                fast("펑")
 
     def test_polite_refusals(self):
         for text in ("고기는 안 드셔", "엄마가 고기를 못 드세요", "고기 안 좋아해"):

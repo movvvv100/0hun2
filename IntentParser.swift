@@ -75,7 +75,7 @@ enum IntentParser {
     static let minuteRangePattern = #"(\d+)\s*분?\s*(?:~|-|–|∼|에서)\s*(\d+)\s*분"#
     static let hourPattern = #"(\d+(?:\.\d+)?|한|두|세|네)\s*시간(?:\s*(반)|\s*(\d+)\s*분)?"#
     static let minutePattern = #"(\d+)\s*분"#
-    static let manPattern = #"(\d+(?:\.\d+)?|[일이삼사오육칠팔구])?\s*만\s*(?:(\d+|[일이삼사오육칠팔구])\s*천|(\d{4}))?\s*원(?!하|해|한|할|함)"#
+    static let manPattern = #"(?:(\d+(?:\.\d+)?|[일이삼사오육칠팔구])\s*|(?<![가-힣])|(?<=[한딱약총]))만\s*(?:(\d+|[일이삼사오육칠팔구])\s*천|(\d{4}))?\s*원(?!하|해|한|할|함)"#
     static let cheonPattern = #"(\d+|[일이삼사오육칠팔구])\s*천\s*원"#
     static let wonPattern = #"(\d{1,3}(?:,\d{3})+|\d{4,6})\s*원"#
     /// 메뉴를 말하면 이름이나 업종에 이 말이 들어 있는 곳만 찾는다.

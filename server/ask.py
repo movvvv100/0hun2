@@ -12,6 +12,7 @@ import json
 import re
 import threading
 import time
+import traceback
 from datetime import datetime, timedelta
 
 import agent
@@ -338,19 +339,39 @@ _answers_lock = threading.Lock()
 def ask(req, model=None, search=with_popups, now=None, sky_of=ranking.sky_of):
     """규칙이나 AI로 답한다. AI의 답은 3분 동안 기억한다. 시험(model이나 now를 넣은 때)에서는 기억하지 않는다."""
     if model is not None or now is not None or not isinstance(req, dict) or req.get("mode") == "fast":
-        return _ask(req, model, search, now, sky_of)
+        return _safely(req, model, search, now, sky_of)
     key = json.dumps(req, sort_keys=True, ensure_ascii=False)
     with _answers_lock:
         known = _answers.get(key)
     if known and time.monotonic() - known[0] < REMEMBER_S:
         return known[1]
-    answer = _ask(req, model, search, now, sky_of)
+    answer = _safely(req, model, search, now, sky_of)
     if answer["by"] == "ai":
         with _answers_lock:
             if len(_answers) > 200:
                 _answers.clear()
             _answers[key] = (time.monotonic(), answer)
     return answer
+
+
+def _safely(req, model, search, now, sky_of):
+    """생각하지 못한 오류가 나도 앱이 멈추지 않게 한다. 시험(now를 넣은 때)에서는 숨기지 않고 그대로 드러낸다."""
+    try:
+        return _ask(req, model, search, now, sky_of)
+    except (InvalidRequest, public_places.PlacesError):
+        raise
+    except Exception:
+        if now is not None:
+            raise
+        traceback.print_exc()
+        if req.get("mode") != "fast":                   # AI와 주고받다 생긴 오류면 규칙으로 답한다
+            return _safely({**req, "mode": "fast"}, None, search, None, sky_of)
+        if req.get("event") == "refresh":
+            raise
+        if req.get("before"):                           # 앞의 조건으로 다시 고르고, 화면의 목록은 그대로 두게 한다
+            again = _ask({**req, "text": "", "event": "refresh"}, None, search, None, sky_of)
+            return {**again, "hold": True, "note": "방금 말은 처리하지 못했어요. 조금 다르게 적어 주세요."}
+        return {**_ask({**req, "text": "근처"}, None, search, None, sky_of), "note": "방금 말은 처리하지 못해서 가까운 곳으로 골랐어요. ‘1시간 작업할 곳’처럼 적어 주세요."}
 
 
 def _ask(req, model, search, now, sky_of):
