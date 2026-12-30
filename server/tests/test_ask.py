@@ -183,6 +183,15 @@ class Ask(unittest.TestCase):
         r = ask.ask(check_demo.request(check_demo.DATE, check_demo.HONGDAE, None, "ai"), model=model, now=datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), sky_of=lambda *a: None)
         self.assertEqual(len((r["course"] or {"stops": []})["stops"]), 3, r["trace"])
 
+    def test_sentences_without_spaces(self):
+        import rules
+        now = datetime(2026, 12, 28, 14, 30)
+        for text, kind, left in (("점심은먹었으니구경할곳", "see", None), ("동생학원끝날때까지한시간때워야해", "any", 60), ("일이빨리끝나서두시간비었어", "any", 120), ("회식끝나고혼자커피ㅠㅠ", "coffee", None)):
+            c, _ = rules.read(rules.respace(text), ranking.conditions(), (), now)
+            self.assertEqual((c["kind"], c["max_minutes"]), (kind, left), text)
+        for text in ("여자친구랑 데이트 왔는데 예약한 곳이 닫았어", "부족한 시간", "리얼스터디카페용산역점 말고"):
+            self.assertEqual(rules.respace(text), text)
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다

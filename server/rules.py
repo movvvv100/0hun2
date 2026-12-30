@@ -65,6 +65,23 @@ WORDS = {"한": 1, "두": 2, "세": 3, "네": 4, **{w: i for i, w in enumerate("
 HOUR_NAMES = {w: i for i, w in enumerate("한 두 세 네 다섯 여섯 일곱 여덟 아홉 열 열한 열두".split(), 1)}
 
 
+CLAUSE = re.compile(r"((?:[었았했됐났샀왔갔봤썼졌렸쳤]|있|없|싶|좋|남)(?:어요|어서|어|는데|으니까?|으면|고|다|네|음)|까지|부터|말고|빼고|인데|는데|니까|전에|후에|뒤에|동안|먹고|보고|하고|마시고|끝나고|끝나서|[려나와해]서|에서|으로|하자|가자|먹자|쉬자|했으니|정도|쯤|랑|때)(?=[가-힣\d]{2}|밥$)")
+NOT_CLAUSE = re.compile(r"(보고)서|(때)문|(때)우|(때)울|(이?랑)이|(으로)도|(까지)[는도만]|(에서)[는도]")
+
+
+def respace(text):
+    """띄어쓰기 없이 길게 쓴 말을 마디에서 띄운다. "점심은먹었으니구경할곳" → "점심은먹었으니 구경할곳". 짧은 낱말은 그대로 둔다."""
+    def cut(m):
+        rest = m.string[m.start():m.end() + 1]
+        return m[1] if NOT_CLAUSE.match(rest) or NOT_CLAUSE.search(rest[-3:]) else m[1] + " "
+
+    text = re.sub(r"(?:\s|[.!~ㅠㅜㅋㅎ…^]|제발|플리즈)+$", "", text) or text
+    text = re.sub(r"(?<=[이유게지좀자에])(?=[두세네]\s*시간)|(?<=[가-힣]이)(?=한\s*시간)", " ", text)
+    out = [CLAUSE.sub(cut, w) if len(re.findall(r"[가-힣\d]", w)) >= 6 else w for w in text.split(" ")]
+    text = " ".join(out)
+    return re.sub(r"(?<=[가-힣])(?<![한능족요당분])(\d+\s*(?:시간|분|시|번))", r" \1", text) if any(len(w) >= 6 for w in text.split()) else text
+
+
 def digits(text):
     """"사십 분"은 40분, "다섯 시"는 5시로 바꾼다. "부족한 시간"이나 "네 시작"은 건드리지 않는다."""
     ten = lambda m: str((WORDS.get(m[1], 1) if m[1] else 1) * 10 + (WORDS[m[2]] if m[2] else 0)) + "분"

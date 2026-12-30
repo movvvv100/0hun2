@@ -137,7 +137,7 @@ def _validate(req):
     if here is not None and not (isinstance(here, dict) and number(here.get("lat")) and number(here.get("lon")) and isinstance(here.get("name"), str)
                                  and public_places.meters(req["lat"], req["lon"], here["lat"], here["lon"]) <= 5000):
         raise InvalidRequest("here는 출발점 5km 안의 {lat, lon, name}")
-    return {**req, "text": text.strip(), "event": event, "before": _read_before(before), "mode": req.get("mode", "ai"),
+    return {**req, "text": rules.respace(text.strip()), "event": event, "before": _read_before(before), "mode": req.get("mode", "ai"),
             "shown": [{"id": p["id"][:80], "name": p["name"][:80]} for p in shown], "spent_minutes": req.get("spent_minutes") or 0}
 
 
