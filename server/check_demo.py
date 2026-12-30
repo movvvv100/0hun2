@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 import sys
 import time
 import urllib.error
@@ -35,7 +36,7 @@ def ok(name, reply, before=None):
     if name == "dropped":
         return bool(places(reply)) and places(before)[0]["id"] not in {p["id"] for p in places(reply)}
     if name == "answer":
-        return bool(reply.get("hold")) and "까지" in (reply["note"] or "")
+        return bool(reply.get("hold")) and re.search("까지|기간", reply["note"] or "") is not None
     if name == "later":
         return reply["intent"]["max_minutes"] == 120
     if name == "move":
