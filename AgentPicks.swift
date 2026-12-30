@@ -132,6 +132,8 @@ final class AgentStore: ObservableObject {
     @Published private(set) var going: Going?
     /// 새로 물은 것에 답이 올 때마다 바뀐다. 목록을 맨 위로 올리는 데 쓴다.
     @Published private(set) var answerID = UUID()
+    /// 답을 받은 시각. 코스에서 몇 시에 도착하는지 셈하는 데 쓴다.
+    @Published private(set) var answeredAt = Date()
     /// 돌아와야 하는 시각. 다시 물을 때 남은 시간을 저절로 줄이는 데 쓴다.
     @Published private(set) var deadline: Date?
     /// 걸어가는 실제 길. Apple 지도에서 받지 못하면 nil
@@ -170,6 +172,14 @@ final class AgentStore: ObservableObject {
         here = nil
         stopGoing()
     }
+
+    #if DEBUG
+    /// 서버가 꺼졌을 때의 화면을 찍는 데 쓴다.
+    func showUnreachable() {
+        reset()
+        isUnreachable = true
+    }
+    #endif
 
     func retry() {
         guard let again, !isAsking else { return }
@@ -285,6 +295,7 @@ final class AgentStore: ObservableObject {
         deadlineMinutes = answer.intent.maxMinutes
         if answer.status != "unavailable" { stopGoing() }
         reply = answer
+        answeredAt = Date()
         if !answer.isFromAI { answerID = UUID() }
         appliedIntent = next
         appliedRadius = answer.radius
@@ -533,7 +544,12 @@ struct AgentPicksView: View {
 
     private func courseCard(_ course: AgentReply.Course) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("모두 \(VisitIntent.durationText(course.totalMinutes))").font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(.white).padding(.bottom, 10)
+            HStack(alignment: .firstTextBaseline) {
+                Text("모두 \(VisitIntent.durationText(course.totalMinutes))").font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(.white)
+                Spacer()
+                Text("지금 나서면").font(.system(size: 12)).foregroundStyle(muted)
+            }
+            .padding(.bottom, 10)
             ForEach(Array(course.stops.enumerated()), id: \.element.id) { index, stop in
                 HStack(alignment: .top, spacing: 11) {
                     VStack(spacing: 0) {
@@ -542,24 +558,42 @@ struct AgentPicksView: View {
                         Rectangle().fill(Color.teal.opacity(0.4)).frame(width: 2).frame(minHeight: 26)
                     }
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(stop.name).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
-                        Text(stop.reason).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85))
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(stop.name).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            clock(arrival(at: index, in: course))
+                        }
+                        Text(stop.reason).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                         facts(stop)
-                        links(stop)
+                        links(stop, canSkip: true)
                     }
-                    .padding(.bottom, 12)
+                    .padding(.top, 5).padding(.bottom, 10)
                     Spacer(minLength: 0)
                 }
             }
             HStack(spacing: 11) {
                 Image(systemName: "flag.checkered").font(.system(size: 13)).foregroundStyle(.white).frame(width: 30, height: 30).background(Color.white.opacity(0.14), in: Circle())
                 Text("\(originName)까지 걸어서 \(course.stops.last?.backMinutes ?? 0)분").font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85))
+                Spacer(minLength: 0)
+                clock(arrival(at: course.stops.count, in: course))
             }
             button("이 코스로 갈게요", isMain: true) { agent.go(on: course, from: origin) }.padding(.top, 12)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 17))
         .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.teal.opacity(0.6), lineWidth: 1))
+    }
+
+    /// 코스의 index번째 곳에 닿는 시각. 마지막 다음은 처음 자리로 돌아온 시각이다.
+    private func arrival(at index: Int, in course: AgentReply.Course) -> Date {
+        var minutes = 0
+        for stop in course.stops.prefix(index) { minutes += stop.walkMinutes + (stop.stayMinutes ?? 0) }
+        minutes += index < course.stops.count ? course.stops[index].walkMinutes : (course.stops.last?.backMinutes ?? 0)
+        return agent.answeredAt.addingTimeInterval(Double(minutes) * 60)
+    }
+
+    private func clock(_ date: Date) -> some View {
+        Text(date.formatted(date: .omitted, time: .shortened)).font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(.teal).fixedSize()
     }
 
     /// 끝나는 날과 예약 안내. 팝업에만 있다.
@@ -570,22 +604,27 @@ struct AgentPicksView: View {
     }
 
     /// 가기 전에 직접 확인하는 곳
-    private func links(_ pick: AgentReply.Pick) -> some View {
-        HStack(spacing: 16) {
-            link("인스타 보기", MapLinks.instagram(name: pick.name))
-            link("네이버 지도", MapLinks.info(name: pick.name, address: pick.address))
+    private func links(_ pick: AgentReply.Pick, canSkip: Bool = false) -> some View {
+        HStack(spacing: 14) {
+            link("인스타", MapLinks.instagram(name: pick.name))
+            link("지도", MapLinks.info(name: pick.name, address: pick.address))
             if pick.isPopup { link("안내 글", pick.sourceURL) }
+            if canSkip { textButton("못 가요") { onEvent(.closed, pick.id) }.disabled(agent.isAsking) }
         }
     }
 
     @ViewBuilder
     private func link(_ title: String, _ url: URL?) -> some View {
         if let url {
-            Button { openURL(url) } label: {
-                Text(title).font(.system(size: 13, weight: .medium)).underline().foregroundStyle(Color.white.opacity(0.78)).frame(minHeight: 36).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            textButton(title) { openURL(url) }
         }
+    }
+
+    private func textButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13, weight: .medium)).underline().foregroundStyle(Color.white.opacity(0.78)).frame(minWidth: 30, minHeight: 34).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func pickCard(_ pick: AgentReply.Pick, number: Int, showsLabel: Bool = true) -> some View {
@@ -616,9 +655,7 @@ struct AgentPicksView: View {
     private func changesCard(_ changes: [String]) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("바뀐 상황에 맞춰 다시 골랐어요").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-            ForEach(changes, id: \.self) { change in
-                Text(change).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
-            }
+            Text(changes.joined(separator: "\n")).font(.system(size: 13)).lineSpacing(2).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.teal.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))

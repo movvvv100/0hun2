@@ -52,6 +52,7 @@ struct ContentView: View {
     @State private var isSearching = false
     @State private var isHolding = false
     @State private var showResults = false
+    @State private var isPanelExpanded = false
     @State private var selectedSituation: String? = nil
     @State private var tags: [PlaceTag] = []
     @State private var animationNow = Date().timeIntervalSinceReferenceDate
@@ -87,6 +88,7 @@ struct ContentView: View {
                 Spacer()
                 if showResults {
                     resultsPanel
+                        .layoutPriority(1)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 } else {
                     searchControl
@@ -123,7 +125,11 @@ struct ContentView: View {
         }
         .onChange(of: origin.version) { _, _ in resetForNewOrigin() }
         .onChange(of: agent.route) { _, route in if route != nil { focusMap() } }
-        .onChange(of: agent.answerID) { _, _ in if showResults { focusMap() } }
+        .onChange(of: agent.answerID) { _, _ in
+            guard showResults else { return }
+            isPanelExpanded = false       // 새로 고른 곳을 지도에서도 보게 한다
+            focusMap()
+        }
         .sheet(isPresented: $showPrompt) {
             VisitPromptSheet(context: $visitContext, intent: $intent, speech: speech, origin: origin) {
                 exploreNearby(quick: !visitContext.isEmpty)
@@ -213,10 +219,14 @@ struct ContentView: View {
                 .accessibilityLabel("출발점 \(origin.name), 눌러서 바꾸기")
             }
             Spacer()
-            VStack(alignment: .trailing, spacing: 4) {
-                Text("\(showResults ? visiblePlaces.count : collectedCount)곳 수집").font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: collectedCount)
-                ProgressView(value: max(0, min(1, Double(radius - 200) / 800))).tint(Color(red: 0.27, green: 0.82, blue: 0.76)).frame(width: 88)
-                Text("반경 \(radius)m / 1km").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+            if showResults {
+                answerStatus
+            } else {
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text("\(collectedCount)곳 수집").font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit().contentTransition(.numericText()).animation(.snappy(duration: 0.2), value: collectedCount)
+                    ProgressView(value: max(0, min(1, Double(radius - 200) / 800))).tint(Color(red: 0.27, green: 0.82, blue: 0.76)).frame(width: 88)
+                    Text("반경 \(radius)m / 1km").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                }
             }
             Button { showPrompt = true } label: {
                 Image(systemName: "bubble.left.and.bubble.right.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.teal).frame(width: 40, height: 40).background(.white.opacity(0.08), in: Circle())
@@ -228,13 +238,34 @@ struct ContentView: View {
         .padding(.horizontal, 12).padding(.top, 8)
     }
 
+    /// 결과를 보는 동안에는 모은 개수 대신 남은 시간을 보여 준다.
+    @ViewBuilder
+    private var answerStatus: some View {
+        if let deadline = agent.deadline {
+            TimelineView(.periodic(from: .now, by: 20)) { context in
+                let left = Int((deadline.timeIntervalSince(context.date) / 60).rounded(.up))
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(left > 0 ? "\(VisitIntent.durationText(left)) 남음" : "돌아갈 시간이에요").font(.system(size: 17, weight: .bold, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(left > 10 ? Color.white : Color.orange)
+                    Text("\(deadline.formatted(date: .omitted, time: .shortened))까지").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        } else if let count = agent.reply?.places.count, count > 0 {
+            VStack(alignment: .trailing, spacing: 4) {
+                Text("추천 \(count)곳").font(.system(size: 17, weight: .bold, design: .rounded))
+                Text("\(radius)m 안").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private var briefingPanel: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Circle().fill(Color.teal).frame(width: 7, height: 7).shadow(color: .teal, radius: 4)
                 Text("지금 조건").font(.system(size: 11, weight: .bold)).foregroundStyle(Color(red: 0.60, green: 0.93, blue: 0.88))
                 Spacer()
-                Text("눌러서 말하거나 적기").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                Text("눌러서 말하거나 적기").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
             }
             Text(briefingText).font(.system(size: 13, weight: .medium)).lineSpacing(3).foregroundStyle(.white.opacity(0.92)).fixedSize(horizontal: false, vertical: true)
         }
@@ -290,7 +321,7 @@ struct ContentView: View {
                     ForEach(PlaceKind.allCases, id: \.self) { kind in
                         let count = tags.filter { $0.place.kind == kind && $0.phase == .done }.count
                         if count > 0 {
-                            Text("\(kind.title) \(count)").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 8).padding(.vertical, 5).background(Color.white.opacity(0.08), in: Capsule())
+                            Text("\(kind.title) \(count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white.opacity(0.9)).padding(.horizontal, 8).padding(.vertical, 5).background(Color.white.opacity(0.08), in: Capsule())
                         }
                     }
                 }
@@ -386,7 +417,11 @@ struct ContentView: View {
         }
         await wait(9)
         search("여자친구랑 데이트 왔는데 예약했던 장소가 문을 닫아서 3시간 정도 둘러볼 곳 알려줘 애니 캐릭터 좋아해 팝업 추천 좀")
-        await settle(12)
+        await settle(9)
+        isPanelExpanded = true
+        await wait(7)
+        isPanelExpanded = false
+        await wait(3)
         ask(AgentStore.Question(event: .closed, isFollowUp: true))
         await settle()
         if let course = agent.reply?.course { agent.go(on: course, from: origin.coordinate) }
@@ -403,6 +438,8 @@ struct ContentView: View {
         await settle()
         search("콘센트 있는 카페")
         await settle()
+        agent.showUnreachable()
+        await wait(6)
         visitContext = ""
         showPrompt = true
     }
@@ -574,7 +611,7 @@ struct ContentView: View {
         guard !rect.isNull else { return }
         let screen = UIScreen.main.bounds.size
         let top = 150.0
-        let bottom = max(top + 120, Double(screen.height) - 590)      // 결과 창이 시작하는 높이
+        let bottom = max(top + 120, Double(screen.height) - 250 - Double(CollectedPlacesView.listHeight))      // 결과 창이 시작하는 높이
         let smallest = 250 * MKMapPointsPerMeterAtLatitude(origin.coordinate.latitude)
         // 화면 1포인트에 지도 몇 칸을 담을지
         let scale = max(max(rect.width, smallest) / (Double(screen.width) - 110), max(rect.height, smallest * 0.4) / (bottom - top - 70))
@@ -611,12 +648,14 @@ struct ContentView: View {
             },
             onClose: {
                 showResults = false
+                isPanelExpanded = false
                 agent.reset()
                 radius = 200
                 collectedCount = 0
                 rebuildTags()
                 updateMapCamera(for: 200)
-            }
+            },
+            isExpanded: $isPanelExpanded
         )
     }
 

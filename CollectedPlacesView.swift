@@ -25,13 +25,30 @@ struct CollectedPlacesView: View {
 
     @Environment(\.openURL) private var openURL
     @State private var limit = 6
+    @Binding var isExpanded: Bool
+
+    /// 접었을 때 목록 높이. 작은 아이폰에서는 지도가 보이도록 줄인다.
+    static var listHeight: CGFloat { min(340, UIScreen.main.bounds.height * 0.39) }
+    /// 펼치면 위쪽 막대 바로 아래까지 올라온다.
+    static var fullListHeight: CGFloat { max(listHeight, UIScreen.main.bounds.height - 420) }
 
     private let muted = Color.white.opacity(0.66)
 
     var body: some View {
         VStack(spacing: 0) {
-            Capsule().fill(Color.white.opacity(0.25)).frame(width: 38, height: 5).padding(.top, 10).padding(.bottom, 12)
-            titleBar
+            VStack(spacing: 0) {
+                Capsule().fill(Color.white.opacity(0.3)).frame(width: 38, height: 5).padding(.top, 10).padding(.bottom, 12)
+                    .frame(maxWidth: .infinity).contentShape(Rectangle())
+                    .onTapGesture { isExpanded.toggle() }
+                    .accessibilityElement().accessibilityAddTraits(.isButton).accessibilityLabel(isExpanded ? "결과 접기" : "결과 펼치기")
+                    .accessibilityAction { isExpanded.toggle() }
+                titleBar
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                if drag.translation.height < -24 { isExpanded = true }
+                if drag.translation.height > 24 { isExpanded = false }
+            })
             ScrollViewReader { scroller in
             ScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 10) {
@@ -58,15 +75,17 @@ struct CollectedPlacesView: View {
                         }
                         if !places.isEmpty { unverifiedNotice }
                     }
+                    #if DEBUG
                     Button(action: onShowEngineDemo) {
                         Text("검증된 정보로 추천하는 화면 미리보기 (가상 장소)").font(.system(size: 12, weight: .medium)).foregroundStyle(muted)
                             .frame(maxWidth: .infinity).frame(height: 40)
                     }
                     .buttonStyle(.plain)
+                    #endif
                 }
                 .padding(.horizontal, 20).padding(.bottom, 22)
             }
-            .frame(maxHeight: 340)
+            .frame(maxHeight: isExpanded ? Self.fullListHeight : Self.listHeight)
             .onChange(of: agent.answerID) { _, _ in withAnimation { scroller.scrollTo("top", anchor: .top) } }
             }
             if agent.reply != nil || agent.going != nil {
@@ -74,7 +93,10 @@ struct CollectedPlacesView: View {
                 SituationBar(agent: agent, speech: speech, onEvent: onEvent, onSay: onSay)
             }
         }
-        .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28))
+        .background {
+            UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28).fill(.regularMaterial).ignoresSafeArea(edges: .bottom)
+        }
+        .animation(.spring(response: 0.38, dampingFraction: 0.9), value: isExpanded)
         .shadow(color: .black.opacity(0.12), radius: 22, y: -8)
     }
 
