@@ -839,7 +839,7 @@ def _answered(reply, r, places, at, c, now, sky, home):
     elif topic == "unknown":
         say = f"그건 {unknown}"
     elif topic == "walk":
-        say = f"출발점에서 ‘{name}’까지 걸어서 {p['walk_minutes']}분쯤 걸려요."
+        say = f"{'지금 계신 곳에서' if r.get('here') else '출발점에서'} ‘{name}’까지 걸어서 {p['walk_minutes']}분쯤 걸려요."
     elif topic == "stay":
         say = f"‘{name}’에서는 {length(p['stay_minutes'])}쯤 있을 수 있어요." if p["stay_minutes"] else f"남은 시간을 적어 주시면 ‘{name}’에 얼마나 있을 수 있는지 계산해 드려요. ‘1시간 남았어’처럼요."
     elif topic == "where":
