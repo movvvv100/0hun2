@@ -551,12 +551,16 @@ struct AgentPicksView: View {
 
     private func courseCard(_ course: AgentReply.Course) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack {
                 Text("모두 \(VisitIntent.durationText(course.totalMinutes))").font(.system(size: 18, weight: .bold, design: .rounded)).foregroundStyle(.white)
                 Spacer()
-                Text("지금 나서면").font(.system(size: 12)).foregroundStyle(muted)
+                Button { agent.go(on: course, from: origin) } label: {
+                    Text("이 코스로 갈게요").font(.system(size: 13, weight: .bold)).foregroundStyle(.black)
+                        .padding(.horizontal, 16).frame(height: 38).background(Color.teal, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.bottom, 10)
+            .padding(.bottom, 8)
             ForEach(Array(course.stops.enumerated()), id: \.element.id) { index, stop in
                 HStack(alignment: .top, spacing: 11) {
                     VStack(spacing: 0) {
@@ -574,8 +578,7 @@ struct AgentPicksView: View {
                         facts(stop)
                         links(stop, canSkip: true)
                     }
-                    .padding(.top, 5).padding(.bottom, 10)
-                    Spacer(minLength: 0)
+                    .padding(.top, 5).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             HStack(spacing: 11) {
@@ -584,7 +587,6 @@ struct AgentPicksView: View {
                 Spacer(minLength: 0)
                 clock(arrival(at: course.stops.count, in: course))
             }
-            button("이 코스로 갈게요", isMain: true) { agent.go(on: course, from: origin) }.padding(.top, 12)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 17))
@@ -808,7 +810,7 @@ struct SituationBar: View {
             isListening = false
             send()
         }
-        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 18)
+        .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 8)
     }
 
     private var canSend: Bool { !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !agent.isAsking }

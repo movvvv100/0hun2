@@ -77,6 +77,17 @@ class Ask(unittest.TestCase):
             self.assertEqual([c for c in checks if not check_demo.ok(c, r, before)], [], title)
             before = r
 
+    def test_closed_stop_leaves_the_rest(self):
+        import check_demo
+        now = datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST)
+        for at in (check_demo.HONGDAE, check_demo.YONGSAN, (37.5446, 127.0559)):
+            first = ask.ask(check_demo.request(check_demo.DATE, at, None, "fast"), now=now, sky_of=lambda *a: None)
+            stops = [p["id"] for p in first["course"]["stops"]]
+            for gone in stops:
+                r = ask.ask({**check_demo.request("", at, first, "fast"), "event": "closed", "target": gone}, now=now, sky_of=lambda *a: None)
+                self.assertEqual(len(set(stops) - {gone} - {p["id"] for p in r["course"]["stops"]}), 0, (stops, gone))
+                self.assertNotIn(gone, [p["id"] for p in r["course"]["stops"]])
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다

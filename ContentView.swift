@@ -611,7 +611,7 @@ struct ContentView: View {
         guard !rect.isNull else { return }
         let screen = UIScreen.main.bounds.size
         let top = 150.0
-        let bottom = max(top + 120, Double(screen.height) - 250 - Double(CollectedPlacesView.listHeight))      // 결과 창이 시작하는 높이
+        let bottom = max(top + 120, Double(screen.height) - 240 - Double(CollectedPlacesView.listHeight))      // 결과 창이 시작하는 높이
         let smallest = 250 * MKMapPointsPerMeterAtLatitude(origin.coordinate.latitude)
         // 화면 1포인트에 지도 몇 칸을 담을지
         let scale = max(max(rect.width, smallest) / (Double(screen.width) - 110), max(rect.height, smallest * 0.4) / (bottom - top - 70))
@@ -1101,8 +1101,8 @@ private struct VisitPromptSheet: View {
 
     private func settingChip(_ title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(Color.white.opacity(0.6))
+            Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.white).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(10)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))

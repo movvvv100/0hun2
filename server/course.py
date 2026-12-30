@@ -45,8 +45,8 @@ def _side(places, lat, lon, c, kind, keywords, now, sky, home):
     return top
 
 
-def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3):
-    """[{id, stops: [첫 곳, 다음 곳, ...], total_minutes}]. 서로 다른 가게로 된 코스를 좋은 순서로 돌려준다."""
+def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3, keep=()):
+    """[{id, stops: [첫 곳, 다음 곳, ...], total_minutes}]. 서로 다른 가게로 된 코스를 좋은 순서로 돌려준다. keep은 되도록 남겨 둘 곳의 id"""
     sides, most = [], 25 if len(kinds) == 2 else 12
     target = "see" if "see" in kinds and c["keywords"][:1] and c["keywords"][0] in SEE_WORDS else kinds[0]        # 찾는 말이 가리키는 곳
     used, later = False, now
@@ -67,7 +67,7 @@ def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3):
     roomy = len(kinds) > 2 and (c["max_minutes"] or 180) >= 150 and c["radius_m"] > 500        # 오래 다닐 때는 10분쯤 걷는 것보다 볼 것이 중요하다
     found = []
     for combo in itertools.product(*sides):
-        if len({p["id"] for p in combo}) < len(combo) or len({p["name"] for p in combo}) < len(combo):
+        if len({p["id"] for p in combo}) < len(combo) or len({p["name"][:3] if p["kind"] != "popup" else p["name"] for p in combo}) < len(combo):         # 같은 체인 두 곳도 뺀다
             continue
         legs = [combo[0]["walk_minutes"]] + [walk_minutes(public_places.meters(a["lat"], a["lon"], b["lat"], b["lon"])) for a, b in zip(combo, combo[1:])]
         walking = sum(legs) + combo[-1]["back_minutes"]
@@ -91,6 +91,7 @@ def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3):
             if len(kinds) > 2:          # 시간이 넉넉하면 조금 걷더라도 볼 것이 있는 곳으로
                 score += sum(0.15 if p["kind"] == "popup" or p.get("category") in ("박물관", "미술관", "갤러리") else -0.1 if p["kind"] == "park" else 0 for p in sights)
             score -= 0.3 * (len(sights) - len({p["kind"] if p["kind"] != "culture" else p.get("category") for p in sights})) if sights and sights[0]["kind"] != "popup" else 0      # 서점 두 곳, 같은 거리 두 곳은 지루하다
+            score += 0.25 * sum(p["id"] in keep for p in combo)          # 한 곳만 못 가면 나머지는 그대로 두는 편이 덜 헷갈린다
             found.append((-score, tuple(p["id"] for p in combo), stops, walking + sum(stays) + BUFFER))
     found.sort(key=lambda x: x[:2])
     courses, used = [], set()

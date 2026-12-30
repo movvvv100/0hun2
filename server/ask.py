@@ -212,7 +212,7 @@ def changes(before, after, shown, picks, spent=0, rain=False, here=None, indoor=
     elif before["kind"] != after["kind"]:
         out.append(f"{KIND_NAMES[before['kind']]} → {KIND_NAMES[after['kind']]}")
     if before["keywords"] != after["keywords"]:
-        out.append(f"‘{after['keywords'][0]}’ 찾기" if after["keywords"] else "메뉴 제한 풀기")
+        out.append(f"‘{after['keywords'][0]}’ 찾기" if after["keywords"] else "다른 구경거리도 함께 찾기" if before["kind"] == "see" or before["course"] else "메뉴 제한 풀기")
     if before["budget_krw"] != after["budget_krw"]:
         out.append(f"예산 {after['budget_krw']:,}원" if after["budget_krw"] is not None else "예산 제한 풀기")
     if more := [t for t in after["tastes"] if t not in before["tastes"]]:
@@ -470,9 +470,9 @@ def _ask(req, model, search, now, sky_of):
         state["c"] = c
         made = []
         if not event and read["keywords"] == ["팝업"] and "see" in kinds:       # 팝업을 찾는다고 했으면 AI가 빠뜨려도 팝업부터 본다
-            made = course.plan(places, lat, lon, {**c, "keywords": ["팝업"]}, kinds, now, sky, home)
+            made = course.plan(places, lat, lon, {**c, "keywords": ["팝업"]}, kinds, now, sky, home, keep=_stay_put(r, c))
             c["keywords"] = ["팝업"] if made else c["keywords"]
-        made = made or course.plan(places, lat, lon, c, c["course"], now, sky, home)
+        made = made or course.plan(places, lat, lon, c, c["course"], now, sky, home, keep=_stay_put(r, c))
         state["courses"].update({x["id"]: x for x in made})
         return {"count": len(made), "available_minutes": c["max_minutes"], "courses": [
             {"course_id": x["id"], "total_minutes": x["total_minutes"], "stops": [
@@ -562,13 +562,21 @@ def _no_sights(places, lat, lon):
 WORD = {"meal": "식사할", "coffee": "쉬어 갈", "see": "구경할", "work": "작업할"}
 
 
+def _stay_put(r, c):
+    """앞에서 보여 준 코스 중 그대로 두어도 되는 곳. 거리나 자리가 바뀌었으면 처음부터 다시 고른다."""
+    before = r["before"]
+    if not before or not before["course"] or before["radius_m"] != c["radius_m"] or r.get("here"):
+        return ()
+    return {p["id"] for p in r["shown"][:len(before["course"])]} - set(c["exclude_place_ids"])
+
+
 def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home):
     """AI 없이 고른다. 가까이에 없으면 거리만 한 단계씩 넓힌다. 시간, 예산, 메뉴는 마음대로 바꾸지 않는다."""
     if c["course"]:
         for size in range(len(c["course"]), 1, -1):         # 시간이 모자라면 뒤에서부터 한 곳씩 줄인다
             for words in ([c["keywords"], []] if c["keywords"] == ["팝업"] else [c["keywords"]]):
                 shorter = {**c, "course": c["course"][:size], "keywords": words}
-                made = course.plan(places, *at, shorter, shorter["course"], now, sky, home)
+                made = course.plan(places, *at, shorter, shorter["course"], now, sky, home, keep=_stay_put(r, c))
                 if made:
                     return _reply("ok", code, "rules", shorter, _besides(places, shorter, made[0], at, now, sky, home), trace, r, sky, raining, understood, made[0], _missing(c, shorter, at, now))
         if "see" in c["course"] and not c["keywords"] and _no_sights(places, *at):
