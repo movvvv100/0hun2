@@ -19,4 +19,18 @@ for i in $(seq 1 46); do
 done
 xcrun simctl spawn "$ID" log show --last 3m --predicate 'process == "LOCALMATE" AND messageType >= 16' --style compact 2>/dev/null | tail -60 > shots/app.log
 xcrun simctl spawn "$ID" launchctl list | grep -i localmate || echo "앱이 꺼졌음" | tee shots/CRASHED.txt
+# 홈 화면의 아이콘과, 화면이 가장 작은 아이폰에서 같은 순서의 앞부분
+xcrun simctl terminate "$ID" com.localmate.app; sleep 2
+xcrun simctl io "$ID" screenshot --type=jpeg shots/90_home.jpg >/dev/null 2>&1
+xcrun simctl shutdown "$ID"
+SMALL=$(xcrun simctl create small "iPhone SE (3rd generation)") || exit 0
+xcrun simctl boot "$SMALL"; xcrun simctl bootstatus "$SMALL" -b | tail -1
+xcrun simctl install "$SMALL" "$APP"
+xcrun simctl privacy "$SMALL" grant location com.localmate.app
+xcrun simctl location "$SMALL" set 37.5299,126.9648
+xcrun simctl launch "$SMALL" com.localmate.app -demo 1 -AppleLanguages "(ko)" -AppleLocale ko_KR
+for i in $(seq 1 26); do
+  xcrun simctl io "$SMALL" screenshot --type=jpeg "shots/small_$(printf %02d "$i").jpg" >/dev/null 2>&1
+  sleep 3
+done
 exit 0
