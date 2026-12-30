@@ -402,7 +402,7 @@ class Ask(unittest.TestCase):
         self.assertNotIn("나루토 SOMACO X-MARKET", names(d(year=2027, month=1, day=1)))
         self.assertNotIn("슈가슈가룬 팝업", names(d(day=28)))
         for p in events.load():
-            self.assertTrue(p["source"].startswith("http") and p["category"] and set(p["tags"]), p["name"])
+            self.assertTrue(p["source"].startswith("http") and p["category"] and set(p["tags"]) <= set(events.TASTES), p["name"])
 
     def test_ai_must_plan_when_course_is_wanted(self):
         shops, seen = [self.CAFE, *events.near(37.5572, 126.9245)], []
