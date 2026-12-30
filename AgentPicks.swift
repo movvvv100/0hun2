@@ -486,6 +486,7 @@ enum MapLinks {
 struct AgentPicksView: View {
     @ObservedObject var agent: AgentStore
     let onEvent: (SituationEvent, String?) -> Void
+    let onSay: (String) -> Void
     let origin: CLLocationCoordinate2D
     let originName: String
 
@@ -498,21 +499,58 @@ struct AgentPicksView: View {
                 goingCard(going)
             } else {
                 if agent.isAsking { progress("상황에 맞는 곳을 고르고 있어요") }
-                if let reply = agent.reply { picksSection(reply) }
+                if let reply = agent.reply {
+                    VStack(alignment: .leading, spacing: 10) { picksSection(reply) }
+                        .opacity(agent.isAsking ? 0.45 : 1)          // 새로 고르는 동안 앞의 답은 흐리게
+                }
                 if agent.isUnreachable {
                     hint("추천 서버에 연결하지 못했어요. 서버가 켜져 있고 같은 와이파이인지 확인해 주세요. 그동안 아래 목록에서 고를 수 있어요.")
                     button("다시 연결하기", isMain: true) { agent.retry() }
                 }
             }
         }
+        .animation(nil, value: agent.isAsking)          // 글자가 겹쳐 보이지 않게 바로 바꾼다
     }
 
     // MARK: - 추천
+
+    /// 서버가 기억하고 있는 조건. 누르면 그 조건을 푸는 말을 대신 보낸다.
+    private func remembered(_ intent: AgentReply.Intent) -> [(label: String, say: String)] {
+        var out = (intent.avoid ?? []).map { (label: "\($0) 빼기", say: "\($0)도 괜찮아") }
+        if let budget = intent.budgetKrw { out.append((label: "\(budget.formatted())원", say: "예산은 상관없어")) }
+        if let menu = intent.keywords.first, isSinglePlace(intent) { out.append((label: "\(menu) 찾기", say: "메뉴는 상관없어")) }
+        return out
+    }
+
+    /// 코스에서는 찾는 말이 여러 곳에 걸쳐 있어 따로 풀지 않는다.
+    private func isSinglePlace(_ intent: AgentReply.Intent) -> Bool { intent.course == nil }
+
+    @ViewBuilder
+    private func rememberedRow(_ intent: AgentReply.Intent) -> some View {
+        let items = remembered(intent)
+        if !items.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(items, id: \.label) { item in
+                        Button { onSay(item.say) } label: {
+                            HStack(spacing: 5) {
+                                Text(item.label).font(.system(size: 12, weight: .semibold))
+                                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(muted)
+                            }
+                            .foregroundStyle(.white).padding(.horizontal, 12).frame(height: 32).background(Color.white.opacity(0.10), in: Capsule())
+                        }
+                        .buttonStyle(.plain).disabled(agent.isAsking).accessibilityLabel("\(item.label) 조건 풀기")
+                    }
+                }
+            }
+        }
+    }
 
     @ViewBuilder
     private func picksSection(_ reply: AgentReply) -> some View {
         if !reply.changes.isEmpty { changesCard(reply.changes) }
         if let note = reply.note { hint(note) }
+        rememberedRow(reply.intent)
         if reply.status == "unavailable" {
             hint(reply.messageCode == "STILL_LOADING" ? "이 동네 가게 목록을 아직 받고 있어요. 잠시 뒤 다시 눌러 주세요." : "가게 목록을 불러오지 못했어요. Mac의 서버 화면을 확인해 주세요.")
         } else if let course = reply.course {
