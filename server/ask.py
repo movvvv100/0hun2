@@ -415,7 +415,7 @@ def _ask(req, model, search, now, sky_of):
         understood, r["say"] = True, beyond[0]
         if beyond[1] is None:
             return _reply("empty", "NOT_COVERED", "rules", read, [], [], r)
-        read["kind"] = beyond[1]
+        read["kind"] = "coffee" if beyond[1] == "meal" and rules.kind(text) == "coffee" else beyond[1]
         if re.search("비건|채식", text) and not read["keywords"]:       # 고깃집을 내놓지 않는다
             read["keywords"] = ["비건", "채식", "샐러드", "두부", "비빔", "인도"]
     elif not understood and r["before"] and re.search(rules.THANKS, text):

@@ -94,7 +94,8 @@ class Ask(unittest.TestCase):
         now, at = datetime(2027, 1, 5, 12, 30, tzinfo=ask.KST), check_demo.HONGDAE
         go = lambda text, before=None: ask.ask(check_demo.request(text, at, before, "fast"), now=now, sky_of=lambda *a: None)
         for text, names in (("해산물 못 먹어 밥 먹을 곳", ["해산물"]), ("회 싫어 저녁 먹을 데", ["해산물"]), ("돼지고기 안 먹어 점심", ["돼지고기"]), ("새우 알레르기 있어 점심", ["해산물"]),
-                            ("고기 말고 가벼운 거", ["고기"]), ("매운 거 못 먹어 점심", ["매운 음식"]), ("비건 식당", ["고기", "해산물"])):
+                            ("고기 말고 가벼운 거", ["고기"]), ("매운 거 못 먹어 점심", ["매운 음식"]), ("비건 식당", ["고기", "해산물"]),
+                            ("치킨이나 피자 말고", ["닭고기", "피자"]), ("고기랑 회 빼고 점심", ["고기", "해산물"]), ("아무거나 해산물만 아니면 돼", ["해산물"]), ("임산부라 날것 못 먹어", ["해산물"])):
             r = go(text)
             self.assertEqual((r["intent"]["avoid"], r["intent"]["kind"]), (names, "meal"), text)
             self.assertTrue(r["picks"] or "비건" in text, text)

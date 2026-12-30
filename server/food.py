@@ -14,7 +14,7 @@ BEEF = r"소고기|쇠고기|한우|갈비|스테이크|육회|등심|안심|차
 HEN = r"닭|치킨|통닭|삼계|오리"
 # 이름: (말에서 찾을 말, 빼야 할 업종이나 가게 이름)
 FOODS = {
-    "해산물": (r"해산물|해물|생선|날생선|물고기|새우|조개|오징어|갑각류|어패류|굴|(?<![가-힣])회|(?<![가-힣])게|비린\s*(?:거|것|음식)", SEA),
+    "해산물": (r"해산물|해물|생선|날생선|날것|날\s*음식|회덮밥|물고기|새우|조개|오징어|갑각류|어패류|굴|(?<![가-힣])회|(?<![가-힣])게|비린\s*(?:거|것|음식)", SEA),
     "초밥": (r"초밥|스시", r"초밥|스시"),
     "돼지고기": (r"돼지\s*고기|돼지|삼겹살", PORK),
     "소고기": (r"소고기|쇠고기|한우", BEEF),
@@ -52,19 +52,24 @@ OUT_AGAIN = r"비\s*(?:는|가|도)?\s*(?:다\s*)?그[쳤치]|(?:밖|야외|바�
 # 먹으면 탈이 나거나 믿음 때문에 못 먹을 수 있는 것. 재료를 직접 확인하라고 말한다.
 ALLERGY = {"해산물", "초밥", "돼지고기", "소고기", "닭고기", "고기", "밀가루", "매운 음식"}
 CANNOT = r"못\s*먹(?!었|어\s*봤|은\s*지)|안\s*먹(?!었|어\s*봤|은\s*지)|(?:에\s*)?알레르기|(?:에\s*)?알러지|(?:이|가)?\s*(?:몸에\s*)?안\s*(?:맞|받)"
-DISLIKE = r"말고|빼고|빼\s*줘|제외|싫|별로|질렸|물렸|안\s*(?:좋아|땡|당)|안\s*돼"
+DISLIKE = r"말고|빼고|빼\s*줘|제외|싫|별로(?!\s*안\s*(?:먹|마))|아니면|아닌|질렸|물렸|안\s*(?:좋아|땡|당)|안\s*돼"
+
+
+TALK = {**{n: said for n, (said, _) in (*FOODS.items(), *PLACES.items())}, **BRANDS, **TASTES, CHAIN: CHAIN_SAID}
+_ITEM = "(?:" + "|".join(f"(?:{said})" for said in TALK.values()) + ")"
+_LINK = r"(?:집|류|가게|음식)?(?:\s*(?:이랑|랑|이나|나|하고|와|과|이든|든|도|,|/)\s*|\s+)"
+# "치킨이나 피자 말고", "고기랑 회 빼고", "해산물만 아니면"
+_NO = re.compile(rf"(?<![가-힣])(?P<items>{_ITEM}(?:{_LINK}{_ITEM})*)(?:집|류|가게)?(?:만|은|는|을|를|이|가|도)?\s*(?:정말|진짜|좀|잘|아예|절대|다|둘\s*다)?\s*(?P<how>{CANNOT}|{DISLIKE})\S*")
 
 
 def avoided(text):
-    """(뺄 음식 이름들, 못 먹는다고 했는지, 그 말을 지운 문장)"""
+    """(뺄 것의 이름들, 못 먹는다고 했는지, 그 말을 지운 문장)"""
     names, strict, rest = [], False, text
-    talk = {**{n: said for n, (said, _) in (*FOODS.items(), *PLACES.items())}, **BRANDS, **TASTES, CHAIN: CHAIN_SAID}
-    for name, said in talk.items():
-        m = re.search(rf"(?<![가-힣])(?:{said})(?:이랑\s*\S+|랑\s*\S+)?(?:은|는|을|를|이|가|도|류)?\s*(?:정말|진짜|좀|잘|아예|절대)?\s*(?P<how>{CANNOT}|{DISLIKE})\S*", text)
-        if m:
-            names.append(name)
-            strict = strict or name in ALLERGY and re.match(CANNOT, m["how"]) is not None
-            rest = rest.replace(m[0], " ")
+    for m in _NO.finditer(text):
+        said = [n for n, pattern in TALK.items() if re.search(rf"(?<![가-힣])(?:{pattern})", m["items"])]
+        names += said
+        strict = strict or bool(ALLERGY & set(said)) and re.match(CANNOT, m["how"]) is not None
+        rest = rest.replace(m[0], " ")
     if re.search(r"비건|채식", text) and not re.search(r"(?:비건|채식)\S*\s*말고", text):
         names, strict = [*names, "고기", "해산물"], True
     if "할랄" in text:
