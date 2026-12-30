@@ -454,6 +454,13 @@ struct ContentView: View {
         await wait(6)
         visitContext = ""
         showPrompt = true
+        await wait(5)
+        showPrompt = false
+        await wait(2)
+        intent = VisitIntent()
+        visitContext = "약속이한시간미뤄졌어 해산물 못 먹는데 둘이 이만 원으로 간단히 한 끼"
+        IntentParser.apply(visitContext, to: &intent)
+        showPrompt = true
     }
     #endif
 
@@ -942,6 +949,7 @@ private struct VisitPromptSheet: View {
     @State private var regionQuery = ""
     @State private var edited = VisitIntent()
     @State private var understood = true
+    @State private var reading: AgentStore.Reading?
 
     private static let examples = ["예약한 식당이 문을 닫았어, 근처 파스타집", "기차 전까지 1시간 반 작업할 곳", "애니 좋아해, 지금 열린 팝업 보여줘"]
     private let times = VisitIntent.timeChoices
@@ -982,8 +990,8 @@ private struct VisitPromptSheet: View {
 
                         VStack(alignment: .leading, spacing: 5) {
                             Text("이렇게 이해했어요").font(.system(size: 13, weight: .bold))
-                            Text(edited.summary).font(.system(size: 15, weight: .semibold)).foregroundStyle(.teal)
-                            if !draft.isEmpty && !understood {
+                            Text(readingText).font(.system(size: 15, weight: .semibold)).foregroundStyle(.teal).fixedSize(horizontal: false, vertical: true)
+                            if !draft.isEmpty && !(reading?.understood ?? understood) {
                                 Text("적은 그대로 찾아볼게요. 시간이나 목적을 아래에서 골라 두면 더 잘 맞아요.").font(.system(size: 12)).foregroundStyle(.secondary)
                             }
                         }
@@ -1040,9 +1048,25 @@ private struct VisitPromptSheet: View {
                 understood = IntentParser.apply(new, to: &next)
                 if understood { edited = next }
             }
+            .task(id: draft) {
+                let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else { reading = nil; return }
+                try? await Task.sleep(for: .milliseconds(300))          // 글자마다 묻지 않는다
+                guard !Task.isCancelled else { return }
+                let answer = await AgentStore.read(text)
+                if !Task.isCancelled { reading = answer }
+            }
             .onDisappear { if speech.isRecording { speech.stopRecording() } }
             .onChange(of: speech.transcript) { _, latest in if speech.isRecording { draft = latest } }
         }
+    }
+
+    /// 아래에서 직접 고른 것이 있으면 그것을, 아니면 서버가 이해한 것을 보여 준다.
+    private var readingText: String {
+        var parsed = VisitIntent()
+        IntentParser.apply(draft, to: &parsed)
+        if let reading, reading.understood, !draft.isEmpty, edited == parsed { return reading.summary }
+        return edited.summary
     }
 
     /// 적는 칸과 말하기 버튼

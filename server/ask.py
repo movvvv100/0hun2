@@ -189,6 +189,31 @@ def length(minutes):
     return f"{minutes}분" if minutes < 60 else f"{minutes // 60}시간" + (f" {minutes % 60}분" if minutes % 60 else "")
 
 
+def understand(text):
+    """적는 동안 보여 줄 한 줄: 무엇으로 이해했는지. 가게는 찾지 않고 AI도 부르지 않는다."""
+    r = _ask({"text": text, "lat": 37.5299, "lon": 126.9648, "fixed_minutes": None, "fixed_kind": None, "mode": "fast"}, None, None, datetime.now(KST), lambda *a: None)
+    c, parts = r["intent"], []
+    if c["max_minutes"]:
+        parts.append(length(c["max_minutes"]))
+    if c["course"]:
+        parts.append(" → ".join(KIND_NAMES[k] for k in c["course"]) + " 코스")
+    elif c["kind"] != "any":
+        parts.append(KIND_NAMES[c["kind"]])
+    if c["keywords"]:
+        parts.append(f"{c['keywords'][0]} 찾기")
+    parts += [f"{t} 취향" for t in c["tastes"]]
+    if c["budget_krw"]:
+        parts.append(f"한 사람 {c['budget_krw']:,}원")
+    if c["quiet"]:
+        parts.append("조용한 곳")
+    if r["radius"] != 1000:
+        parts.append(f"{r['radius']}m 안")
+    if c["excludes_cafe"]:
+        parts.append("카페 빼기")
+    parts += ["실내 위주" if a == food.OUTSIDE else f"{a} 빼기" for a in c["avoid"]]
+    return {"understood": bool(parts), "summary": " · ".join(parts)}
+
+
 def changes(before, after, shown, picks, spent=0, rain=False, here=None, indoor=False):
     """전과 달라진 것을 사람이 읽을 말로. 처음 묻는 것이면 빈 목록"""
     if before is None:
@@ -412,6 +437,8 @@ def _ask(req, model, search, now, sky_of):
         read["max_minutes"], read["min_minutes"] = r["fixed_minutes"], None
     if r["fixed_kind"]:
         read["kind"] = r["fixed_kind"]
+    if search is None:          # 읽기만 한다(understand)
+        return {"intent": read, "radius": read["radius_m"]}
     try:
         places, sky = [p for p in search(lat, lon) if p["kind"] != "popup" or events.is_on(p, now.date())], weather()
         if search is with_popups and public_places.is_partial(lat, lon):

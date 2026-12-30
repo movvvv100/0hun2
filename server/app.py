@@ -87,7 +87,8 @@ class Handler(BaseHTTPRequestHandler):
                             "places": [for_app(p, now, sky) for p in public_places.trim(places, lat, lon)]})
 
     def do_POST(self):
-        if urlsplit(self.path).path != "/v1/ask":
+        path = urlsplit(self.path).path
+        if path not in ("/v1/ask", "/v1/understand"):
             self.close_connection = True
             return self.reply(404, {"message_code": "NOT_FOUND"})
         started = time.monotonic()
@@ -96,7 +97,12 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 20_000:
                 self.close_connection = True        # 읽지 않은 내용이 다음 요청에 섞이지 않게 끊는다
                 raise ValueError
-            result = ask.ask(json.loads(self.rfile.read(size)))
+            sent = json.loads(self.rfile.read(size))
+            if path == "/v1/understand":
+                if not isinstance(sent, dict):
+                    raise ValueError
+                return self.reply(200, ask.understand(sent.get("text")))
+            result = ask.ask(sent)
         except ValueError:      # JSON 오류와 ask.InvalidRequest
             return self.reply(422, {"message_code": "INVALID_REQUEST"})
         steps = " → ".join(f"{t['tool']}({t['count']})" for t in result["trace"])

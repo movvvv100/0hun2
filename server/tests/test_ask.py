@@ -192,6 +192,15 @@ class Ask(unittest.TestCase):
         for text in ("여자친구랑 데이트 왔는데 예약한 곳이 닫았어", "부족한 시간", "리얼스터디카페용산역점 말고"):
             self.assertEqual(rules.respace(text), text)
 
+    def test_live_reading(self):
+        for text, said in (("1시간 반 작업할 곳", "1시간 30분 · 작업"), ("스타벅스 말고 카페", "카페 · 스타벅스 빼기"), ("데이트 3시간 코스 애니 좋아해", "애니 취향"), ("비 와 구경할 데", "실내 위주"), ("안녕", "")):
+            r = ask.understand(text)
+            self.assertIn(said, r["summary"], text)
+            self.assertEqual(r["understood"], bool(said), text)
+        for wrong in ("", None, 3, "가" * 301):
+            with self.assertRaises(ask.InvalidRequest):
+                ask.understand(wrong)
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다

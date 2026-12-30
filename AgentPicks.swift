@@ -442,6 +442,23 @@ final class AgentStore: ObservableObject {
         }
     }
 
+    struct Reading: Decodable {
+        let understood: Bool
+        let summary: String
+    }
+
+    /// 적는 동안 서버가 무엇으로 이해했는지 묻는다. 서버가 없으면 nil이고, 그때는 앱 안의 규칙이 대신한다.
+    static func read(_ text: String) async -> Reading? {
+        guard let base = ServerConfig.base else { return nil }
+        var request = URLRequest(url: base.appendingPathComponent("v1/understand"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONEncoder().encode(["text": text])
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return try? JSONDecoder().decode(Reading.self, from: data)
+    }
+
     private static func send(_ body: Body, timeout: TimeInterval) async -> AgentReply? {
         guard let base = ServerConfig.base else { return nil }
         var request = URLRequest(url: base.appendingPathComponent("v1/ask"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
