@@ -87,7 +87,7 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
             floor = 7 if quality.quick(p) and c["kind"] == "meal" else 10          # 버거·김밥은 포장해 나올 수 있다
             if stay < max(floor, (c["min_minutes"] or 0) // 2) or (need >= 60 and stay < need) or (need >= 40 and stay < 25):     # 뷔페·고깃집에 11분은 없는 것과 같다
                 continue
-            fit -= 0.4 if stay < need else 0
+            fit -= 0.4 if stay < need and floor == 10 else 0.1 if stay < need else 0          # 포장되는 곳은 짧아도 괜찮다
         score = 0.6 * fit + 0.4 * math.exp(-d / 600) - (1 if is_open is False else 0)
         found.append((-score, p["id"], {**p, "score": score, "distance": d, "walk_minutes": walk, "back_minutes": back, "stay_minutes": stay, "likely_closed": doubt, "wet": quality.is_wet(p, sky),
                                         "open": is_open, "hours_today": seen["today"] if seen else None}))

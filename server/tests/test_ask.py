@@ -183,6 +183,7 @@ class Ask(unittest.TestCase):
         self.assertEqual([food.avoided(x)[0] for x in ("한식 아니면 일식", "해산물만 아니면 돼")], [[], ["해산물"]])
         words = fast("한식 아니면 일식")["intent"]["keywords"]
         self.assertTrue({"한식", "일식"} <= set(words), words)
+        self.assertEqual(fast("햄버거 빨리 먹고 갈래 30분")["intent"]["keywords"], ["버거"])
         r = fast("저녁 6시부터 9시까지 구경")
         self.assertEqual(r["intent"]["max_minutes"], 180)
         self.assertIn("6시쯤 다시 찾으면", r["note"])
