@@ -167,7 +167,7 @@ def fits(p):
             cap("work", 0.55)
             cap("coffee", 0.8)
     elif kind == "restaurant":
-        if re.search("차백도|공차|밀크티|버블티|쥬씨|젤라또|젤라잇|요거트", name):       # 마실 것만 파는 곳이 밥집으로 신고돼 있다
+        if re.search("에스프레소|커피|로스터|차백도|공차|밀크티|버블티|쥬씨|젤라또|젤라잇|요거트", name):       # 마실 것만 파는 곳이 밥집으로 신고돼 있다
             cap("meal", 0.1)
             cap("any", 0.3)
         elif SNACK.search(name) and category == "그 외 기타 간이 음식점" or re.search("탕후루|솜사탕|핫도그|호두과자|꽈배기|고구마|츄러스|와플", name):

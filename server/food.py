@@ -70,7 +70,9 @@ def avoided(text):
         names += said
         strict = strict or bool(ALLERGY & set(said)) and re.match(CANNOT, m["how"]) is not None
         rest = rest.replace(m[0], " ")
-    if re.search(r"비건|채식", text) and not re.search(r"(?:비건|채식)\S*\s*말고", text):
+    if re.search(r"글루텐\s*(?:프리|없는|안)", text):
+        names, strict = [*names, "밀가루"], True
+    if re.search(r"비건|채식|채소만|야채만", text) and not re.search(r"(?:비건|채식)\S*\s*말고", text):
         names, strict = [*names, "고기", "해산물"], True
     if "할랄" in text:
         names, strict = [*names, "돼지고기"], True

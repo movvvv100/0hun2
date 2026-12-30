@@ -209,6 +209,11 @@ class Ask(unittest.TestCase):
                 before = r
                 focus = focus if focus in [p["id"] for p in check_demo.places(r)] else None
 
+    def test_diets(self):
+        import food
+        for text, want in (("글루텐프리", ["밀가루"]), ("채소만 먹어", ["고기", "해산물"]), ("할랄", ["돼지고기"]), ("비건 말고 고기", [])):
+            self.assertEqual([n for n in food.avoided(text)[0] if n in food.FOODS], want, text)
+
     def test_dear_places_are_fine(self):
         self.assertIsNone(fast("좀 비싼 데도 돼")["intent"]["budget_krw"])
         self.assertTrue(fast("너무 비싸")["intent"]["budget_krw"])

@@ -458,7 +458,7 @@ def _ask(req, model, search, now, sky_of):
         if beyond[1] is None:
             return _reply("empty", "NOT_COVERED", "rules", read, [], [], r)
         read["kind"] = "coffee" if beyond[1] == "meal" and rules.kind(text) == "coffee" else beyond[1]
-        if re.search("비건|채식", text) and (not read["keywords"] or set(read["keywords"]) <= set(start["keywords"])):       # 고깃집을 내놓지 않는다
+        if re.search("비건|채식|채소만|야채만", text) and (not read["keywords"] or set(read["keywords"]) <= set(start["keywords"])):       # 고깃집을 내놓지 않는다
             read["keywords"] = ["비건", "채식", "샐러드", "두부", "비빔", "인도"]
     elif not event and re.search(r"예약\s*(?:이\s*|을\s*)?(?:없|안\s*[하해했]|필요\s*없)", text):
         understood, r["say"] = True, "예약해야만 들어갈 수 있다고 확인된 곳은 빼고 보여 드려요."
