@@ -9,7 +9,7 @@ import unittest
 import urllib.request
 from http.server import ThreadingHTTPServer
 from unittest.mock import patch
-from test_ask import REQ, SHOPS, AT
+from test_ask import REQ, SHOPS, AT, find, pick
 import app
 import ask
 import ranking
@@ -57,6 +57,50 @@ class TimeMap(unittest.TestCase):
         with self.assertRaises(ask.InvalidRequest):
             time_map.preview(REQ, AT)
 
+    def test_walk_expansion_requires_a_choice(self):
+        # 0.0025도는 여기서 편도 6분이다. 한도 안의 장소와 별도 목록으로 받는다.
+        other = {**SHOPS[0], "id": "extra", "lat": REQ["lat"] + 0.0025}
+        self.rows.append(other)
+        self.conditions.update(kind="work", max_walk_minutes=5)
+        data = time_map.preview(self.req, AT)
+        self.assertEqual([p["id"] for p in data["extra"]], ["extra"])
+        self.assertNotIn("extra", [p["id"] for p in data["places"]])
+        request = {**self.req, "mode": "fast", "fixed_minutes": 40, "minimum_stay": 20}
+        self.assertEqual(time_map.preview(request, AT)["ids"], ["near"])
+        self.conditions.update(max_walk_minutes=6)
+        self.assertCountEqual(time_map.preview(request, AT)["ids"], ["near", "extra"])
+
+    def test_decision_stay_closing_and_invalid_input(self):
+        self.conditions.update(kind="work", max_walk_minutes=5)
+        request = {**self.req, "mode": "fast", "fixed_minutes": 30, "minimum_stay": 19}
+        # 왕복 4분 + 여유 7분을 뺀 19분. 마감까지 16분인 장소는 탈락한다.
+        self.assertEqual(time_map.preview(request, AT), {"by": "rules", "ids": ["near"]})
+        self.assertFalse(time_map.preview({**request, "minimum_stay": 20}, AT)["ids"])
+        for value in (-1, None, 1441, 1.5, True, "15"):
+            with self.assertRaises(ask.InvalidRequest):
+                time_map.preview({**request, "minimum_stay": value}, AT)
+        with self.assertRaises(ask.InvalidRequest):
+            time_map.preview({**request, "fixed_minutes": None}, AT)
+
+    def test_decision_agent_and_fallback(self):
+        self.conditions.update(kind="work", max_walk_minutes=5)
+        request = {**self.req, "mode": "ai", "fixed_minutes": 30, "minimum_stay": 19}
+        original = ask.ask
+        steps = iter([find(), pick("far"), pick("near")])
+
+        def run(payload, **kwargs):
+            self.assertEqual([p["id"] for p in kwargs["search"](0, 0)], ["near"])
+            return original(payload, model=lambda *_: next(steps, None), **kwargs)
+
+        with patch.object(ask, "ai_ready", return_value=True), patch.object(ask, "ask", side_effect=run):
+            self.assertEqual(time_map.preview(request, AT), {"by": "ai", "ids": ["near"]})
+        bad = {"by": "ai", "picks": [{"id": "invented"}, {"id": "closing"}]}
+        with patch.object(ask, "ai_ready", return_value=True), patch.object(ask, "ask", return_value=bad):
+            self.assertEqual(time_map.preview(request, AT), {"by": "rules", "ids": ["near"]})
+        with patch.object(ask, "ai_ready", return_value=False), patch.object(ask, "ask") as agent:
+            self.assertEqual(time_map.preview(request, AT), {"by": "rules", "ids": ["near"]})
+            agent.assert_not_called()
+
     @unittest.skipUnless(shutil.which("swift"), "Swift로 앱의 시간 계산 실행")
     def test_app_preview_and_timeline(self):
         source = (Path(__file__).resolve().parents[2] / "TimeVisuals.swift").read_text(encoding="utf-8")
@@ -68,6 +112,29 @@ let closing = map.places.first { $0.id == "closing" }!
 precondition(!map.available(closing.required - 1).contains { $0.id == closing.id })
 precondition(map.available(closing.required).contains { $0.id == closing.id })
 precondition(closing.stay(180, buffer: map.buffer) == closing.stayCap)
+let limited = TimeChoices(map, VisitWindow(minutes: 30, minimum: 19, walkLimit: 5))
+precondition(limited.eligible.map { $0.id } == ["near"])
+precondition(limited.alternatives.first?.window.minimum == 15)
+precondition(limited.alternatives.first?.count == 2)
+let advice = MapAdvice(by: "ai", ids: ["missing", "near", "closing"])
+precondition(advice.matches(in: limited.eligible).map { $0.id } == ["near"])
+precondition(StayBand(minutes: 14) == .short && StayBand(minutes: 15) == .medium)
+precondition(StayBand(minutes: 19) == .medium && StayBand(minutes: 20) == .long)
+let onlyClosing = TimeMapData(places: [closing], buffer: map.buffer, partial: false, extra: nil, aiReady: false)
+precondition(TimeChoices(onlyClosing, VisitWindow(minutes: 30, minimum: 20)).alternatives.allSatisfy { $0.window.minutes == 30 })
+for minutes in 1...90 {
+    for minimum in [0, 10, 15, 20, 30, 45] {
+        let selected = VisitWindow(minutes: minutes, minimum: minimum, walkLimit: 5)
+        let choices = TimeChoices(map, selected)
+        for option in choices.alternatives {
+            let changed = option.window
+            let differences = [changed.minutes != minutes, changed.minimum != minimum, changed.walkLimit != 5]
+            precondition(differences.filter { $0 }.count == 1)
+            precondition(option.count > choices.eligible.count)
+            precondition(TimeChoices(map, changed).eligible.count == option.count)
+        }
+    }
+}
 let one = Journey(legs: [(4, 15)], back: 4, budget: 30, buffer: map.buffer)!
 precondition(one.leave == 19 && one.reserve == 7)
 let trip = Journey(legs: [(5, 15), (2, 10)], back: 6, budget: 50, buffer: map.buffer)!
