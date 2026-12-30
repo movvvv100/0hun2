@@ -3,6 +3,7 @@ from datetime import timedelta
 
 import ask
 import events
+import hours
 import public_places
 import ranking
 
@@ -52,17 +53,20 @@ def preview(sent, now):
         seen.add(p["id"])
         walk, back = p["walk_minutes"], p["back_minutes"]
         target = extra if cap and max(walk, back) > cap else rows
-        target.append(_row(p, c))
+        target.append(_row(p, c, now))
     return {"places": rows, "extra": extra, "buffer": ranking.BUFFER,
             "partial": public_places.is_partial(*start), "ai_ready": ask.ai_ready()}
 
 
-def _row(p, conditions):
+def _row(p, conditions, at):
     walk, back = p["walk_minutes"], p["back_minutes"]
+    # 체류 상한은 총시간에도 영향을 받으므로 실제 영업 마감은 별도로 보낸다.
+    seen = hours.at_minute(p.get("hours"), at, walk) if p["open"] is True else None
+    until = seen.get("until") if seen else None
     return {"id": p["id"], "name": p["name"], "lat": p["lat"], "lon": p["lon"],
             "walk": walk, "back": back, "hours_known": p["open"] is True,
             "required": walk + back + ranking.BUFFER + ranking.minimum_stay(p, conditions),
-            "stay_cap": p["stay_minutes"]}
+            "stay_cap": p["stay_minutes"], "closes_in": walk + until if until is not None else None}
 
 
 def _eligible(places, conditions, minimum, now, sky, start, home):
@@ -88,7 +92,7 @@ def simulate(places, conditions, minimum, now, sky, start, home, target):
         pins = list(found.values())[:100]
         if target in found and all(p["id"] != target for p in pins):
             pins[-1] = found[target]
-        frames.append({"delay": delay, "count": len(found), "places": [_row(p, c) for p in pins]})
+        frames.append({"delay": delay, "count": len(found), "places": [_row(p, c, at) for p in pins]})
     return {"frames": frames, "minutes": total, "buffer": ranking.BUFFER,
             "ai_ready": ask.ai_ready(), "partial": public_places.is_partial(*start)}
 

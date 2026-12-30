@@ -151,6 +151,25 @@ class TimeMap(unittest.TestCase):
         self.assertEqual((frame["count"], len(frame["places"])), (112, 100))
         self.assertIn("x111", [p["id"] for p in frame["places"]])
 
+    def test_arrival_and_closing_are_separate_from_budget(self):
+        self.conditions.update(kind="work", max_walk_minutes=5)
+        frames = self.simulate(25, 10)["frames"]
+        first = {p["id"]: p for p in frames[0]["places"]}
+        self.assertEqual(first["closing"]["closes_in"], 18)
+        self.assertEqual(first["closing"]["stay_cap"], 14)
+        self.assertIsNone(first["near"]["closes_in"])
+        one_later = next(p for p in frames[1]["places"] if p["id"] == "closing")
+        self.assertEqual(one_later["closes_in"], 17)
+
+    def test_time_map_connects_to_simulator(self):
+        # SwiftUI가 없는 환경에서 누락된 진입점이 다시 배포되는 것을 방지한다.
+        source = (Path(__file__).resolve().parents[2] / "TimeVisuals.swift").read_text(encoding="utf-8")
+        controls = source.split("private func controls(", 1)[1].split("private var legend:", 1)[0]
+        self.assertIn('accessibilityIdentifier("timeMap.openSimulation")', controls)
+        self.assertIn("scenario = DepartureScenario(window: window, preferred: choice, deadline: deadline)", controls)
+        self.assertIn(".fullScreenCover(item: $scenario", source)
+        self.assertIn("DepartureSimulator(input: input, plan: plan)", source)
+
     @unittest.skipUnless(shutil.which("swift"), "Swift로 앱의 시간 계산 실행")
     def test_app_preview_and_timeline(self):
         source = (Path(__file__).resolve().parents[2] / "TimeVisuals.swift").read_text(encoding="utf-8")
@@ -205,6 +224,34 @@ precondition(forecast.warning?.contains("1분 뒤") == true)
 precondition(frames[0].first("closing")?.id == "closing")
 precondition(frames[0].backup(for: "near", advice: advice)?.id == "closing")
 precondition(frames[1].backup(for: "near", advice: advice) == nil)
+let clock = ReturnClock(deadline: demo.deadline)
+precondition(clock.label(at: Date(timeIntervalSince1970: 61)) == "28:59")
+precondition(clock.minutes(at: Date(timeIntervalSince1970: 1799)) == 1)
+precondition(clock.minutes(at: demo.deadline) == 0)
+precondition(clock.seconds(at: Date(timeIntervalSince1970: 1900)) == 0)
+let moving = DepartureForecast(frames: frames + [.init(delay: 2, count: 0, places: [])],
+                               minutes: 30, buffer: 7, aiReady: false, partial: false)
+let shifted = moving.advanced(to: 29)!
+precondition(shifted.minutes == 29 && shifted.frames.map { $0.delay } == [0,1])
+precondition(shifted.frames.map { $0.count } == [1,0])
+precondition(shifted.advanced(to: 28) == nil && moving.advanced(to: 0) == nil)
+func assess(_ p: TimeMapData.Place, _ delay: DelayAssumptions, _ route: WalkPair? = nil) -> VisitAssessment {
+    VisitAssessment(place: p, window: demo.window, buffer: map.buffer, route: route, delays: delay)
+}
+let normal = assess(near, DelayAssumptions())
+precondition(normal.fits && normal.usable == 19 && normal.margin == 4)
+let queue = assess(near, DelayAssumptions(order: true))
+precondition(!queue.fits && queue.usable == 14 && queue.margin == -1)
+let slow = assess(near, DelayAssumptions(slow: true), WalkPair(out: 4, back: 4))
+precondition(slow.out == 5 && slow.back == 5 && slow.margin == -2)
+let closingSoon = assess(closing, DelayAssumptions(detour: true))
+precondition(closingSoon.limitedByClosing && closingSoon.usable == 13 && closingSoon.margin == -2)
+let cap = assess(near, DelayAssumptions(), WalkPair(out: 1, back: 6))
+precondition(!cap.fits && cap.exceedsWalk && cap.margin == 1)
+let both = assess(near, DelayAssumptions(order: true, rain: true, detour: true))
+precondition(both.out == 8 && both.waiting == 5 && both.usable == 8)
+let exact = assess(near, DelayAssumptions(), WalkPair(out: 5, back: 3))
+precondition(exact.fits && exact.margin == 0)
 let one = Journey(legs: [(4, 15)], back: 4, budget: 30, buffer: map.buffer)!
 precondition(one.leave == 19 && one.reserve == 7)
 let trip = Journey(legs: [(5, 15), (2, 10)], back: 6, budget: 50, buffer: map.buffer)!
