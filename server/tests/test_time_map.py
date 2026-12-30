@@ -177,12 +177,19 @@ class TimeMap(unittest.TestCase):
 let decoder = JSONDecoder()
 decoder.keyDecodingStrategy = .convertFromSnakeCase
 let map = try decoder.decode(TimeMapData.self, from: FileHandle.standardInput.readDataToEndOfFile())
+let near = map.places.first { $0.id == "near" }!
 let closing = map.places.first { $0.id == "closing" }!
 precondition(!map.available(closing.required - 1).contains { $0.id == closing.id })
 precondition(map.available(closing.required).contains { $0.id == closing.id })
 precondition(closing.stay(180, buffer: map.buffer) == closing.stayCap)
 let limited = TimeChoices(map, VisitWindow(minutes: 30, minimum: 19, walkLimit: 5))
 precondition(limited.eligible.map { $0.id } == ["near"])
+precondition(limited.longestStay == 19)
+precondition(TimeChoices(map, VisitWindow(minutes: 18, minimum: 20)).longestStay == nil)
+let many = TimeMapData(places: Array(repeating: closing, count: 100) + [near],
+                       buffer: map.buffer, partial: false, extra: nil, aiReady: false)
+precondition(TimeChoices(many, VisitWindow(minutes: 30, minimum: 15)).longestStay == 19)
+precondition(TimeChoices(many, VisitWindow(minutes: 30, minimum: 15, walkLimit: 1)).longestStay == nil)
 precondition(limited.alternatives.first?.window.minimum == 15)
 precondition(limited.alternatives.first?.count == 2)
 let advice = MapAdvice(by: "ai", ids: ["missing", "near", "closing"])
@@ -204,7 +211,6 @@ for minutes in 1...90 {
         }
     }
 }
-let near = map.places.first { $0.id == "near" }!
 let demo = DepartureScenario(window: VisitWindow(minutes: 30, minimum: 15, walkLimit: 5),
                              preferred: near, deadline: Date(timeIntervalSince1970: 1800))
 precondition(demo.remaining(at: Date(timeIntervalSince1970: 300)) == 25)
@@ -221,6 +227,8 @@ let frames = [DepartureForecast.Frame(delay: 0, count: 2, places: [near,closing]
               DepartureForecast.Frame(delay: 1, count: 1, places: [near])]
 let forecast = DepartureForecast(frames: frames, minutes: 30, buffer: 7, aiReady: true, partial: false)
 precondition(forecast.warning?.contains("1분 뒤") == true)
+precondition(frames[0].fraction(of: 2) == 1 && frames[1].fraction(of: 2) == 0.5)
+precondition(DepartureForecast.Frame(delay: 2, count: 0, places: []).fraction(of: 0) == 0)
 precondition(frames[0].first("closing")?.id == "closing")
 precondition(frames[0].backup(for: "near", advice: advice)?.id == "closing")
 precondition(frames[1].backup(for: "near", advice: advice) == nil)
