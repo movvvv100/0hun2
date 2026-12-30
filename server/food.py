@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import re
 
+import events
+
 SEA = r"해산물|해물|수산|횟집|회/초밥|초밥|스시|물회|조개|대게|꽃게|게장|킹크랩|랍스터|장어|낙지|쭈꾸미|주꾸미|오징어|문어|새우|생선|굴국밥|굴보쌈|아구|아귀|복어|참치|연어|고등어|갈치|꼬막|짬뽕"
 PORK = r"돼지|돈육|삼겹|목살|족발|보쌈|제육|돈가스|돈까스|돈카츠|카츠|순대|감자탕|뼈해장|부대찌개|막창|곱창|돈수백|라멘|돈부리"
 BEEF = r"소고기|쇠고기|한우|갈비|스테이크|육회|등심|안심|차돌|규카츠|설렁탕|곰탕|곱창|막창|샤브|버거"
@@ -19,7 +21,7 @@ FOODS = {
     "닭고기": (r"닭\s*고기|닭|치킨", HEN),
     "고기": (r"고기|육류", rf"고기|양꼬치|{PORK}|{BEEF}|{HEN}"),
     "밀가루": (r"밀가루|밀|글루텐|분식", r"국수|라멘|우동|면\s*요리|냉면|파스타|피자|버거|빵|도넛|만두|분식|토스트|샌드위치|짜장|짬뽕|와플"),
-    "매운 음식": (r"매운\s*(?:거|것|음식)?|맵", r"마라|떡볶이|닭갈비|짬뽕|낙지|쭈꾸미|주꾸미|불닭|매운|매콤"),
+    "매운 음식": (r"매운\s*(?:거|것|음식|걸)?|맵", r"마라|떡볶이|닭갈비|짬뽕|낙지|쭈꾸미|주꾸미|불닭|매운|매콤"),
     "라멘": (r"라멘|라면", r"라멘|라면|일식 면"), "국밥": (r"국밥", r"국밥|해장|순대국"), "국수": (r"국수|칼국수|면", r"국수|냉면|라멘|우동|면\s*요리"),
     "돈가스": (r"돈가스|돈까스|카츠", r"돈가스|돈까스|카츠"), "피자": (r"피자", r"피자"), "파스타": (r"파스타", r"파스타"), "버거": (r"햄?버거", r"버거"),
     "마라": (r"마라탕?|훠궈", r"마라|훠궈"), "중국 음식": (r"중국집|중식|중국\s*음식|짜장\S*|짬뽕", r"중국|중화|반점|마라|훠궈"), "일본 음식": (r"일식|일본\s*음식", r"일식|스시|초밥|라멘|이자카야"),
@@ -43,7 +45,10 @@ BRANDS = {
 CHAIN = "체인점"
 CHAIN_SAID = r"프랜차이즈|프렌차이즈|체인점?|체인\s*(?:카페|커피|식당)"
 CHAIN_NAMES = "|".join(BRANDS.values()) + r"|폴\s*바셋|공차|던킨|뚜레쥬르|파리바게|크리스피|와플대학|두산카페|드롭탑|더벤티|매머드|KFC|쉐이크쉑|애슐리|빕스|아웃백|김밥천국|김가네|본죽|본도시락|한솥|놀부|이삭토스트|홍콩반점|역전우동|새마을식당|유가네|명륜진사|토끼정|순대실록|슬로우캘리|(?:직영|가맹|\d+호)점"
-LABELS = {*FOODS, *PLACES, *BRANDS, CHAIN}
+TASTES = {f"{name} 취향": said for name, (said, _) in events.TASTES.items()}         # "애니 말고"는 그 취향의 팝업을 뺀다
+OUTSIDE = "야외"          # 비가 오거나 실내를 찾는다고 했다. 여기서 막지 않고, ask.py가 날씨가 나쁠 때처럼 고른다
+LABELS = {*FOODS, *PLACES, *BRANDS, *TASTES, CHAIN, OUTSIDE}
+OUT_AGAIN = r"비\s*(?:는|가|도)?\s*(?:다\s*)?그[쳤치]|(?:밖|야외|바깥)(?:으로|도|에서|에|이)?\s*(?!.{0,4}(?:말고|싫|추))|산책|공원"
 # 먹으면 탈이 나거나 믿음 때문에 못 먹을 수 있는 것. 재료를 직접 확인하라고 말한다.
 ALLERGY = {"해산물", "초밥", "돼지고기", "소고기", "닭고기", "고기", "밀가루", "매운 음식"}
 CANNOT = r"못\s*먹(?!었|어\s*봤|은\s*지)|안\s*먹(?!었|어\s*봤|은\s*지)|(?:에\s*)?알레르기|(?:에\s*)?알러지|(?:이|가)?\s*(?:몸에\s*)?안\s*(?:맞|받)"
@@ -53,7 +58,7 @@ DISLIKE = r"말고|빼고|빼\s*줘|제외|싫|별로|질렸|물렸|안\s*(?:좋
 def avoided(text):
     """(뺄 음식 이름들, 못 먹는다고 했는지, 그 말을 지운 문장)"""
     names, strict, rest = [], False, text
-    talk = {**{n: said for n, (said, _) in (*FOODS.items(), *PLACES.items())}, **BRANDS, CHAIN: CHAIN_SAID}
+    talk = {**{n: said for n, (said, _) in (*FOODS.items(), *PLACES.items())}, **BRANDS, **TASTES, CHAIN: CHAIN_SAID}
     for name, said in talk.items():
         m = re.search(rf"(?<![가-힣])(?:{said})(?:이랑\s*\S+|랑\s*\S+)?(?:은|는|을|를|이|가|도|류)?\s*(?:정말|진짜|좀|잘|아예|절대)?\s*(?P<how>{CANNOT}|{DISLIKE})\S*", text)
         if m:
@@ -82,10 +87,13 @@ def blocker(names):
     kinds = re.compile("|".join(kinds)) if kinds else None
     brands = [BRANDS[n] for n in names if n in BRANDS] + ([CHAIN_NAMES] if CHAIN in names else [])
     brands = re.compile("|".join(brands)) if brands else None
+    tags = {n.removesuffix(" 취향") for n in names if n in TASTES}
 
     def blocked(p):
         category = p.get("category") or ""
         if p["kind"] in ("restaurant", "cafe", "bakery") and (sold and sold.search(f"{p['name']} {category}") or brands and brands.search(p["name"])):
+            return True
+        if tags and p["kind"] == "popup" and tags & set(events.tags_of(p)):
             return True
         return bool(kinds and kinds.search(f"{category} {'팝업' if p['kind'] == 'popup' and category != '굿즈샵' else ''}"))
 
@@ -93,7 +101,19 @@ def blocker(names):
 
 
 def _patterns(name):
+    if name == OUTSIDE or name in TASTES:
+        return r"(?!)"
     return (FOODS.get(name) or PLACES.get(name) or ("", BRANDS.get(name) or CHAIN_NAMES))[1]
+
+
+def lifted(text, names):
+    """이제 괜찮다고 한 것: "매운 것도 괜찮아", "비 그쳤어", "애니 좋아해"."""
+    out = [OUTSIDE] if OUTSIDE in names and re.search(OUT_AGAIN, text) else []
+    for n in names:
+        said = (FOODS.get(n) or PLACES.get(n) or (BRANDS.get(n) or TASTES.get(n) or CHAIN_SAID, ""))[0]
+        if n != OUTSIDE and re.search(rf"(?<![가-힣])(?:{said}|{n})\S*\s*(?:것|거)?(?:도|은|는|이|가)?\s*(?:이제\s*)?(?:괜찮|상관\s*없|먹을\s*(?:수\s*있|래)|먹어도|좋아|가도|돼)", text):
+            out.append(n)
+    return out
 
 
 def wants(names, keywords):

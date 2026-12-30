@@ -124,6 +124,29 @@ class Ask(unittest.TestCase):
         for text, budget in (("둘이서 2만원 저녁", 10000), ("네 명이 인당 2만원 저녁", 20000), ("점심 만 원", 10000)):
             self.assertEqual(go(text)["intent"]["budget_krw"], budget, text)
 
+    def test_long_talk_keeps_what_was_said(self):
+        import check_demo
+        now, at = datetime(2027, 1, 5, 12, 0, tzinfo=ask.KST), (37.4979, 127.0276)
+        go = lambda text, before=None, at=at: ask.ask(check_demo.request(text, at, before, "fast"), now=now, sky_of=lambda *a: None)
+        first = go("데이트 3시간 코스")
+        eaten = go("밥은 먹었어", first)
+        self.assertEqual((first["intent"]["course"], eaten["intent"]["course"]), (["see", "meal", "coffee"], ["see", "coffee"]))
+        cafe = go("카페부터 가자", eaten)
+        self.assertEqual(cafe["intent"]["course"], ["coffee", "see"])
+        self.assertEqual(go("마지막은 전시로", cafe)["intent"]["course"], ["coffee", "see"])
+        dry = go("더 가까운 데", go("비 온다", cafe))                    # 비가 온다는 말은 다음 말에서도 지킨다
+        self.assertEqual([p["name"] for p in check_demo.places(dry) if p["kind"] in ("park", "market")], [])
+        self.assertIn("야외", dry["intent"]["avoid"])
+        self.assertNotIn("야외", go("비 그쳤어", dry)["intent"]["avoid"])
+        clean = go("처음부터 다시", dry)
+        self.assertEqual((clean["intent"]["avoid"], clean["intent"]["max_minutes"], clean["changes"]), ([], None, ["앞의 조건을 모두 지웠어요"]))
+        self.assertEqual(go("밥 먹었어 이제 뭐해", go("점심 먹을 곳"))["intent"]["kind"], "see")
+        popup = go("팝업 보여줘", at=check_demo.HONGDAE)
+        seen = {p["id"] for p in popup["picks"]}
+        self.assertEqual(seen & {p["id"] for p in go("이거 말고 다른 팝업", popup, check_demo.HONGDAE)["picks"]}, set())
+        self.assertIn(popup["picks"][1]["name"], go("2번으로 할게", popup, check_demo.HONGDAE)["note"])
+        self.assertIn("좋은 시간", go("고마워!", popup, check_demo.HONGDAE)["note"])
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다

@@ -219,8 +219,12 @@ def changes(before, after, shown, picks, spent=0, rain=False, here=None, indoor=
         out.append(f"예산 {after['budget_krw']:,}원" if after["budget_krw"] is not None else "예산 제한 풀기")
     if more := [t for t in after["tastes"] if t not in before["tastes"]]:
         out.append(f"{'·'.join(more)} 취향 반영")
-    if more := [f for f in after["avoid"] if f not in before["avoid"]]:
+    if more := [f for f in after["avoid"] if f not in before["avoid"] and f != food.OUTSIDE]:
         out.append(f"{'·'.join(more)} 빼기")
+    if less := [f for f in before["avoid"] if f not in after["avoid"] and f != food.OUTSIDE]:
+        out.append(f"{'·'.join(less)}도 다시 포함")
+    elif food.OUTSIDE in before["avoid"] and food.OUTSIDE not in after["avoid"]:
+        out.append("야외도 다시 포함")
     if before["quiet"] != after["quiet"]:
         out.append("조용한 곳 먼저" if after["quiet"] else "조용한 곳이 아니어도")
     if before["excludes_cafe"] != after["excludes_cafe"]:
@@ -330,14 +334,21 @@ def _ask(req, model, search, now, sky_of):
     if r.get("here"):
         home, (lat, lon) = (lat, lon), (r["here"]["lat"], r["here"]["lon"])
     start = dict(r["before"] or ranking.conditions())
-    raining = event == "rain" or bool(RAIN.search(text))
+    reset = not event and re.search(rules.RESET, text) is not None
+    if reset:
+        start = ranking.conditions()
+        r["reset"] = True
+    free = [] if event else food.lifted(text, start["avoid"])
+    start["avoid"] = [n for n in start["avoid"] if n not in free]
+    raining = event == "rain" or bool(RAIN.search(text)) and food.OUTSIDE not in free
     indoor = not event and re.search(rules.INDOOR, text) is not None
     r["indoor"] = indoor and not raining
+    inside = raining or indoor or food.OUTSIDE in start["avoid"]          # 한 번 말하면 이어지는 말에서도 지킨다
 
     def weather():
         """사용자가 비가 온다고 하면 관측값보다 그 말을 믿는다."""
         sky = sky_of(lat, lon)
-        return {**(sky or {}), "sky": "비"} if (raining or indoor) and (not sky or sky["sky"] == "비 없음") else sky
+        return {**(sky or {}), "sky": "비"} if inside and (not sky or sky["sky"] == "비 없음") else sky
 
     # 1. 규칙으로 읽는다. AI가 답하지 못하면 이것이 답이 된다.
     if event:
@@ -353,8 +364,15 @@ def _ask(req, model, search, now, sky_of):
                 read["kind"] = "meal"
             elif read["kind"] == "any" and set(no_food) & set(food.PLACES):
                 read["kind"] = "work" if set(no_food) & {"스터디카페", "도서관"} else "see"
+        read["tastes"] = [t for t in read["tastes"] if f"{t} 취향" not in no_food]
+        understood = understood or bool(free) or reset or bool(re.search(r"괜찮|상관\s*없", text) and r["before"])
+        if start["kind"] in ("meal", "coffee") and not start["course"] and rules.kind(rest) is None and re.search(r"다\s*(?:먹|마)|먹었|먹고\s*나|마셨|마시고\s*나", text) and not re.search(r"못\s*먹|안\s*먹", text):
+            read["kind"], read["keywords"], understood = "see", [], True          # 먹고 나온 사람에게 또 밥집을 보여 주지 않는다
         kinds = rules.steps(text) or rules.course_kinds(text)
-        if kinds:
+        if start["course"] and (again := rules.recourse(text, start["course"])):
+            read.update(course=again, kind=again[0], keywords=start["keywords"], excludes_cafe=start["excludes_cafe"])
+            understood = True
+        elif kinds:
             read["course"], read["kind"] = list(kinds), kinds[0]
         elif tour := rules.tour_kinds(text, read, now):
             read["course"], read["kind"] = tour, tour[0]
@@ -373,6 +391,12 @@ def _ask(req, model, search, now, sky_of):
         read["kind"] = beyond[1]
         if re.search("비건|채식", text) and not read["keywords"]:       # 고깃집을 내놓지 않는다
             read["keywords"] = ["비건", "채식", "샐러드", "두부", "비빔", "인도"]
+    elif not understood and r["before"] and re.search(rules.THANKS, text):
+        r["say"] = "좋은 시간 보내세요. 상황이 바뀌면 언제든 다시 말해 주세요."
+    elif not event and shown and (m := re.search(rules.CHOOSE, text)):
+        i = int(m[1]) - 1 if m[1] else "첫두세".index(m[2])
+        understood = True
+        r["say"] = f"‘{shown[i]['name']}’ 카드의 ‘여기로 갈게요’를 누르면 길과 나설 시각을 알려 드려요." if 0 <= i < len(shown) else "그 번호는 지금 목록에 없어요."
     elif not understood:
         r["say"] = "무슨 뜻인지 몰라서 조건을 그대로 뒀어요. ‘더 가까운 데’, ‘카페로’, ‘1시간 남았어’처럼 적어 주세요." if r["before"] else \
             "무엇을 찾는지 잘 모르겠어서 가까운 곳으로 골랐어요. ‘1시간 작업할 곳’처럼 목적과 시간을 적어 주세요."
@@ -380,6 +404,8 @@ def _ask(req, model, search, now, sky_of):
         r["say"] = f"{', '.join(n for n in no_food if n in food.FOODS)} 파는 곳은 업종과 이름을 보고 뺐어요. 재료는 자료에 없으니 가기 전에 꼭 확인해 주세요."
     elif not event and (unsure := rules.unknown_details(text)):
         r["say"] = unsure
+    if inside and food.OUTSIDE not in read["avoid"]:
+        read["avoid"] = sorted([*read["avoid"], food.OUTSIDE])
     if r["fixed_minutes"]:
         read["max_minutes"], read["min_minutes"] = r["fixed_minutes"], None
     if r["fixed_kind"]:
@@ -668,5 +694,5 @@ def _reply(status, code, by, c, picks, trace, r, sky=None, raining=False, unders
             "note": note or (r.get("say") if by != "ai" or r.get("say") and not r["say"].startswith("무") else None), "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
             "picks": [short(p) for p in ([{**p, "label": "한 곳만 간다면"} for p in picks] if course else label(picks))],
             "course": {"stops": [short(p) for p in stops], "total_minutes": course["total_minutes"]} if course else None,
-            "changes": changes(r["before"], c, r["shown"], stops or picks, r["spent_minutes"], raining, here, r.get("indoor", False)),
+            "changes": ["앞의 조건을 모두 지웠어요"] if r.get("reset") and r["before"] else changes(r["before"], c, r["shown"], stops or picks, r["spent_minutes"], raining, here, r.get("indoor", False)),
             "weather": f"{sky['temperature_c']}°C {sky['sky']}" if sky and not raining and "temperature_c" in sky else None, "trace": trace}
