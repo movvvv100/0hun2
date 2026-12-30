@@ -25,6 +25,7 @@ import public_places
 import quality
 import ranking
 import rules
+import wording
 from ranking import BUFFER, KST, RADII
 
 KINDS = ("any", "work", "meal", "coffee", "see")
@@ -264,7 +265,8 @@ def _reason(text, p, c):
     text = str(text).strip()[:120]
     if PLAIN.search(text):      # 거리와 업종만 되풀이한 말이면, 머물 수 있는 시간까지 있는 우리 설명이 낫다
         return explain(p, c)
-    return text if text and not UNCHECKED.search(text) and _is_true(text, p, c) and not _made_up_theme(text, p) else explain(p, c)
+    return text if text and not UNCHECKED.search(text) and _is_true(text, p, c) and not _made_up_theme(text, p) \
+        and wording.only_known(text, [p["name"], p.get("category"), *events.tags_of(p)]) else explain(p, c)
 
 
 THEME = re.compile(r"애니|만화|캐릭터|굿즈|피규어|게임|팝업|전시|체험|디저트|밀집|모여")

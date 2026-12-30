@@ -156,6 +156,17 @@ class Ask(unittest.TestCase):
         r = fast("스타벅스도 괜찮아", before)
         self.assertEqual((r["intent"]["avoid"], r["intent"]["kind"], r["intent"]["keywords"]), (["해산물"], "meal", []))
 
+    def test_ai_may_only_say_what_we_know(self):
+        """금지어로 막지 못하는 지어낸 말. 아는 낱말로만 된 문장이 아니면 코드가 쓴 설명으로 바꾼다."""
+        import wording
+        facts = ["리얼스터디카페용산역점", "독서실/스터디 카페"]
+        for text in ("걸어서 5분 거리의 스터디카페라 작업하기 좋아요", "가까워서 바로 갈 수 있어요", "1시간 반 동안 머물며 공부하기 좋아요", "기차 시간까지 충분히 머물 수 있어요", "리얼스터디카페용산역점은 집중해서 작업하기에 알맞아요",
+                     "비를 피해 실내에서 둘러보기 좋아요", "책을 읽으며 쉬기 좋은 카페입니다", "점심 먹기 좋은 가까운 식당이에요"):
+            self.assertTrue(wording.only_known(text, facts), text)
+        for text in ("평점 4.9로 최고예요", "24시간 영업하고 콘센트가 많아요", "김수현이 다녀간 집", "<b>좋아요</b>", "무료 주차 3시간", "가성비 좋은 식당", "미슐랭에 나온 곳", "뷰가 좋은 카페", "직원이 친절해요", "예약 없이 갈 수 있어요",
+                     "24시 카페예요", "사람이 적은 곳", "할인 중이에요"):
+            self.assertFalse(wording.only_known(text, facts), text)
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다
