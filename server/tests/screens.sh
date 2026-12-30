@@ -13,7 +13,7 @@ xcrun simctl privacy "$ID" grant location com.localmate.app
 xcrun simctl location "$ID" set 37.5299,126.9648
 xcrun simctl launch "$ID" com.localmate.app -demo 1 -AppleLanguages "(ko)" -AppleLocale ko_KR
 START=$(date +%s)
-for i in $(seq 1 50); do
+for i in $(seq 1 58); do
   xcrun simctl io "$ID" screenshot --type=jpeg "shots/$(printf %02d "$i")_$(( $(date +%s) - START ))s.jpg" >/dev/null 2>&1
   sleep 2.5
 done

@@ -76,6 +76,7 @@ struct AgentReply: Decodable {
     let course: Course?
     /// 찾던 것이 이 동네에 없을 때 알리는 말
     let note: String?
+    let answered: Bool?       // note가 화면에 있는 곳에 대한 질문의 답일 때
     let ways: [Way]?          // 갈 곳이 없을 때 눌러서 보낼 말
     /// 상황이 바뀌어 달라진 것
     let changes: [String]
@@ -275,7 +276,7 @@ final class AgentStore: ObservableObject {
         }
         accept(quick, over: intent, sent: remaining, isFollowUp: question.isFollowUp, apply: apply)
 
-        guard quick.aiReady, quick.status != "unavailable" else { return }
+        guard quick.aiReady, quick.answered != true, quick.status != "unavailable" else { return }
         isThinking = true
         body.mode = "ai"
         let answer = await Self.send(body, timeout: 60)
@@ -587,7 +588,9 @@ struct AgentPicksView: View {
     @ViewBuilder
     private func picksSection(_ reply: AgentReply) -> some View {
         if !reply.changes.isEmpty { changesCard(reply.changes) }
-        if let note = reply.note { hint(note) }
+        if let note = reply.note {
+            if reply.answered == true { answer(note) } else { hint(note) }
+        }
         rememberedRow(reply.intent)
         if reply.status == "unavailable" {
             hint(reply.messageCode == "STILL_LOADING" ? "이 동네 가게 목록을 아직 받고 있어요. 잠시 뒤 다시 눌러 주세요." : "가게 목록을 불러오지 못했어요. Mac의 서버 화면을 확인해 주세요.")
@@ -823,6 +826,17 @@ struct AgentPicksView: View {
         .frame(minHeight: 32)
     }
 
+    /// "두 번째 거 언제까지야?" 같은 질문의 답
+    private func answer(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "text.bubble.fill").font(.system(size: 13)).foregroundStyle(.teal).padding(.top, 2)
+            Text(text).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(13).background(Color.teal.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+    }
+
     private func hint(_ text: String) -> some View {
         Text(text).font(.system(size: 13)).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
     }
@@ -872,7 +886,7 @@ struct SituationBar: View {
                         .frame(width: 44, height: 44).background(speech.isRecording ? Color.teal : Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
                 }
                 .buttonStyle(.plain).disabled(agent.isAsking).accessibilityLabel(speech.isRecording ? "말하기 끝내기" : "바뀐 상황 말하기")
-                TextField("예: 배고파졌어, 30분밖에 없어", text: $question)
+                TextField("예: 배고파졌어, 두 번째는 언제까지 해?", text: $question)
                     .font(.system(size: 14)).foregroundStyle(.white).submitLabel(.send).focused($isTyping)
                     .onSubmit { send() }
                     .padding(.horizontal, 13).frame(height: 44)

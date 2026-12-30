@@ -726,13 +726,15 @@ def _answered(reply, r):
         say = f"‘{name}’의 오늘 영업시간은 {p['hours_today']}이에요." if p["hours_today"] else f"‘{name}’의 영업시간은 {unknown}"
     elif topic == "walk":
         say = f"‘{name}’까지 걸어서 {p['walk_minutes']}분쯤 걸려요."
+    elif topic == "stay":
+        say = f"‘{name}’에서는 {length(p['stay_minutes'])}쯤 있을 수 있어요." if p["stay_minutes"] else f"남은 시간을 적어 주시면 ‘{name}’에 얼마나 있을 수 있는지 계산해 드려요. ‘1시간 남았어’처럼요."
     elif topic == "where":
         say = f"‘{name}’{josa(name, '은', '는')} {p['address']}에 있어요. 걸어서 {p['walk_minutes']}분쯤이에요." if p["address"] else f"‘{name}’{josa(name, '은', '는')} 지도의 번호 자리에 있어요. 걸어서 {p['walk_minutes']}분쯤이에요."
     elif topic == "what":
         say = f"‘{name}’{josa(name, '은', '는')} 자료에 ‘{p['category'] or '업종 없음'}’으로 올라 있어요."
     else:
         say = f"‘{name}’의 가격은 {unknown}"
-    return {**reply, "note": say}
+    return {**reply, "note": say, "answered": True}
 
 
 def _way_out(places, c, at, now, sky, home):
