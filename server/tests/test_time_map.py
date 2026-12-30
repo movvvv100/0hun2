@@ -1,5 +1,6 @@
 """추천 결과와 시간 지도의 경계값·재탐색·휴무·통신 검증."""
 import json
+from datetime import timedelta
 from pathlib import Path
 import shutil
 import subprocess
@@ -101,6 +102,55 @@ class TimeMap(unittest.TestCase):
             self.assertEqual(time_map.preview(request, AT), {"by": "rules", "ids": ["near"]})
             agent.assert_not_called()
 
+    def simulate(self, minutes=30, minimum=15, **kwargs):
+        return time_map.preview({**self.req, "simulation": True, "fixed_minutes": minutes,
+                                 "minimum_stay": minimum, **kwargs}, AT)
+
+    def test_delayed_opening_closing_and_return_budget(self):
+        self.conditions.update(kind="work", max_walk_minutes=5)
+        self.rows.append({**SHOPS[0], "id": "opening", "hours": "Mo 14:34-17:00"})
+        result = self.simulate()
+        ask.with_popups.assert_called_once()
+        ranking.sky_of.assert_called_once()
+        frames = result["frames"]
+        self.assertEqual(len(frames), 11)
+        ids = lambda i: {p["id"] for p in frames[i]["places"]}
+        self.assertEqual(ids(0), {"near", "closing"})
+        self.assertEqual(ids(1), {"near", "closing"})
+        self.assertEqual(ids(2), {"near", "opening"})
+        self.assertEqual(ids(4), {"near", "opening"})
+        self.assertEqual(ids(5), set())
+        for frame in frames:
+            delay = frame["delay"]
+            req = {**self.req, "mode": "fast", "fixed_minutes": 30-delay, "minimum_stay": 15}
+            answer = time_map.preview(req, AT + timedelta(minutes=delay))
+            self.assertEqual(set(answer["ids"]), ids(delay))
+            for place in frame["places"]:
+                self.assertLessEqual(delay + place["walk"] + place["stay_cap"] + place["back"] + result["buffer"], 30)
+
+    def test_replan_from_closed_shop_keeps_original_return_and_exclusions(self):
+        self.conditions.update(kind="work", exclude_place_ids=["near", "excluded"])
+        here = {k: SHOPS[1][k] for k in ("lat", "lon", "name")}
+        frame = self.simulate(60, here=here)["frames"][0]
+        far = next(p for p in frame["places"] if p["id"] == "far")
+        self.assertEqual(far["walk"], 1)
+        self.assertGreater(far["back"], far["walk"])
+        self.assertFalse({"near", "excluded"} & {p["id"] for p in frame["places"]})
+        self.assertEqual(self.simulate(20, here=here)["frames"][0]["count"], 0)
+
+    def test_simulation_limits_and_target(self):
+        self.assertEqual([f["count"] for f in self.simulate(2)["frames"]], [0, 0, 0])
+        for invalid in (1, "yes", None):
+            with self.assertRaises(ask.InvalidRequest):
+                self.simulate(simulation=invalid)
+        with self.assertRaises(ask.InvalidRequest):
+            time_map.preview({**self.req, "simulation": True}, AT)
+        self.rows[:] = [{**SHOPS[0], "id": f"x{n:03d}"} for n in range(112)]
+        self.rows.append(self.rows[0])
+        frame = self.simulate(target="x111")["frames"][0]
+        self.assertEqual((frame["count"], len(frame["places"])), (112, 100))
+        self.assertIn("x111", [p["id"] for p in frame["places"]])
+
     @unittest.skipUnless(shutil.which("swift"), "Swift로 앱의 시간 계산 실행")
     def test_app_preview_and_timeline(self):
         source = (Path(__file__).resolve().parents[2] / "TimeVisuals.swift").read_text(encoding="utf-8")
@@ -135,6 +185,26 @@ for minutes in 1...90 {
         }
     }
 }
+let near = map.places.first { $0.id == "near" }!
+let demo = DepartureScenario(window: VisitWindow(minutes: 30, minimum: 15, walkLimit: 5),
+                             preferred: near, deadline: Date(timeIntervalSince1970: 1800))
+precondition(demo.remaining(at: Date(timeIntervalSince1970: 300)) == 25)
+precondition(demo.remaining(at: Date(timeIntervalSince1970: 1801)) == 0)
+let initial = try JSONSerialization.data(withJSONObject: ["lat": 37.55, "before": ["exclude_place_ids": ["old"]]])
+let body = try demo.payload(initial, minutes: 25, excluded: ["old","near"], here: near, selected: nil, backup: false)
+let sent = try JSONSerialization.jsonObject(with: body) as! [String: Any]
+let before = sent["before"] as! [String: Any]
+precondition(before["exclude_place_ids"] as! [String] == ["old","near"])
+precondition(before["max_walk_minutes"] as? Int == 5 && sent["minimum_stay"] as? Int == 15)
+precondition(sent["fixed_minutes"] as? Int == 25 && sent["lat"] as? Double == 37.55)
+precondition((sent["here"] as! [String: Any])["lat"] as? Double == near.lat)
+let frames = [DepartureForecast.Frame(delay: 0, count: 2, places: [near,closing]),
+              DepartureForecast.Frame(delay: 1, count: 1, places: [near])]
+let forecast = DepartureForecast(frames: frames, minutes: 30, buffer: 7, aiReady: true, partial: false)
+precondition(forecast.warning?.contains("1분 뒤") == true)
+precondition(frames[0].first("closing")?.id == "closing")
+precondition(frames[0].backup(for: "near", advice: advice)?.id == "closing")
+precondition(frames[1].backup(for: "near", advice: advice) == nil)
 let one = Journey(legs: [(4, 15)], back: 4, budget: 30, buffer: map.buffer)!
 precondition(one.leave == 19 && one.reserve == 7)
 let trip = Journey(legs: [(5, 15), (2, 10)], back: 6, budget: 50, buffer: map.buffer)!

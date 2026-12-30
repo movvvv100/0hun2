@@ -1,4 +1,6 @@
 """한 곳에 들렀다 돌아오는 시간 지도. 후보를 한 번 계산하고 슬라이더는 기기에서 움직인다."""
+from datetime import timedelta
+
 import ask
 import events
 import public_places
@@ -7,12 +9,20 @@ import ranking
 
 def preview(sent, now):
     # 지도에서 추천을 명시적으로 요청할 때만 추가 필드를 읽는다. 기존 /v1/ask 계약은 그대로 둔다.
+    simulation = False
+    if isinstance(sent, dict) and "simulation" in sent:
+        sent = dict(sent)
+        simulation = sent.pop("simulation")
+        if type(simulation) is not bool:
+            raise ask.InvalidRequest("simulation은 참 또는 거짓이어야 합니다")
     minimum = None
     if isinstance(sent, dict) and "minimum_stay" in sent:
         sent = dict(sent)
         minimum = sent.pop("minimum_stay")
         if type(minimum) is not int or not 0 <= minimum <= 1440:
             raise ask.InvalidRequest("최소 체류 시간은 0~1440분입니다")
+    if simulation and minimum is None:
+        raise ask.InvalidRequest("출발 시뮬레이션에는 최소 체류 기준이 필요합니다")
     request = ask._validate(sent)
     if request["event"] != "refresh" or request["before"] is None:
         raise ask.InvalidRequest("시간 지도에는 검색 조건이 필요합니다")
@@ -24,8 +34,11 @@ def preview(sent, now):
     home = origin if here else None
     c = {**request["before"], "course": None, "max_minutes": request["fixed_minutes"] if minimum is not None else 1440,
          "min_minutes": None}
-    places = [p for p in ask.with_popups(*start) if p["kind"] != "popup" or events.is_on(p, now.date())]
+    nearby = ask.with_popups(*start)
     sky = ranking.sky_of(*start)
+    if simulation:
+        return simulate(nearby, c, minimum, now, sky, start, home, request.get("target"))
+    places = [p for p in nearby if p["kind"] != "popup" or events.is_on(p, now.date())]
     if minimum is not None:
         return recommend(sent, places, c, minimum, now, sky, start, home)
 
@@ -39,18 +52,50 @@ def preview(sent, now):
         seen.add(p["id"])
         walk, back = p["walk_minutes"], p["back_minutes"]
         target = extra if cap and max(walk, back) > cap else rows
-        target.append({"id": p["id"], "name": p["name"], "lat": p["lat"], "lon": p["lon"],
-                       "walk": walk, "back": back, "hours_known": p["open"] is True,
-                       "required": walk + back + ranking.BUFFER + ranking.minimum_stay(p, c),
-                       "stay_cap": p["stay_minutes"]})
+        target.append(_row(p, c))
     return {"places": rows, "extra": extra, "buffer": ranking.BUFFER,
             "partial": public_places.is_partial(*start), "ai_ready": ask.ai_ready()}
 
 
+def _row(p, conditions):
+    walk, back = p["walk_minutes"], p["back_minutes"]
+    return {"id": p["id"], "name": p["name"], "lat": p["lat"], "lon": p["lon"],
+            "walk": walk, "back": back, "hours_known": p["open"] is True,
+            "required": walk + back + ranking.BUFFER + ranking.minimum_stay(p, conditions),
+            "stay_cap": p["stay_minutes"]}
+
+
+def _eligible(places, conditions, minimum, now, sky, start, home):
+    eligible = {}
+    for p in ranking.rank(places, *start, conditions, now, sky, home):
+        if p["kind"] == "popup" and not events.is_on(p, (now + timedelta(minutes=p["walk_minutes"])).date()):
+            continue
+        if ranking.can_walk_in(p) and p["stay_minutes"] >= minimum:
+            eligible.setdefault(p["id"], p)
+    return eligible
+
+
+def simulate(places, conditions, minimum, now, sky, start, home, target):
+    """복귀 마감은 고정한다. 장소·날씨 조회는 한 번, 도착 시각과 영업시간 판정은 매 분 한다."""
+    total = conditions["max_minutes"]
+    frames = []
+    for delay in range(min(10, total) + 1):
+        remaining = total - delay
+        c = {**conditions, "max_minutes": remaining}
+        at = now + timedelta(minutes=delay)
+        found = _eligible(places, c, minimum, at, sky, start, home) if remaining > ranking.BUFFER else {}
+        # 지도 전송량을 제한해도 전체 개수와 직접 고른 장소는 보존한다.
+        pins = list(found.values())[:100]
+        if target in found and all(p["id"] != target for p in pins):
+            pins[-1] = found[target]
+        frames.append({"delay": delay, "count": len(found), "places": [_row(p, c) for p in pins]})
+    return {"frames": frames, "minutes": total, "buffer": ranking.BUFFER,
+            "ai_ready": ask.ai_ready(), "partial": public_places.is_partial(*start)}
+
+
 def recommend(sent, places, conditions, minimum, now, sky, start, home):
     """한 곳 방문 조건으로 다시 검증한다. 모델은 통과한 장소에서만 고를 수 있다."""
-    eligible = {p["id"]: p for p in ranking.rank(places, *start, conditions, now, sky, home)
-                if ranking.can_walk_in(p) and p["stay_minutes"] >= minimum}
+    eligible = _eligible(places, conditions, minimum, now, sky, start, home)
     if not eligible:
         return {"by": "rules", "ids": []}
     if sent.get("mode") == "ai" and ask.ai_ready():

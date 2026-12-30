@@ -112,6 +112,73 @@ struct MapAdvice: Decodable {
     }
 }
 
+/// 출발을 미룬 시간만큼 총 예산이 줄어든다. 도중에 다시 검색해도 최초 복귀 시각은 유지한다.
+struct DepartureScenario: Identifiable {
+    let id = UUID()
+    let window: VisitWindow
+    let preferred: TimeMapData.Place?
+    let deadline: Date
+
+    func remaining(at now: Date) -> Int {
+        max(0, min(window.minutes, Int(ceil(deadline.timeIntervalSince(now) / 60))))
+    }
+
+    func payload(_ source: Data, minutes: Int, excluded: [String], here: TimeMapData.Place?,
+                 selected: String?, backup: Bool) throws -> Data {
+        guard minutes > 0, var body = try JSONSerialization.jsonObject(with: source) as? [String: Any],
+              var before = body["before"] as? [String: Any] else { throw URLError(.badURL) }
+        var omitted = before["exclude_place_ids"] as? [String] ?? []
+        for id in excluded where !omitted.contains(id) { omitted.append(id) }
+        guard omitted.count <= 100 else { throw URLError(.dataLengthExceedsMaximum) }
+        before["exclude_place_ids"] = omitted
+        before["max_walk_minutes"] = window.walkLimit
+        body["before"] = before
+        body["fixed_minutes"] = minutes
+        body["minimum_stay"] = window.minimum
+        body["mode"] = backup ? "ai" : "fast"
+        body["simulation"] = !backup
+        body["target"] = selected
+        // 처음 잡은 lat/lon은 복귀 지점이다. 도착을 직접 알린 경우에만 출발점을 바꾼다.
+        if let here { body["here"] = ["lat": here.lat, "lon": here.lon, "name": here.name] }
+        return try JSONSerialization.data(withJSONObject: body)
+    }
+}
+
+struct DepartureForecast: Decodable {
+    struct Frame: Decodable, Identifiable {
+        let delay, count: Int
+        let places: [TimeMapData.Place]
+        var id: Int { delay }
+
+        func first(_ target: String?) -> TimeMapData.Place? {
+            places.first { $0.id == target } ?? places.first
+        }
+
+        func backup(for primary: String, advice: MapAdvice?) -> TimeMapData.Place? {
+            let others = places.filter { $0.id != primary }
+            return advice?.matches(in: others).first ?? others.first
+        }
+    }
+
+    let frames: [Frame]
+    let minutes, buffer: Int
+    let aiReady, partial: Bool
+
+    var warning: String? {
+        guard let initial = frames.first?.count else { return nil }
+        if initial == 0 {
+            if let opening = frames.first(where: { $0.count > 0 }) {
+                return "\(opening.delay)분 뒤 출발하면 \(opening.count)곳이 가능해요."
+            }
+            return "이 시간대에 조건을 충족하는 곳이 없어요."
+        }
+        if let drop = frames.first(where: { $0.count * 2 <= initial }) {
+            return "\(drop.delay)분 뒤 출발하면 \(initial)곳에서 \(drop.count)곳으로 줄어요."
+        }
+        return nil
+    }
+}
+
 /// 한 곳과 여러 곳에 같은 눈금을 쓴다. 남는 시간을 체류 시간으로 부풀리지 않는다.
 struct Journey {
     enum Part: Int { case walk, stay, back, reserve }
@@ -318,6 +385,7 @@ struct TimeMapView: View {
     @State private var failed = false
     @State private var retry = 0
     @State private var window: VisitWindow
+    @State private var scenario: DepartureScenario?
     @State private var requested: VisitWindow?
     @State private var advice: MapAdvice?
     @State private var adviceFailed = false
@@ -383,6 +451,9 @@ struct TimeMapView: View {
         .foregroundStyle(.white).tint(.mint)
         .background(Color(red: 0.045, green: 0.075, blue: 0.105).ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .fullScreenCover(item: $scenario) { plan in
+            DepartureSimulator(input: input, plan: plan)
+        }
         .task(id: retry) { await load() }
         .task(id: requested) {
             if let requested { await recommend(requested) }
@@ -720,6 +791,327 @@ struct TimeMapView: View {
             }
         }
         .padding(13).background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+    }
+}
+
+private struct DepartureSimulator: View {
+    typealias Place = TimeMapData.Place
+    typealias Frame = DepartureForecast.Frame
+    let input: TimeMapInput
+    let plan: DepartureScenario
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @State private var forecast: DepartureForecast?
+    @State private var index = 0
+    @State private var playing = false
+    @State private var target: String?
+    @State private var here: Place?
+    @State private var rejected: [String] = []
+    @State private var revision = 0
+    @State private var failed = false
+    @State private var expired = false
+    @State private var advice: MapAdvice?
+    @State private var checking = false
+    @State private var previous: String?
+
+    private var start: CLLocationCoordinate2D {
+        guard let here else { return input.start }
+        return CLLocationCoordinate2D(latitude: here.lat, longitude: here.lon)
+    }
+
+    private var region: MKCoordinateRegion {
+        let middle = CLLocationCoordinate2D(latitude: (start.latitude + input.home.latitude) / 2,
+                                            longitude: (start.longitude + input.home.longitude) / 2)
+        let span = Double(input.radius) * 2.8 + MKMapPoint(input.home).distance(to: MKMapPoint(start))
+        return MKCoordinateRegion(center: middle, latitudinalMeters: span, longitudinalMeters: span)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left").frame(width: 40, height: 44)
+                }.accessibilityLabel("시간 지도로 돌아가기")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("출발 지연 · 플랜 B").font(.headline)
+                    Text("\(input.originName) 복귀 · \(plan.deadline.formatted(date: .omitted, time: .shortened))까지")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { refresh() } label: {
+                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
+                }.accessibilityLabel("남은 시간 다시 계산")
+            }.padding(.horizontal, 8).padding(.vertical, 4)
+            if let forecast, forecast.frames.indices.contains(index) {
+                presentation(forecast, frame: forecast.frames[index])
+            } else if expired {
+                ContentUnavailableView("복귀 시각이 지났어요", systemImage: "clock.badge.exclamationmark",
+                                       description: Text("시간 지도로 돌아가 남은 시간을 확인해 주세요."))
+            } else if failed {
+                ContentUnavailableView("시뮬레이션을 불러오지 못했어요", systemImage: "wifi.exclamationmark",
+                                       description: Text("연결과 서버 버전을 확인한 뒤 다시 시도해 주세요."))
+                Button("다시 시도") { refresh() }.buttonStyle(.bordered)
+                Spacer()
+            } else {
+                Spacer()
+                ProgressView("출발 시각별로 갈 수 있는 곳을 계산하고 있어요")
+                Spacer()
+            }
+        }
+        .foregroundStyle(.white).tint(.mint)
+        .background(Color(red: 0.045, green: 0.075, blue: 0.105).ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .task(id: revision) { await load(revision) }
+        .task(id: playing) {
+            guard playing, let forecast else { return }
+            while index + 1 < forecast.frames.count {
+                do { try await Task.sleep(for: .milliseconds(950)) } catch { return }
+                guard playing, !Task.isCancelled else { return }
+                index += 1
+            }
+            playing = false
+        }
+        .onChange(of: phase) { _, value in
+            if value != .active { playing = false }
+            else if let forecast, plan.remaining(at: Date()) < forecast.minutes { refresh() }
+        }
+    }
+
+    private func presentation(_ result: DepartureForecast, frame: Frame) -> some View {
+        let primary = frame.first(target)
+        let remaining = result.minutes - frame.delay
+        return GeometryReader { space in
+            VStack(spacing: 0) {
+                simulationMap(frame, primary: primary, remaining: remaining, buffer: result.buffer)
+                    .frame(height: max(130, space.size.height * 0.34))
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        delayChart(result, frame: frame)
+                        if let previous {
+                            Text("\(previous) 제외 · \(here.map { $0.name + " 앞에서 다시 출발" } ?? "출발점 유지")")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
+                        if let primary {
+                            plans(result, frame: frame, primary: primary, remaining: remaining)
+                        } else {
+                            Label("이때 출발하면 조건에 맞는 장소가 없어요.", systemImage: "clock.badge.exclamationmark")
+                                .font(.subheadline.bold()).foregroundStyle(.orange)
+                            if index > 0 { Button("지금 출발로 되돌리기") { seek(0) } }
+                            else { Button("시간 지도에서 조건 바꾸기") { dismiss() } }
+                        }
+                        if result.partial {
+                            Text("일부 장소만 불러왔어요. 상단 새로 고침으로 다시 확인하세요.").foregroundStyle(.orange)
+                        }
+                        Text("조회 시점의 날씨와 예상 도보 시간으로 계산해요. 영업은 방문 전 확인하세요. 지도의 표시는 최대 100곳이며 숫자는 전체 후보 수예요.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(18)
+                }
+            }
+        }
+    }
+
+    private func simulationMap(_ frame: Frame, primary: Place?, remaining: Int, buffer: Int) -> some View {
+        Map(initialPosition: .region(region)) {
+            MapCircle(center: start, radius: Double(input.radius)).foregroundStyle(Color.teal.opacity(0.06))
+                .stroke(Color.teal.opacity(0.55), lineWidth: 1)
+            Marker("복귀", systemImage: "flag.checkered", coordinate: input.home).tint(.orange)
+            if here != nil || input.separateStart {
+                Marker("출발", systemImage: "location.fill", coordinate: start).tint(.blue)
+            }
+            ForEach(frame.places) { p in
+                Annotation(p.name, coordinate: CLLocationCoordinate2D(latitude: p.lat, longitude: p.lon)) {
+                    StayPin(place: p, stay: p.stay(remaining, buffer: buffer), selected: p.id == primary?.id) {
+                        choose(p)
+                    }
+                }.annotationTitles(.hidden)
+            }
+        }
+        .mapStyle(.standard(elevation: .realistic, pointsOfInterest: .excludingAll))
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.32), value: frame.delay)
+    }
+
+    private func delayChart(_ result: DepartureForecast, frame: Frame) -> some View {
+        let peak = max(1, result.frames.map(\.count).max() ?? 1)
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(frame.delay == 0 ? "지금 출발" : "\(frame.delay)분 뒤 출발")
+                    .font(.headline)
+                Text("남은 \(result.minutes - frame.delay)분").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Text("\(frame.count)곳").font(.system(size: 27, weight: .bold, design: .rounded))
+                    .foregroundStyle(frame.count == 0 ? Color.orange : Color.mint)
+                    .contentTransition(.numericText())
+            }.monospacedDigit()
+            HStack(alignment: .bottom, spacing: 5) {
+                ForEach(result.frames) { step in
+                    Button { seek(step.delay) } label: {
+                        VStack(spacing: 5) {
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(barTint(step))
+                                .frame(height: max(3, 55 * CGFloat(step.count) / CGFloat(peak)))
+                            Text(step.delay == 0 ? "지금" : "+\(step.delay)")
+                                .font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                        }.frame(maxWidth: .infinity, minHeight: 74, alignment: .bottom).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(step.delay)분 뒤 출발, 후보 \(step.count)곳")
+                    .accessibilityAddTraits(step.delay == index ? .isSelected : [])
+                }
+            }.animation(reduceMotion ? nil : .easeOut(duration: 0.24), value: index)
+            HStack(spacing: 12) {
+                Button {
+                    if !playing && index == result.frames.count - 1 { index = 0 }
+                    playing.toggle()
+                } label: {
+                    Label(playing ? "정지" : "재생", systemImage: playing ? "pause.fill" : "play.fill")
+                        .font(.subheadline.bold()).frame(width: 77, height: 38)
+                        .foregroundStyle(.black).background(Color.mint, in: Capsule())
+                }
+                Slider(value: Binding(get: { Double(index) }, set: { seek(Int($0.rounded())) }),
+                       in: 0...Double(max(1, result.frames.count - 1)), step: 1)
+                    .accessibilityLabel("출발 지연").accessibilityValue("\(index)분")
+                Button { seek(0) } label: {
+                    Image(systemName: "backward.end.fill").frame(width: 34, height: 40)
+                }.accessibilityLabel("지금 출발")
+            }
+            if let text = result.warning {
+                Label(text, systemImage: "clock.badge.exclamationmark").font(.subheadline.bold())
+                    .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+            Text("조회 기준 \(plan.deadline.addingTimeInterval(-Double(result.minutes) * 60).formatted(date: .omitted, time: .shortened)) · \(plan.window.minimum == 0 ? "업종별 체류 기준" : "최소 체류 \(plan.window.minimum)분")")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func barTint(_ frame: Frame) -> Color {
+        if frame.count == 0 { return .orange }
+        return frame.delay == index ? .mint : .mint.opacity(0.32)
+    }
+
+    private func plans(_ result: DepartureForecast, frame: Frame, primary: Place, remaining: Int) -> some View {
+        let backup = frame.backup(for: primary.id, advice: advice)
+        let stay = primary.stay(remaining, buffer: result.buffer)
+        return VStack(alignment: .leading, spacing: 11) {
+            if let target, primary.id != target {
+                Text("선택한 장소는 이때 들를 수 없어 다른 곳을 표시했어요.")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            Text(primary.name).font(.headline)
+            Text("도보 \(primary.walk)분 · \(primary.hoursKnown ? "영업시간 자료 있음" : "영업시간 미확인")")
+                .font(.caption).foregroundStyle(.secondary)
+            if let trip = Journey(legs: [(primary.walk, stay)], back: primary.back, budget: remaining, buffer: result.buffer) {
+                JourneyBar(journey: trip, start: plan.deadline.addingTimeInterval(-Double(remaining) * 60))
+            }
+            Divider()
+            if let backup {
+                let fromAI = advice?.by == "ai" && advice?.ids.contains(backup.id) == true
+                Button { choose(backup) } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(fromAI ? "플랜 B · AI 선택" : "플랜 B · 조건 기준").foregroundStyle(.mint).font(.caption.bold())
+                            Text(backup.name).font(.subheadline.bold())
+                            Text("도보 \(backup.walk)분 · 체류 \(backup.stay(remaining, buffer: result.buffer))분 · \(backup.hoursKnown ? "영업시간 자료 있음" : "영업시간 미확인")")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "arrow.up.arrow.down")
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityHint("이 장소를 우선 후보로 선택합니다.")
+                if checking { Text("AI가 대체 장소를 확인하고 있어요.").font(.caption) }
+            } else {
+                Text("같은 조건으로 갈 수 있는 다른 장소가 없어요.").font(.subheadline)
+            }
+            if index == 0 && !playing {
+                Button { reject(primary, arrived: false) } label: {
+                    Label("여긴 못 가요 · 출발 전", systemImage: "arrow.triangle.2.circlepath")
+                        .frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(.black)
+                        .background(Color.mint, in: RoundedRectangle(cornerRadius: 12))
+                }
+                Button { reject(primary, arrived: true) } label: {
+                    Label("도착했는데 닫혔어요 · 여기서 다시 찾기", systemImage: "storefront")
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Color.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+                }
+                Text("이 화면에서만 장소를 제외하고 현재 남은 시간으로 다시 계산해요.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button("지금 출발로 돌아가 다시 찾기") { seek(0) }.frame(minHeight: 40)
+            }
+        }
+        .font(.subheadline).padding(14).background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func seek(_ delay: Int) {
+        playing = false
+        index = delay
+    }
+
+    private func choose(_ place: Place) {
+        playing = false
+        target = place.id
+    }
+
+    private func reject(_ place: Place, arrived: Bool) {
+        rejected.append(place.id)
+        previous = place.name
+        if arrived { here = place }
+        target = arrived ? nil : forecast?.frames.first?.backup(for: place.id, advice: advice)?.id
+        refresh()
+    }
+
+    private func refresh() {
+        seek(0)
+        forecast = nil
+        advice = nil
+        failed = false
+        checking = false
+        revision += 1
+    }
+
+    private func fetch(_ minutes: Int, excluding: [String], selection: String?, backup: Bool) async throws -> Data {
+        var request = input.request
+        guard let source = request.httpBody else { throw URLError(.badURL) }
+        request.httpBody = try plan.payload(source, minutes: minutes, excluded: excluding,
+                                           here: here, selected: selection, backup: backup)
+        request.timeoutInterval = backup ? 60 : 20
+        let (bytes, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return bytes
+    }
+
+    private func load(_ version: Int) async {
+        let remaining = plan.remaining(at: Date())
+        guard remaining > 0 else { expired = true; return }
+        let preferred = target ?? (rejected.isEmpty ? plan.preferred?.id : nil)
+        do {
+            let bytes = try await fetch(remaining, excluding: rejected, selection: preferred, backup: false)
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            let result = try decoder.decode(DepartureForecast.self, from: bytes)
+            guard result.minutes == remaining, result.frames.count == min(10, remaining) + 1,
+                  result.frames.enumerated().allSatisfy({ $0.offset == $0.element.delay }) else {
+                throw URLError(.cannotParseResponse)
+            }
+            guard !Task.isCancelled, version == revision else { return }
+            let primary = result.frames.first?.first(preferred)
+            target = preferred ?? primary?.id
+            forecast = result
+            guard result.aiReady, let primary, result.frames[0].count > 1 else { return }
+            checking = true
+            // 규칙으로 먼저 표시하고 AI가 고른 ID도 현재 시점에 가능한 후보 안에서만 사용한다.
+            let reply = try await fetch(remaining, excluding: rejected + [primary.id], selection: nil, backup: true)
+            guard !Task.isCancelled, version == revision else { return }
+            checking = false
+            if plan.remaining(at: Date()) == remaining {
+                advice = try decoder.decode(MapAdvice.self, from: reply)
+            }
+        } catch {
+            guard !Task.isCancelled, version == revision else { return }
+            checking = false
+            failed = forecast == nil
+        }
     }
 }
 #endif
