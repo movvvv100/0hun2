@@ -159,6 +159,24 @@ class Ask(unittest.TestCase):
         self.assertEqual((r["intent"]["max_minutes"], r["intent"]["keywords"]), (40, []))
         self.assertEqual(fast("영화 보고 싶어")["intent"]["keywords"][0], "영화관")
 
+    def test_another_neighbourhood(self):
+        import areas
+        for text, want in (("성수에서 2시간 놀래", "성수역"), ("홍대 카페", "홍대입구역"), ("신촌으로 가자", "신촌역"), ("친구가 강남에서 오는 중", None), ("서울대입구까지 가야 해", None), ("잠실 사는 친구랑 밥", None), ("성수기라 붐벼", None)):
+            self.assertEqual(areas.named(text), want, text)
+        r = fast("성수에서 2시간 놀래")
+        self.assertEqual((r["elsewhere"]["name"], r["intent"]["max_minutes"]), ("성수역", 120))
+        self.assertIsNone(fast("용산에서 2시간 놀래")["elsewhere"])            # 이미 거기다
+
+    def test_shop_name_alone(self):
+        shops = SHOPS + [{"id": "kfc", "name": "KFC 용산점", "kind": "restaurant", "category": "치킨", "lat": 37.5310, "lon": 126.9648, "address": ""}]
+        r = fast("KFC", shops=shops)
+        self.assertEqual(([p["id"] for p in r["picks"]], r["intent"]["keywords"], r["note"]), (["kfc"], ["KFC"], None))
+
+    def test_a_little_english(self):
+        r = fast("I'm hungry, no meat, 1 hour")
+        self.assertEqual((r["intent"]["kind"], r["intent"]["avoid"], r["intent"]["max_minutes"]), ("meal", ["고기"], 60))
+        self.assertEqual(ask.rules.english("KFC 가자"), "KFC 가자")
+
     def test_polite_refusals(self):
         for text in ("고기는 안 드셔", "엄마가 고기를 못 드세요", "고기 안 좋아해"):
             self.assertIn("고기", fast(text)["intent"]["avoid"], text)

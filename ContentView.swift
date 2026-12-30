@@ -391,6 +391,22 @@ struct ContentView: View {
     }
 
     /// 상황을 서버에 묻고, 답에 맞춰 화면의 조건을 바꾼다.
+    /// 문장에서 말한 동네로 출발점을 옮기고 같은 문장으로 다시 찾는다.
+    private func move(to place: AgentReply.Elsewhere) {
+        let text = visitContext
+        origin.use(OriginStore.Spot(name: place.name, latitude: place.lat, longitude: place.lon))
+        Task {
+            try? await Task.sleep(for: .milliseconds(250))          // 출발점이 바뀌면 이전 결과를 지운다. 그다음에 찾는다
+            guard origin.name == place.name else { return }
+            visitContext = text
+            var next = VisitIntent()
+            IntentParser.apply(text, to: &next)
+            intent = next
+            exploreNearby(quick: true)
+            ask(AgentStore.Question(text: text))
+        }
+    }
+
     private func ask(_ question: AgentStore.Question) {
         let center = origin.coordinate
         let session = origin.version
@@ -456,6 +472,13 @@ struct ContentView: View {
         await settle(4)
         ask(AgentStore.Question(text: "두 번째 거 언제까지야?", isFollowUp: true))
         await settle(6)
+        search("성수에서 두 시간 놀래")
+        await settle(6)
+        if let place = agent.reply?.elsewhere { move(to: place) }
+        await wait(1)
+        await settle(8)
+        origin.useCurrentLocation()
+        await wait(3)
         search("콘센트 있는 카페")
         await settle()
         agent.showUnreachable()
@@ -660,6 +683,7 @@ struct ContentView: View {
                 visitContext = text
                 ask(AgentStore.Question(text: text, isFollowUp: true))
             },
+            onMove: { move(to: $0) },
             places: otherPlaces,
             isLoading: finder.isLoading,
             appleSearchFailed: finder.appleSearchFailed,

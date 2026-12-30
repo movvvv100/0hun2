@@ -57,6 +57,12 @@ struct AgentReply: Decodable {
         let label: String
         let say: String
     }
+    /// 문장에서 말했지만 지금 출발점에서는 걸어갈 수 없는 동네
+    struct Elsewhere: Decodable {
+        let name: String
+        let lat: Double
+        let lon: Double
+    }
     struct Step: Decodable {
         let tool: String
         let result: String
@@ -77,6 +83,7 @@ struct AgentReply: Decodable {
     /// 찾던 것이 이 동네에 없을 때 알리는 말
     let note: String?
     let answered: Bool?       // note가 화면에 있는 곳에 대한 질문의 답일 때
+    let elsewhere: Elsewhere?
     let ways: [Way]?          // 갈 곳이 없을 때 눌러서 보낼 말
     /// 상황이 바뀌어 달라진 것
     let changes: [String]
@@ -510,6 +517,7 @@ struct AgentPicksView: View {
     @ObservedObject var agent: AgentStore
     let onEvent: (SituationEvent, String?) -> Void
     let onSay: (String) -> Void
+    let onMove: (AgentReply.Elsewhere) -> Void
     let origin: CLLocationCoordinate2D
     let originName: String
 
@@ -569,6 +577,23 @@ struct AgentPicksView: View {
         }
     }
 
+    /// "성수에서 2시간"이라고 했는데 출발점이 용산일 때. 멋대로 옮기지 않고 묻는다.
+    private func moveRow(_ place: AgentReply.Elsewhere) -> some View {
+        Button { onMove(place) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "location.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(.teal)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(place.name)으로 옮겨서 찾기").font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                    Text("지금은 \(originName) 주변을 보여 드리고 있어요").font(.system(size: 12)).foregroundStyle(muted)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.teal)
+            }
+            .padding(13).background(Color.teal.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain).disabled(agent.isAsking)
+    }
+
     /// 갈 곳이 없을 때 무엇을 바꾸면 되는지. 누르면 그대로 말한 것과 같다.
     @ViewBuilder
     private func waysRow(_ ways: [AgentReply.Way]) -> some View {
@@ -587,6 +612,7 @@ struct AgentPicksView: View {
 
     @ViewBuilder
     private func picksSection(_ reply: AgentReply) -> some View {
+        if let place = reply.elsewhere, place.name != originName { moveRow(place) }
         if !reply.changes.isEmpty { changesCard(reply.changes) }
         if let note = reply.note {
             if reply.answered == true { answer(note) } else { hint(note) }

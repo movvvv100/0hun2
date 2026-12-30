@@ -10,6 +10,7 @@ struct CollectedPlacesView: View {
     let speech: SpeechInputModel
     let onEvent: (SituationEvent, String?) -> Void
     let onSay: (String) -> Void
+    let onMove: (AgentReply.Elsewhere) -> Void
     let places: [FoundPlace]
     let isLoading: Bool
     let appleSearchFailed: Bool
@@ -52,7 +53,7 @@ struct CollectedPlacesView: View {
             ScrollViewReader { scroller in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {          // 목록이 짧다. Lazy로 하면 위로 돌아갈 때 줄이 비어 보이기도 한다
-                    AgentPicksView(agent: agent, onEvent: onEvent, onSay: onSay, origin: originCoordinate, originName: originName).id("top")
+                    AgentPicksView(agent: agent, onEvent: onEvent, onSay: onSay, onMove: onMove, origin: originCoordinate, originName: originName).id("top")
                     situationSection
                     if isLoading {
                         HStack(spacing: 10) {
