@@ -93,12 +93,12 @@ def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3, keep=())
             if s and (not s["open"] or (s["until"] is not None and s["until"] < stay)):
                 break
             doubt = s is None and quality.likely_closed(p, now + datetime.timedelta(minutes=arrive), min(stay, 30))
-            if doubt and p["kind"] == "popup":
+            if doubt:           # 밤에 문 닫은 곳만 잇는 코스를 주지 않는다
                 break
             stops.append({**p, "walk_minutes": walk, "stay_minutes": stay, "open": s["open"] if s else None, "likely_closed": doubt})
             arrive += stay
         if len(stops) == len(kinds):
-            score = sum(p["score"] for p in combo) - (0.008 if roomy else 0.02) * walking - 0.01 * sum(legs[1:]) - 0.6 * sum(p["likely_closed"] for p in stops)
+            score = sum(p["score"] for p in combo) - (0.008 if roomy else 0.02) * walking - 0.01 * sum(legs[1:])
             sights = [p for p, k in zip(combo, kinds) if k == "see"]
             if len(kinds) > 2:          # 시간이 넉넉하면 조금 걷더라도 볼 것이 있는 곳으로
                 score += sum(0.15 if p["kind"] == "popup" or p.get("category") in ("박물관", "미술관", "갤러리") else -0.1 if p["kind"] == "park" else 0 for p in sights)

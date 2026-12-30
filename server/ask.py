@@ -716,6 +716,7 @@ def _stay_put(r, c):
 
 def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home):
     """AI 없이 고른다. 가까이에 없으면 거리만 한 단계씩 넓힌다. 시간, 예산, 메뉴는 마음대로 바꾸지 않는다."""
+    one_by_one = None
     if c["course"]:
         groups = course.split_words(c["course"], c["keywords"])
         options = [(c["keywords"], None)]
@@ -737,6 +738,7 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
             if made:
                 return _reply("ok", code, "rules", other, [], trace, r, sky, raining, understood, made[0], NO_SIGHTS + " 밥과 카페로 코스를 짰어요.")
         c = {**c, "course": None}
+        one_by_one = "지금 이어서 들를 만큼 문을 연 곳이 부족해서 한 곳씩 골랐어요." if c["max_minutes"] is None or c["max_minutes"] >= 100 else "시간이 짧아서 한 곳씩 골랐어요."
     picks = ranking.varied(ranking.rank(places, *at, c, now, sky, home), c)
     while not picks and c["radius_m"] < 1000:
         c = {**c, "radius_m": next(x for x in RADII if x > c["radius_m"])}
@@ -757,6 +759,8 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
             r["say"], c = f"걸어갈 거리에서 지금 갈 만한 ‘{c['keywords'][0]}’ {'있는 곳을' if c['kind'] == 'see' else '가게를'} 찾지 못해, {WORD[c['kind']]} 다른 곳을 골랐어요.", other
     if not picks and c["kind"] == "see" and _no_sights(places, *at):
         r.setdefault("say", NO_SIGHTS + " 카페나 밥으로 찾아보세요.")
+    if picks and one_by_one:
+        r.setdefault("say", one_by_one)
     if not picks:
         text, r["ways"] = _way_out(places, c, at, now, sky, home)
         r["say"] = r.get("say") or text
@@ -764,7 +768,7 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
     return _reply("ok" if picks else "empty", code or (None if picks else "NO_PICK"), "rules", c, picks, trace, r, sky, raining, understood, None, _missing(asked, c, at, now) if picks else None)
 
 
-OTHER_KINDS = (("coffee", "카페라면", "카페로"), ("meal", "식사할 곳이라면", "밥으로"), ("see", "구경할 곳이라면", "구경으로"))
+OTHER_KINDS = (("coffee", "카페라면", "카페로"), ("meal", "식사할 곳이라면", "밥으로"), ("see", "구경할 곳이라면", "구경으로"), ("work", "앉아서 작업할 곳이라면", "작업할 곳"))
 
 
 KIND_OF = {"restaurant": "meal", "cafe": "coffee", "bakery": "coffee", "study": "work", "library": "work", "culture": "see", "popup": "see", "book": "see", "park": "see", "market": "see"}
@@ -859,6 +863,9 @@ def _way_out(places, c, at, now, sky, home):
                      if not (kind == "coffee" and c["excludes_cafe"]) and works(kind=kind, keywords=[], min_minutes=None, max_minutes=m)), None)
         if both:
             text = f"{limit}분 안에 다녀올 만한 곳이 없어요. 시간과 목적을 함께 바꾸면 갈 수 있는 곳이 있어요."
+        elif not limit and quality.is_late(now):
+            text = "이 시각에는 걸어갈 거리에 문을 열었을 만한 곳이 없어요."
+        if both:
             ways.append({"label": f"{both[0]}분 동안 {both[1]}", "say": f"{both[1]} {both[0]}분"})
     return text, ways[:3]
 

@@ -152,6 +152,15 @@ class Ask(unittest.TestCase):
         r = fast("월급날이라 비싼 거 먹자")
         self.assertEqual((r["intent"]["kind"], r["intent"]["budget_krw"]), ("meal", None))
 
+    def test_no_course_of_closed_places(self):
+        import check_demo
+        for at in (check_demo.HONGDAE, check_demo.YONGSAN, (37.5446, 127.0559)):
+            for hour in (7, 21, 23, 2):
+                r = ask.ask(check_demo.request("데이트 코스 3시간", at, None, "fast"), now=datetime(2027, 1, 5, hour, 30, tzinfo=ask.KST), sky_of=lambda *a: None)
+                self.assertFalse([p["name"] for p in (r["course"] or {"stops": []})["stops"] if p["likely_closed"]], (at, hour))
+                self.assertEqual("골랐어요" in (r["note"] or ""), bool(r["picks"]) and not r["course"], (at, hour, r["note"]))
+                self.assertTrue(r["picks"] or r["course"] or r["ways"], (at, hour))
+
     def test_dear_places_are_fine(self):
         self.assertIsNone(fast("좀 비싼 데도 돼")["intent"]["budget_krw"])
         self.assertTrue(fast("너무 비싸")["intent"]["budget_krw"])

@@ -106,6 +106,10 @@ def true_category(name, category):
     return said.pop() if len(said) == 1 else category
 
 
+def is_late(at):
+    return at.hour >= 21 or at.hour < 8
+
+
 def mealtime(at):
     return 11 <= at.hour + at.minute / 60 <= 13.75 or 17 <= at.hour + at.minute / 60 <= 20.5
 
