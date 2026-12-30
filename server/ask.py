@@ -496,6 +496,8 @@ def _ask(req, model, search, now, sky_of):
             "무엇을 찾는지 잘 모르겠어서 가까운 곳으로 골랐어요. ‘1시간 작업할 곳’처럼 목적과 시간을 적어 주세요."
     elif not event and no_food and (cannot or "매운 음식" in no_food):
         r["say"] = f"{', '.join(n for n in no_food if n in food.FOODS)} 파는 곳은 업종과 이름을 보고 뺐어요. 재료는 자료에 없으니 가기 전에 꼭 확인해 주세요."
+    elif not event and re.search(rules.SPAN, rules.digits(text)) and int(re.search(rules.SPAN, rules.digits(text))[1]) % 12 != now.hour % 12:
+        r["say"] = f"지금 나서는 것으로 보고 골랐어요. {re.search(rules.SPAN, rules.digits(text))[1]}시쯤 다시 찾으면 그때 문을 연 곳으로 나와요."
     elif not event and (unsure := rules.unknown_details(text)):
         r["say"] = unsure
     if inside and food.OUTSIDE not in read["avoid"]:

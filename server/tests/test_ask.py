@@ -178,6 +178,15 @@ class Ask(unittest.TestCase):
         go = lambda text, before=None: ask.ask(check_demo.request(text, check_demo.HONGDAE, before, "fast"), now=datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), sky_of=lambda *a: None)
         self.assertTrue(go("다 봤어 다음은", go("데이트 코스 3시간"))["next"])
 
+    def test_either_or_and_spans(self):
+        import food
+        self.assertEqual([food.avoided(x)[0] for x in ("한식 아니면 일식", "해산물만 아니면 돼")], [[], ["해산물"]])
+        words = fast("한식 아니면 일식")["intent"]["keywords"]
+        self.assertTrue({"한식", "일식"} <= set(words), words)
+        r = fast("저녁 6시부터 9시까지 구경")
+        self.assertEqual(r["intent"]["max_minutes"], 180)
+        self.assertIn("6시쯤 다시 찾으면", r["note"])
+
     def test_dear_places_are_fine(self):
         self.assertIsNone(fast("좀 비싼 데도 돼")["intent"]["budget_krw"])
         self.assertTrue(fast("너무 비싸")["intent"]["budget_krw"])
