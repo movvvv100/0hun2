@@ -1,4 +1,4 @@
-"""못 먹거나 싫다고 한 음식. 말에서 찾아내고, 그 음식을 파는 곳을 추천에서 뺀다.
+"""못 먹거나 싫다고 한 것. 말에서 찾아내고, 그런 곳을 추천에서 뺀다. 음식, 장소 종류, 체인점을 본다.
 
 자료에는 재료가 없어서 업종과 가게 이름으로만 가려낸다. 그래서 못 먹는다고 한 사람에게는 직접 확인하라고 꼭 말한다.
 """
@@ -23,8 +23,29 @@ FOODS = {
     "라멘": (r"라멘|라면", r"라멘|라면|일식 면"), "국밥": (r"국밥", r"국밥|해장|순대국"), "국수": (r"국수|칼국수|면", r"국수|냉면|라멘|우동|면\s*요리"),
     "돈가스": (r"돈가스|돈까스|카츠", r"돈가스|돈까스|카츠"), "피자": (r"피자", r"피자"), "파스타": (r"파스타", r"파스타"), "버거": (r"햄?버거", r"버거"),
     "마라": (r"마라탕?|훠궈", r"마라|훠궈"), "중국 음식": (r"중국집|중식|중국\s*음식|짜장\S*|짬뽕", r"중국|중화|반점|마라|훠궈"), "일본 음식": (r"일식|일본\s*음식", r"일식|스시|초밥|라멘|이자카야"),
+    "빵": (r"빵|베이커리", r"빵|베이커리|브레드|도넛|던킨|크리스피|뚜레쥬르|파리바게|와플|토스트"),
+    "단 음식": (r"단\s*(?:거|것|음식)|디저트|케이크|케익|달달한\s*(?:거|것)", r"빵|도넛|던킨|와플|디저트|케익|케이크|마카롱|탕후루|아이스크림|빙수|츄러스|초콜릿"),
+    "분식": (r"분식|떡볶이|김밥", r"분식|떡볶이|김밥"), "패스트푸드": (r"패스트\s*푸드|정크\s*푸드", r"버거|롯데리아|맥도날드|맘스터치|KFC|피자|치킨|핫도그"),
+    "한식": (r"한식|한국\s*음식", r"백반|한정식|한식|국/탕|국밥|찌개|비빔밥|족발|보쌈"), "양식": (r"양식|서양\s*음식", r"양식|서양식|파스타|스테이크|피자|버거|패밀리"),
+    "베트남 음식": (r"쌀국수|베트남\s*음식", r"쌀국수|베트남"), "뷔페": (r"뷔페", r"뷔페|애슐리"),
     "곱창": (r"곱창|막창", r"곱창|막창"), "족발": (r"족발|보쌈", r"족발|보쌈"),
 }
+# 장소 종류: (말에서 찾을 말, 뺄 곳의 업종)
+PLACES = {
+    "팝업": (r"팝업\s*(?:스토어)?", r"팝업"), "전시": (r"전시회?|미술관|갤러리", r"미술관|갤러리|문화공간|전시"), "박물관": (r"박물관", r"박물관"), "공원": (r"공원", r"공원"),
+    "서점": (r"서점|책방", r"서점|책방"), "영화관": (r"영화관?|극장", r"영화관"), "시장": (r"시장", r"시장"), "스터디카페": (r"스터디\s*카페|스카|독서실", r"독서실|스터디"), "도서관": (r"도서관", r"도서관"),
+    "굿즈샵": (r"굿즈\s*샵|소품샵", r"굿즈샵|소품"),
+}
+BRANDS = {
+    "스타벅스": "스타벅스|스벅", "투썸플레이스": "투썸플레이스|투썸", "이디야": "이디야", "메가커피": "메가\\s*(?:MGC)?\\s*커피|메가엠지씨", "빽다방": "빽다방", "컴포즈커피": "컴포즈", "할리스": "할리스", "커피빈": "커피빈",
+    "탐앤탐스": "탐앤탐스|탐탐", "파스쿠찌": "파스쿠찌", "엔제리너스": "엔제리너스|엔젤리너스", "맥도날드": "맥도날드|맥날", "버거킹": "버거킹", "롯데리아": "롯데리아", "써브웨이": "써브웨이|서브웨이", "맘스터치": "맘스터치",
+}
+CHAIN = "체인점"
+CHAIN_SAID = r"프랜차이즈|프렌차이즈|체인점?|체인\s*(?:카페|커피|식당)"
+CHAIN_NAMES = "|".join(BRANDS.values()) + r"|폴\s*바셋|공차|던킨|뚜레쥬르|파리바게|크리스피|와플대학|두산카페|드롭탑|더벤티|매머드|KFC|쉐이크쉑|애슐리|빕스|아웃백|김밥천국|김가네|본죽|본도시락|한솥|놀부|이삭토스트|홍콩반점|역전우동|새마을식당|유가네|명륜진사|토끼정|순대실록|슬로우캘리|(?:직영|가맹|\d+호)점"
+LABELS = {*FOODS, *PLACES, *BRANDS, CHAIN}
+# 먹으면 탈이 나거나 믿음 때문에 못 먹을 수 있는 것. 재료를 직접 확인하라고 말한다.
+ALLERGY = {"해산물", "초밥", "돼지고기", "소고기", "닭고기", "고기", "밀가루", "매운 음식"}
 CANNOT = r"못\s*먹(?!었|어\s*봤|은\s*지)|안\s*먹(?!었|어\s*봤|은\s*지)|(?:에\s*)?알레르기|(?:에\s*)?알러지|(?:이|가)?\s*(?:몸에\s*)?안\s*(?:맞|받)"
 DISLIKE = r"말고|빼고|빼\s*줘|제외|싫|별로|질렸|물렸|안\s*(?:좋아|땡|당)|안\s*돼"
 
@@ -32,11 +53,12 @@ DISLIKE = r"말고|빼고|빼\s*줘|제외|싫|별로|질렸|물렸|안\s*(?:좋
 def avoided(text):
     """(뺄 음식 이름들, 못 먹는다고 했는지, 그 말을 지운 문장)"""
     names, strict, rest = [], False, text
-    for name, (said, _) in FOODS.items():
+    talk = {**{n: said for n, (said, _) in (*FOODS.items(), *PLACES.items())}, **BRANDS, CHAIN: CHAIN_SAID}
+    for name, said in talk.items():
         m = re.search(rf"(?<![가-힣])(?:{said})(?:이랑\s*\S+|랑\s*\S+)?(?:은|는|을|를|이|가|도|류)?\s*(?:정말|진짜|좀|잘|아예|절대)?\s*(?P<how>{CANNOT}|{DISLIKE})\S*", text)
         if m:
             names.append(name)
-            strict = strict or re.match(CANNOT, m["how"]) is not None
+            strict = strict or name in ALLERGY and re.match(CANNOT, m["how"]) is not None
             rest = rest.replace(m[0], " ")
     if re.search(r"비건|채식", text) and not re.search(r"(?:비건|채식)\S*\s*말고", text):
         names, strict = [*names, "고기", "해산물"], True
@@ -46,10 +68,39 @@ def avoided(text):
 
 
 def pattern(names):
-    """이 음식들을 파는 곳을 찾는 정규식. 없으면 None"""
-    return re.compile("|".join(FOODS[n][1] for n in names)) if names else None
+    """이 음식들을 파는 곳을 찾는 정규식. 음식이 없으면 None"""
+    sold = [FOODS[n][1] for n in names if n in FOODS]
+    return re.compile("|".join(sold)) if sold else None
+
+
+def blocker(names):
+    """추천에서 빼야 할 곳인지 알려 주는 함수. 뺄 것이 없으면 None"""
+    if not names:
+        return None
+    sold = pattern(names)
+    kinds = [PLACES[n][1] for n in names if n in PLACES]
+    kinds = re.compile("|".join(kinds)) if kinds else None
+    brands = [BRANDS[n] for n in names if n in BRANDS] + ([CHAIN_NAMES] if CHAIN in names else [])
+    brands = re.compile("|".join(brands)) if brands else None
+
+    def blocked(p):
+        category = p.get("category") or ""
+        if p["kind"] in ("restaurant", "cafe", "bakery") and (sold and sold.search(f"{p['name']} {category}") or brands and brands.search(p["name"])):
+            return True
+        return bool(kinds and kinds.search(f"{category} {'팝업' if p['kind'] == 'popup' and category != '굿즈샵' else ''}"))
+
+    return blocked
+
+
+def _patterns(name):
+    return (FOODS.get(name) or PLACES.get(name) or ("", BRANDS.get(name) or CHAIN_NAMES))[1]
 
 
 def wants(names, keywords):
-    """뒤에 그 음식을 찾는다고 말했으면 더는 빼지 않는다."""
-    return [n for n in names if not any(re.search(FOODS[n][1], k) for k in keywords)]
+    """뒤에 그것을 찾는다고 말했으면 더는 빼지 않는다."""
+    return [n for n in names if not any(re.search(_patterns(n), k) for k in keywords)]
+
+
+def keep(keywords, names):
+    """찾는 말 가운데 방금 싫다고 한 것을 뺀다. "햄버거 말고 간단한 거"에서 버거를 찾지 않는다."""
+    return [k for k in keywords if not any(re.search(_patterns(n), k) for n in names)]

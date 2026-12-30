@@ -108,6 +108,22 @@ class Ask(unittest.TestCase):
         for text in ("점심 못 먹었어", "라멘 못 먹어봤어 먹고 싶다", "회의가 별로 안 남았어", "고기 먹은 지 오래됐어"):
             self.assertEqual(food.avoided(text)[0], [], text)
 
+    def test_places_someone_said_no_to(self):
+        """싫다고 한 가게나 장소 종류가 나오면 안 된다."""
+        import check_demo, food
+        now, at = datetime(2027, 1, 5, 12, 30, tzinfo=ask.KST), check_demo.YONGSAN
+        go = lambda text, before=None: ask.ask(check_demo.request(text, at, before, "fast"), now=now, sky_of=lambda *a: None)
+        for text, names, kind in (("스타벅스 말고 카페", ["스타벅스"], "coffee"), ("프랜차이즈 말고 카페", ["체인점"], "coffee"), ("빵 안 먹어 카페", ["빵"], "coffee"), ("햄버거 말고 간단한 거", ["버거"], "meal"),
+                                  ("팝업 말고 구경할 데", ["팝업"], "see"), ("전시 말고 구경할 거", ["전시"], "see"), ("공원 말고 산책할 데", ["공원"], "see"), ("뷔페 말고 점심", ["뷔페"], "meal")):
+            r = go(text)
+            self.assertEqual((r["intent"]["avoid"], r["intent"]["kind"]), (names, kind), text)
+            self.assertTrue(r["picks"], text)
+            for later in (r, go("다른 데 보여줘", r)):
+                self.assertEqual([p["name"] for p in later["picks"] if food.blocker(names)(p)], [], text)
+        self.assertEqual(go("스타벅스 갈래", go("스타벅스 말고 카페"))["intent"]["avoid"], [])
+        for text, budget in (("둘이서 2만원 저녁", 10000), ("네 명이 인당 2만원 저녁", 20000), ("점심 만 원", 10000)):
+            self.assertEqual(go(text)["intent"]["budget_krw"], budget, text)
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다

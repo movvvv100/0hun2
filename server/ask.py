@@ -154,7 +154,7 @@ def _read_before(raw):
                      ("keywords", lambda v: isinstance(v, list) and len(v) <= 10 and all(isinstance(x, str) and len(x) <= 20 for x in v)),
                      ("course", lambda v: v is None or isinstance(v, list) and 2 <= len(v) <= 3 and set(v) <= set(KINDS)),
                      ("tastes", lambda v: v is None or isinstance(v, list) and set(map(str, v)) <= set(events.TASTES)),
-                     ("avoid", lambda v: v is None or isinstance(v, list) and set(map(str, v)) <= set(food.FOODS)),
+                     ("avoid", lambda v: v is None or isinstance(v, list) and set(map(str, v)) <= food.LABELS),
                      ("exclude_place_ids", lambda v: isinstance(v, list) and len(v) <= 100 and all(isinstance(x, str) for x in v))):
         if name in raw:
             if not ok(raw[name]):
@@ -345,10 +345,14 @@ def _ask(req, model, search, now, sky_of):
     else:
         no_food, cannot, rest = food.avoided(text)
         read, understood = rules.read(rest, start, shown, now.replace(tzinfo=None))
-        read["avoid"] = food.wants(sorted({*start["avoid"], *no_food}), read["keywords"])
+        read["avoid"] = sorted({*food.wants(start["avoid"], read["keywords"]), *no_food})
         if no_food:
-            understood = True
-            read["kind"] = "meal" if read["kind"] == "any" else read["kind"]
+            understood, read["keywords"] = True, food.keep(read["keywords"], no_food)
+            edible = [n for n in no_food if n in food.FOODS and n not in ("빵", "단 음식")]
+            if edible and (read["kind"] == "any" or read["kind"] == "coffee" and not re.search("카페|커피|쉬|쉴", text)):
+                read["kind"] = "meal"
+            elif read["kind"] == "any" and set(no_food) & set(food.PLACES):
+                read["kind"] = "work" if set(no_food) & {"스터디카페", "도서관"} else "see"
         kinds = rules.steps(text) or rules.course_kinds(text)
         if kinds:
             read["course"], read["kind"] = list(kinds), kinds[0]
@@ -372,8 +376,8 @@ def _ask(req, model, search, now, sky_of):
     elif not understood:
         r["say"] = "무슨 뜻인지 몰라서 조건을 그대로 뒀어요. ‘더 가까운 데’, ‘카페로’, ‘1시간 남았어’처럼 적어 주세요." if r["before"] else \
             "무엇을 찾는지 잘 모르겠어서 가까운 곳으로 골랐어요. ‘1시간 작업할 곳’처럼 목적과 시간을 적어 주세요."
-    elif not event and no_food and cannot:
-        r["say"] = f"{', '.join(no_food)} 파는 곳은 업종과 이름을 보고 뺐어요. 재료는 자료에 없으니 가기 전에 꼭 확인해 주세요."
+    elif not event and no_food and (cannot or "매운 음식" in no_food):
+        r["say"] = f"{', '.join(n for n in no_food if n in food.FOODS)} 파는 곳은 업종과 이름을 보고 뺐어요. 재료는 자료에 없으니 가기 전에 꼭 확인해 주세요."
     elif not event and (unsure := rules.unknown_details(text)):
         r["say"] = unsure
     if r["fixed_minutes"]:
@@ -613,7 +617,7 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
         other = {**c, "keywords": []}
         picks = ranking.varied(ranking.rank(places, *at, other, now, sky, home), other)
         if picks:
-            r["say"], c = f"걸어갈 거리에서 지금 갈 만한 ‘{c['keywords'][0]}’ 가게를 찾지 못해, {WORD[c['kind']]} 다른 곳을 골랐어요.", other
+            r["say"], c = f"걸어갈 거리에서 지금 갈 만한 ‘{c['keywords'][0]}’ {'있는 곳을' if c['kind'] == 'see' else '가게를'} 찾지 못해, {WORD[c['kind']]} 다른 곳을 골랐어요.", other
     if not picks and c["kind"] == "see" and _no_sights(places, *at):
         r.setdefault("say", NO_SIGHTS + " 카페나 밥으로 찾아보세요.")
     picks = [{**p, "reason": explain(p, c)} for p in picks]
