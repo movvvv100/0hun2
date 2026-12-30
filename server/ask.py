@@ -361,6 +361,9 @@ def _ask(req, model, search, now, sky_of):
     if r.get("here"):
         home, (lat, lon) = (lat, lon), (r["here"]["lat"], r["here"]["lon"])
     start = dict(r["before"] or ranking.conditions())
+    r["question"] = rules.question(text, shown) if r["before"] and not event else None
+    if r["question"]:           # 화면에 있는 곳을 물었으니 조건은 그대로 둔다
+        text = ""
     reset = not event and re.search(rules.RESET, text) is not None
     if reset:
         start = ranking.conditions()
@@ -392,7 +395,7 @@ def _ask(req, model, search, now, sky_of):
             elif read["kind"] == "any" and set(no_food) & set(food.PLACES):
                 read["kind"] = "work" if set(no_food) & {"스터디카페", "도서관"} else "see"
         read["tastes"] = [t for t in read["tastes"] if f"{t} 취향" not in no_food]
-        understood = understood or bool(free) or reset or raining or bool(re.search(r"괜찮|상관\s*없", text) and r["before"])
+        understood = understood or r["question"] is not None or bool(free) or reset or raining or bool(re.search(r"괜찮|상관\s*없", text) and r["before"])
         if start["kind"] in ("meal", "coffee") and not start["course"] and rules.kind(re.sub(rules.DONE, " ", rest)) is None and re.search(r"다\s*(?:먹|마)|먹었|먹고\s*나|마셨|마시고\s*나", text) and not re.search(r"못\s*먹|안\s*먹", text):
             read["kind"], read["keywords"], understood = "see", [], True          # 먹고 나온 사람에게 또 밥집을 보여 주지 않는다
         kinds = rules.steps(text) or rules.several(text) or rules.course_kinds(text)
@@ -401,6 +404,8 @@ def _ask(req, model, search, now, sky_of):
             understood = True
         elif kinds:
             read["course"], read["kind"] = list(kinds), kinds[0]
+        elif start["course"] and re.search(r"(?:한|1)\s*(?:곳|군데)만|하나만", text):
+            read["course"], understood = None, True
         elif r["before"] and (more := rules.also(text, start)):
             read.update(course=more, kind=more[0], keywords=start["keywords"])
             understood = True
@@ -422,6 +427,8 @@ def _ask(req, model, search, now, sky_of):
         read["kind"] = "coffee" if beyond[1] == "meal" and rules.kind(text) == "coffee" else beyond[1]
         if re.search("비건|채식", text) and (not read["keywords"] or set(read["keywords"]) <= set(start["keywords"])):       # 고깃집을 내놓지 않는다
             read["keywords"] = ["비건", "채식", "샐러드", "두부", "비빔", "인도"]
+    elif not event and re.search(r"예약\s*(?:이\s*)?(?:없|안\s*(?:하|해)|필요\s*없)", text):
+        understood, r["say"] = True, "예약해야만 들어갈 수 있다고 확인된 곳은 빼고 보여 드려요."
     elif not understood and r["before"] and re.search(rules.THANKS, text):
         r["say"] = "좋은 시간 보내세요. 상황이 바뀌면 언제든 다시 말해 주세요."
     elif not event and shown and (m := re.search(rules.CHOOSE, text)):
@@ -455,6 +462,8 @@ def _ask(req, model, search, now, sky_of):
         print(f"[{e.code}] {e}", flush=True)
         return _reply("unavailable", e.code, None, read, [], [], r, understood=understood)
     plain = lambda code, trace=(): _by_rules(code, list(trace), places, read, r, now, sky, raining, understood, (lat, lon), home)
+    if r["question"]:
+        return _answered(plain(None), r)
     if r["mode"] == "fast":
         return plain(None)
 
@@ -693,6 +702,37 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
 
 
 OTHER_KINDS = (("coffee", "카페라면", "카페로"), ("meal", "식사할 곳이라면", "밥으로"), ("see", "구경할 곳이라면", "구경으로"))
+
+
+def josa(word, closed, opened):
+    """받침이 있으면 closed, 없으면 opened. 한글로 끝나지 않으면 opened"""
+    last = ord(word[-1]) - 0xAC00
+    return closed if 0 <= last < 11172 and last % 28 else opened
+
+
+def _answered(reply, r):
+    """화면에 있는 곳에 대한 질문에 자료로 답한다. 자료에 없으면 없다고 한다."""
+    topic, i = r["question"]
+    asked = r["shown"][i]
+    p = next((p for p in [*(reply["course"] or {"stops": []})["stops"], *reply["picks"]] if p["id"] == asked["id"]), None)
+    name, unknown = asked["name"], "자료에 없어요. 가기 전에 확인해 주세요."
+    if not p:
+        say = f"‘{name}’{josa(name, '은', '는')} 지금 조건의 추천에서 빠져 있어요."
+    elif topic == "until":
+        say = f"‘{name}’{josa(name, '은', '는')} {p['until']} 해요." if p["until"] else f"‘{name}’{josa(name, '은', '는')} 기간이 정해진 곳이 아니에요."
+    elif topic == "booking":
+        say = f"‘{name}’: {p['booking']}" if p["booking"] else f"‘{name}’에 예약이 필요한지는 {unknown}"
+    elif topic == "hours":
+        say = f"‘{name}’의 오늘 영업시간은 {p['hours_today']}이에요." if p["hours_today"] else f"‘{name}’의 영업시간은 {unknown}"
+    elif topic == "walk":
+        say = f"‘{name}’까지 걸어서 {p['walk_minutes']}분쯤 걸려요."
+    elif topic == "where":
+        say = f"‘{name}’{josa(name, '은', '는')} {p['address']}에 있어요. 걸어서 {p['walk_minutes']}분쯤이에요." if p["address"] else f"‘{name}’{josa(name, '은', '는')} 지도의 번호 자리에 있어요. 걸어서 {p['walk_minutes']}분쯤이에요."
+    elif topic == "what":
+        say = f"‘{name}’{josa(name, '은', '는')} 자료에 ‘{p['category'] or '업종 없음'}’으로 올라 있어요."
+    else:
+        say = f"‘{name}’의 가격은 {unknown}"
+    return {**reply, "note": say}
 
 
 def _way_out(places, c, at, now, sky, home):

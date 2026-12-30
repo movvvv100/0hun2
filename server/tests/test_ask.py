@@ -130,6 +130,23 @@ class Ask(unittest.TestCase):
     def test_vegetarian_joins_a_meat_table(self):
         self.assertIn("비건", fast("한 명이 채식이래", fast("고깃집"))["intent"]["keywords"])
 
+    def test_polite_refusals(self):
+        for text in ("고기는 안 드셔", "엄마가 고기를 못 드세요", "고기 안 좋아해"):
+            self.assertIn("고기", fast(text)["intent"]["avoid"], text)
+
+    def test_questions_about_what_is_shown(self):
+        import check_demo
+        go = lambda text, before=None: ask.ask(check_demo.request(text, check_demo.HONGDAE, before, "fast"), now=datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), sky_of=lambda *a: None)
+        first = go("캐릭터 팝업")
+        second = first["picks"][1]
+        for text, want in (("두 번째 거 언제까지야", second["until"]), ("두 번째는 얼마나 걸려?", f"{second['walk_minutes']}분"), ("두 번째는 어디야", second["address"]), ("입장료 얼마야", "자료에 없어요")):
+            r = go(text, first)
+            self.assertIn(want, r["note"], text)
+            self.assertEqual(([p["id"] for p in r["picks"]], r["intent"]), ([p["id"] for p in first["picks"]], first["intent"]), text)       # 목록과 조건은 그대로
+        shown = [{"id": "a", "name": "가나다 카페"}]
+        for text in ("몇 시까지 돌아가야 하지", "5시까지 있을 수 있는 데", "스벅 몇 시까지 해", "어디 갈까 40분"):
+            self.assertIsNone(ask.rules.question(text, shown), text)
+
     def test_harsh_weather_means_inside(self):
         for text in ("너무 추워", "더워 죽겠다", "미세먼지 심해"):
             self.assertIn("야외", fast(text)["intent"]["avoid"], text)
