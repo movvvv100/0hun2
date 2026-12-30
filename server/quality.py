@@ -223,6 +223,8 @@ EARLY = {"국/탕/찌개류", "김밥/만두/분식", "버거", "토스트/샌�
 def usual_hours(p):
     """(여는 분, 닫는 분) 또는 None(늘 열려 있거나 짐작할 수 없음)"""
     kind, category, name = p["kind"], p.get("category") or "", p["name"]
+    if category == "명소" and re.search("가옥|고택|기념관|생가|궁$|전시관|체험관|역사관", name):       # 문이 있는 명소는 밤에 닫는다
+        return 10 * 60, 18 * 60
     if kind == "study" or "24시" in name or category in ("명소",):
         return None
     if kind == "park":

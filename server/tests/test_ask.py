@@ -147,6 +147,15 @@ class Ask(unittest.TestCase):
         self.assertIn(popup["picks"][1]["name"], go("2번으로 할게", popup, check_demo.HONGDAE)["note"])
         self.assertIn("좋은 시간", go("고마워!", popup, check_demo.HONGDAE)["note"])
 
+    def test_every_exclusion_can_be_lifted(self):
+        """앱은 조건을 풀 때 "OO도 괜찮아"를 보낸다. 모든 이름에서 통해야 한다."""
+        import food
+        for name in food.LABELS:
+            self.assertEqual(food.lifted(f"{name}도 괜찮아", [name])[0], [name], name)
+        before = {"intent": {**fast("점심")["intent"], "kind": "meal", "avoid": ["스타벅스", "해산물"]}, "radius": 1000, "excluded": [], "picks": []}
+        r = fast("스타벅스도 괜찮아", before)
+        self.assertEqual((r["intent"]["avoid"], r["intent"]["kind"], r["intent"]["keywords"]), (["해산물"], "meal", []))
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다

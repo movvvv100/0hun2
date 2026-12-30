@@ -338,12 +338,12 @@ def _ask(req, model, search, now, sky_of):
     if reset:
         start = ranking.conditions()
         r["reset"] = True
-    free = [] if event else food.lifted(text, start["avoid"])
+    free, plain = ([], text) if event else food.lifted(text, start["avoid"])
     start["avoid"] = [n for n in start["avoid"] if n not in free]
     raining = event == "rain" or bool(RAIN.search(text)) and food.OUTSIDE not in free
     indoor = not event and re.search(rules.INDOOR, text) is not None
     r["indoor"] = indoor and not raining
-    inside = raining or indoor or food.OUTSIDE in start["avoid"]          # 한 번 말하면 이어지는 말에서도 지킨다
+    inside = raining or indoor or not event and re.search(rules.ALL_NIGHT, text) is not None or food.OUTSIDE in start["avoid"]          # 한 번 말하면 이어지는 말에서도 지킨다
 
     def weather():
         """사용자가 비가 온다고 하면 관측값보다 그 말을 믿는다."""
@@ -354,7 +354,7 @@ def _ask(req, model, search, now, sky_of):
     if event:
         read, understood = apply_event(event, start, shown, r.get("target")), True
     else:
-        no_food, cannot, rest = food.avoided(text)
+        no_food, cannot, rest = food.avoided(plain)
         read, understood = rules.read(rest, start, shown, now.replace(tzinfo=None))
         read["avoid"] = sorted({*food.wants(start["avoid"], read["keywords"]), *no_food})
         if no_food:

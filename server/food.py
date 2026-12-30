@@ -107,13 +107,15 @@ def _patterns(name):
 
 
 def lifted(text, names):
-    """이제 괜찮다고 한 것: "매운 것도 괜찮아", "비 그쳤어", "애니 좋아해"."""
-    out = [OUTSIDE] if OUTSIDE in names and re.search(OUT_AGAIN, text) else []
+    """(이제 괜찮다고 한 것, 그 말을 지운 문장): "매운 것도 괜찮아", "비 그쳤어"."""
+    out, rest = [OUTSIDE] if OUTSIDE in names and re.search(OUT_AGAIN, text) else [], text
     for n in names:
         said = (FOODS.get(n) or PLACES.get(n) or (BRANDS.get(n) or TASTES.get(n) or CHAIN_SAID, ""))[0]
-        if n != OUTSIDE and re.search(rf"(?<![가-힣])(?:{said}|{n})\S*\s*(?:것|거)?(?:도|은|는|이|가)?\s*(?:이제\s*)?(?:괜찮|상관\s*없|먹을\s*(?:수\s*있|래)|먹어도|좋아|가도|돼)", text):
+        ok = rf"(?<![가-힣])(?:{n}|{said})\S*\s*(?:것|거)?(?:도|은|는|이|가)?\s*(?:이제\s*)?(?:괜찮|상관\s*없|먹을\s*(?:수\s*있|래)|먹어도|좋아|가도|돼)\S*"
+        if n != OUTSIDE and re.search(ok, text):
             out.append(n)
-    return out
+            rest = re.sub(ok, " ", rest)          # "스타벅스도 괜찮아"는 스타벅스를 찾는 말이 아니다
+    return out, rest
 
 
 def wants(names, keywords):
