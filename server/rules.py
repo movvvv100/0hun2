@@ -529,13 +529,16 @@ def steps(text):
     """"전시 보고 밥 먹고 카페"처럼 두세 곳을 차례로 말했으면 그 순서. 아니면 None"""
     text = re.sub(BEFORE, " ", re.sub(DONE, " ", text))
     listed = len(re.findall(r"하나|한\s*(?:곳|군데)", text)) >= 2 or sum(_find(pattern, text) for _, pattern in STEP) >= 3          # "전시 하나 카페 하나", "밥 카페 구경 다"
-    if not (_find(JOINED, text) or listed) or _find(NOT_THIS, text):
+    if not (_find(JOINED, text) or listed):
         return None
+    text = re.sub(NOT_THIS, " ", text)          # "팝업 보고 고기 말고 파스타"
     first = {name: m.start() for name, pattern in STEP for m in [re.search(pattern, text)] if m}
     for kind_, at, _ in menus_said(text):
         first[kind_] = min(at, first.get(kind_, at))
     said = sorted((at, name) for name, at in first.items())
     names = [name for _, name in said][:3]
+    if names[:1] == ["see"] and len(names) == 2 and _find(r"(?:두|2)\s*(?:개|군데|곳)", text):          # "팝업 두 개 보고 카페"
+        names = ["see", *names]
     return names if len(names) >= 2 else None
 
 

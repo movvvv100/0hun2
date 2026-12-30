@@ -188,6 +188,27 @@ class Ask(unittest.TestCase):
         self.assertEqual(r["intent"]["max_minutes"], 180)
         self.assertIn("6시쯤 다시 찾으면", r["note"])
 
+    def test_long_talks(self):
+        """사람이 읽고 확인한 대화 묶음(talks.json). 규칙을 고친 뒤 앞서 되던 말이 틀어지지 않았는지 본다."""
+        import check_demo
+        spots = {"홍대": check_demo.HONGDAE, "용산": check_demo.YONGSAN, "성수": (37.5446, 127.0559)}
+        now = datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST)
+        for talk in json.loads((Path(__file__).parent / "talks.json").read_text(encoding="utf-8")):
+            before, focus = None, None
+            for turn in talk["turns"]:
+                request = check_demo.request(turn["text"], spots[talk["at"]], before, "fast")
+                r = ask.ask({**request, "target": focus} if focus else request, now=now, sky_of=lambda *a: None)
+                where = f"{talk['turns'][0]['text']} … {turn['text']}"
+                self.assertEqual(bool(r["hold"]), "hold" in turn, where)
+                if r["hold"]:
+                    self.assertEqual({k for k in ("go", "next", "stop") if r.get(k)}, {k for k in ("go", "next", "stop") if k in turn}, where)
+                    focus = r.get("about") or r.get("go") or focus
+                    continue
+                got = {k: r["intent"][k] or None for k in ("kind", "max_minutes", "budget_krw", "course", "avoid", "quiet")}
+                self.assertEqual({**got, "menu": (r["intent"]["keywords"] or [None])[0]}, {k: turn.get(k) for k in (*got, "menu")}, where)
+                before = r
+                focus = focus if focus in [p["id"] for p in check_demo.places(r)] else None
+
     def test_dear_places_are_fine(self):
         self.assertIsNone(fast("좀 비싼 데도 돼")["intent"]["budget_krw"])
         self.assertTrue(fast("너무 비싸")["intent"]["budget_krw"])
