@@ -45,6 +45,11 @@ class EveryAddress(ThreadingHTTPServer):
         self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         super().server_bind()
 
+    def handle_error(self, request, client_address):
+        # 앱이 새 질문을 하면서 앞의 연결을 끊는 것은 고장이 아니다.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"       # 연결을 이어 써서 다음 요청이 빨라진다

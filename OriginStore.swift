@@ -8,6 +8,10 @@ import MapKit
 final class OriginStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let pilotCoordinate = CLLocationCoordinate2D(latitude: 37.5299, longitude: 126.9648)
 
+    /// 한 번에 고르는 동네. 팝업 자료가 있는 곳이다.
+    struct Spot { let name: String; let latitude: Double; let longitude: Double }
+    static let spots = [Spot(name: "홍대입구역", latitude: 37.5572, longitude: 126.9245), Spot(name: "성수역", latitude: 37.5446, longitude: 127.0559)]
+
     @Published private(set) var name = "용산역"
     @Published private(set) var coordinate = OriginStore.pilotCoordinate
     @Published private(set) var isPilot = true
@@ -46,6 +50,13 @@ final class OriginStore: NSObject, ObservableObject, CLLocationManagerDelegate {
         isBusy = false
         message = nil
         change(name: "용산역", coordinate: Self.pilotCoordinate, isPilot: true)
+    }
+
+    func use(_ spot: Spot) {
+        isWaitingForLocation = false
+        isBusy = false
+        message = nil
+        change(name: spot.name, coordinate: CLLocationCoordinate2D(latitude: spot.latitude, longitude: spot.longitude), isPilot: false)
     }
 
     func search(_ query: String) async {

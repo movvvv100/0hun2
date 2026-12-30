@@ -522,6 +522,7 @@ struct AgentPicksView: View {
                 }
             }
         } else if reply.picks.isEmpty {
+            if agent.isThinking { progress("AI가 다른 방법으로 찾아보고 있어요") }
             if reply.note == nil { hint("지금 조건에 맞으면서 열려 있을 만한 곳을 찾지 못했어요. 시간이나 목적을 바꿔 보세요.") }
         } else {
             heading(reply)
@@ -529,11 +530,17 @@ struct AgentPicksView: View {
                 pickCard(pick, number: index + 1)
             }
         }
-        if agent.isThinking { progress("AI가 한 번 더 살펴보고 있어요") }
-        if reply.isFromAI { Text(steps(reply)).font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.5)) }
     }
 
     private func heading(_ reply: AgentReply) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            headline(reply)
+            if agent.isThinking { progress("AI가 한 번 더 살펴보고 있어요") }
+            if reply.isFromAI && !reply.trace.isEmpty { Text(steps(reply)).font(.system(size: 12)).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private func headline(_ reply: AgentReply) -> some View {
         HStack(spacing: 6) {
             Label(reply.isFromAI ? "AI가 고른 곳" : "지금 상황에 맞는 곳", systemImage: reply.isFromAI ? "sparkles" : "checkmark.circle.fill")
                 .font(.system(size: 13, weight: .bold)).foregroundStyle(.teal)

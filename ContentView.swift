@@ -939,40 +939,33 @@ private struct VisitPromptSheet: View {
             VStack(spacing: 10) {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 17) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("오늘 어떤 곳을 찾고 있어요?").font(.system(size: 22, weight: .bold, design: .rounded))
-                            Text("편하게 적으면 시간·목적·분위기를 찾아서 바로 모아 드려요.").font(.system(size: 14)).foregroundStyle(.secondary)
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("지금 어떤 상황이에요?").font(.system(size: 22, weight: .bold, design: .rounded))
+                                Text("편하게 적거나 말하면 시간과 목적을 알아듣고 찾아요.").font(.system(size: 14)).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            Button { speech.stopRecording(); dismiss() } label: {
+                                Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                                    .frame(width: 32, height: 32).background(Color.white.opacity(0.10), in: Circle()).padding(6).contentShape(Circle())
+                            }
+                            .buttonStyle(.plain).padding(-6).accessibilityLabel("닫기")
                         }
-                        originSection
-                        ZStack(alignment: .topLeading) {
-                            if draft.isEmpty { Text("예: 기차 전까지 1~2시간 정도 조용히 작업할 공간이 필요해").font(.system(size: 14)).foregroundStyle(.tertiary).padding(.horizontal, 8).padding(.vertical, 10) }
-                            TextEditor(text: $draft).font(.system(size: 15)).scrollContentBackground(.hidden).frame(minHeight: 92, maxHeight: 120)
-                        }
-                        .padding(8)
-                        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
+                        writingBox
+                        if let error = speech.errorMessage { Text(error).font(.system(size: 12)).foregroundStyle(.red) }
                         if draft.isEmpty {
                             VStack(alignment: .leading, spacing: 7) {
                                 ForEach(Self.examples, id: \.self) { example in
                                     Button { draft = example } label: {
                                         Text(example).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.white.opacity(0.88)).multilineTextAlignment(.leading)
-                                            .padding(.horizontal, 13).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.horizontal, 13).padding(.vertical, 11).frame(maxWidth: .infinity, alignment: .leading)
                                             .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                                     }
                                     .buttonStyle(.plain)
                                 }
                             }
                         }
-                        HStack(spacing: 12) {
-                            Button { speech.toggleRecording() } label: {
-                                Label(speech.isRecording ? "듣고 있어요…" : "말로 입력", systemImage: speech.isRecording ? "waveform" : "mic.fill")
-                                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(speech.isRecording ? .white : .teal)
-                                    .padding(.horizontal, 15).frame(height: 42)
-                                    .background(speech.isRecording ? Color.teal : Color.teal.opacity(0.12), in: Capsule())
-                            }
-                            if speech.isRecording { Button("녹음 끝내기") { speech.stopRecording() }.font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary) }
-                            Spacer()
-                        }
-                        if let error = speech.errorMessage { Text(error).font(.system(size: 12)).foregroundStyle(.red) }
+                        originSection
 
                         VStack(alignment: .leading, spacing: 5) {
                             Text("이렇게 이해했어요").font(.system(size: 13, weight: .bold))
@@ -1005,10 +998,11 @@ private struct VisitPromptSheet: View {
                             } label: { settingChip("예산", value: edited.budgetKRW.map { "\($0.formatted())원" } ?? "제한 없음") }
                             Button { edited.quiet.toggle() } label: { settingChip("분위기", value: edited.quiet ? "조용한 곳" : "상관없음") }.buttonStyle(.plain)
                         }
-                        Text("가격 정보가 아직 없어서 예산은 목록을 거르는 데 쓰지 못해요.").font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.5))
+                        Text("가게마다의 가격은 자료에 없어요. 예산을 정하면 보통 그보다 비싼 업종을 뒤로 보내요.").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.5))
                     }
-                    .padding(.horizontal, 20).padding(.vertical, 18)
+                    .padding(.horizontal, 20).padding(.top, 30).padding(.bottom, 18)
                 }
+                .scrollDismissesKeyboard(.interactively)
                 Button {
                     context = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                     intent = edited
@@ -1021,7 +1015,7 @@ private struct VisitPromptSheet: View {
                 .padding(.horizontal, 20).padding(.bottom, 12)
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("닫기") { speech.stopRecording(); dismiss() } } }
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 edited = intent
                 draft = context
@@ -1038,6 +1032,32 @@ private struct VisitPromptSheet: View {
         }
     }
 
+    /// 적는 칸과 말하기 버튼
+    private var writingBox: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ZStack(alignment: .topLeading) {
+                if draft.isEmpty { Text("예: 여자친구랑 왔는데 예약한 곳이 문을 닫았어. 3시간 둘러볼 곳 알려줘").font(.system(size: 15)).foregroundStyle(.tertiary).padding(.horizontal, 5).padding(.vertical, 8) }
+                TextEditor(text: $draft).font(.system(size: 16)).scrollContentBackground(.hidden).frame(minHeight: 76, maxHeight: 120).accessibilityLabel("상황 적기")
+            }
+            HStack(spacing: 12) {
+                Button { speech.toggleRecording() } label: {
+                    Label(speech.isRecording ? "듣고 있어요. 다 말했으면 누르세요" : "말로 입력", systemImage: speech.isRecording ? "stop.fill" : "mic.fill")
+                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(speech.isRecording ? Color.black : Color.teal)
+                        .padding(.horizontal, 15).frame(height: 40)
+                        .background(speech.isRecording ? Color.teal : Color.teal.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                Spacer()
+                if !draft.isEmpty && !speech.isRecording {
+                    Button("지우기") { draft = "" }.font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary).frame(minHeight: 40)
+                }
+            }
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(speech.isRecording ? Color.teal : Color.white.opacity(0.1), lineWidth: 1))
+    }
+
     private var originSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -1047,18 +1067,22 @@ private struct VisitPromptSheet: View {
             }
             HStack(spacing: 8) {
                 TextField("역이나 동네 이름 (예: 성수역)", text: $regionQuery)
-                    .textFieldStyle(.roundedBorder).submitLabel(.search)
+                    .font(.system(size: 14)).submitLabel(.search)
+                    .padding(.horizontal, 13).frame(height: 40).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
                     .onSubmit { searchRegion() }
                 Button("검색") { searchRegion() }
-                    .buttonStyle(.borderedProminent).tint(.teal)
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(.teal).frame(minWidth: 44, minHeight: 40)
                     .disabled(origin.isBusy || regionQuery.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             HStack(spacing: 7) {
                 Button { origin.useCurrentLocation() } label: { chipLabel("현재 위치", selected: origin.name == "현재 위치") }
+                ForEach(OriginStore.spots, id: \.name) { spot in
+                    Button { origin.use(spot) } label: { chipLabel(spot.name, selected: origin.name == spot.name) }
+                }
                 Button { origin.usePilot() } label: { chipLabel("용산역", selected: origin.isPilot) }
             }
             .buttonStyle(.plain)
-            if let message = origin.message { Text(message).font(.system(size: 11)).foregroundStyle(.orange) }
+            if let message = origin.message { Text(message).font(.system(size: 12)).foregroundStyle(.orange) }
         }
     }
 
@@ -1068,17 +1092,17 @@ private struct VisitPromptSheet: View {
     }
 
     private func chipLabel(_ text: String, selected: Bool) -> some View {
-        Text(text).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+        Text(text).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
             .foregroundStyle(selected ? Color.black : Color.white.opacity(0.85))
-            .padding(.horizontal, 9).padding(.vertical, 8).frame(maxWidth: .infinity)
+            .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 36)
             .background(selected ? Color.teal : Color.white.opacity(0.07), in: Capsule())
             .overlay(Capsule().stroke(selected ? Color.teal : Color.white.opacity(0.1), lineWidth: 1))
     }
 
     private func settingChip(_ title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 12, weight: .semibold)).foregroundStyle(.primary)
+            Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 13, weight: .semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(10)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
