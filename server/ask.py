@@ -571,6 +571,8 @@ def _ask(req, model, search, now, sky_of):
         return _reply("ok", None, "ai", state["c"], _besides(places, state["c"], state["course"], (lat, lon), now, sky, home), trace, r, sky, raining, course=state["course"])
     if not state["picks"]:
         return plain("AI_ERROR" if stop in ("ai_error", "deadline") else "NO_PICK", trace)
+    if wants_course and (ours := plain("NO_COURSE", trace))["course"]:          # 코스를 달라고 했는데 AI가 한 곳만 골랐다
+        return ours
     # 앞선 검색에서 찾은 곳이면 마지막 조건으로 시간을 다시 계산한다
     limit = state["c"]["max_minutes"]
     picks = [{**p, "stay_minutes": None if limit is None else min(limit - p["walk_minutes"] - p["back_minutes"] - BUFFER, p["stay_minutes"] if p["stay_minutes"] is not None else 1440)}

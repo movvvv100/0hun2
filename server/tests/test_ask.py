@@ -167,6 +167,22 @@ class Ask(unittest.TestCase):
                      "24시 카페예요", "사람이 적은 곳", "할인 중이에요"):
             self.assertFalse(wording.only_known(text, facts), text)
 
+    def test_stubborn_ai_does_not_replace_the_course(self):
+        import check_demo
+        steps = iter([call("search_places", kind="coffee", radius=1000)] + [None] * 9)
+        seen = []
+
+        def model(messages, left):
+            if not seen:
+                seen.append(1)
+                return next(steps)
+            found = [m for m in messages if m["role"] == "tool" and m["content"].get("places")]
+            seen.append(1)
+            return call("finish", picks=[{"id": found[0]["content"]["places"][0]["id"], "reason": f"좋아요{' ' * len(seen)}"}])
+
+        r = ask.ask(check_demo.request(check_demo.DATE, check_demo.HONGDAE, None, "ai"), model=model, now=datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), sky_of=lambda *a: None)
+        self.assertEqual(len((r["course"] or {"stops": []})["stops"]), 3, r["trace"])
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다
