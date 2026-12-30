@@ -161,6 +161,21 @@ class Ask(unittest.TestCase):
                 self.assertEqual("골랐어요" in (r["note"] or ""), bool(r["picks"]) and not r["course"], (at, hour, r["note"]))
                 self.assertTrue(r["picks"] or r["course"] or r["ways"], (at, hour))
 
+    def test_talking_about_the_list(self):
+        cafe = fast("커피")
+        for text, want in (("1번은?", "카페"), ("거기 실내야?", "실내"), ("그거 맛있어?", "자료에 없어요"), ("사람 많아?", "자료에 없어요")):
+            r = fast(text, cafe)
+            self.assertTrue(r["hold"], text)
+            self.assertIn(want, r["note"], text)
+        self.assertFalse(fast("사람 너무 많아", cafe)["hold"])          # 묻는 말이 아니다
+        self.assertTrue(fast("취소", cafe)["stop"])
+        self.assertEqual(fast("첫 번째가 좋겠다", cafe)["go"], cafe["picks"][0]["id"])
+        self.assertIn(cafe["picks"][0]["id"], fast("거기 말고", cafe)["excluded"])
+        self.assertIn(cafe["picks"][0]["id"], fast("다음은?", cafe)["excluded"])
+        import check_demo
+        go = lambda text, before=None: ask.ask(check_demo.request(text, check_demo.HONGDAE, before, "fast"), now=datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), sky_of=lambda *a: None)
+        self.assertTrue(go("다 봤어 다음은", go("데이트 코스 3시간"))["next"])
+
     def test_dear_places_are_fine(self):
         self.assertIsNone(fast("좀 비싼 데도 돼")["intent"]["budget_krw"])
         self.assertTrue(fast("너무 비싸")["intent"]["budget_krw"])

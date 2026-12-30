@@ -89,6 +89,10 @@ struct AgentReply: Decodable {
     let about: String?
     /// "두 번째로 할게"라고 한 곳의 id. 바로 길 안내를 시작한다.
     let go: String?
+    /// "다음은?"이라고 했을 때. 코스의 다음 장소로 안내한다.
+    let next: Bool?
+    /// "취소"라고 했을 때. 가던 길 안내를 멈춘다.
+    let stop: Bool?
     let elsewhere: Elsewhere?
     let ways: [Way]?          // 갈 곳이 없을 때 눌러서 보낼 말
     /// 상황이 바뀌어 달라진 것
@@ -317,6 +321,16 @@ final class AgentStore: ObservableObject {
             spoken = answer.note.map { Spoken(text: $0, isAnswer: answer.answered == true) }
             focusID = answer.about ?? answer.go ?? focusID
             noteID = UUID()
+            if answer.stop == true { stopGoing() }
+            if answer.next == true, let center = lastCenter {
+                if going?.next != nil {
+                    goNext()
+                } else if going == nil, let course = kept.course {
+                    go(on: course, from: center)
+                } else {
+                    spoken = Spoken(text: "코스의 마지막 장소예요.", isAnswer: true)
+                }
+            }
             if let id = answer.go, let center = lastCenter {
                 if let course = kept.course, course.stops.first?.id == id {
                     go(on: course, from: center)

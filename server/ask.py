@@ -465,6 +465,14 @@ def _ask(req, model, search, now, sky_of):
     elif not understood and r["before"] and re.search(rules.THANKS, text):
         understood = True
         r["say"], r["hold"] = "좋은 시간 보내세요. 상황이 바뀌면 언제든 다시 말해 주세요.", True
+    elif shown and not event and re.search(rules.STOP, text):
+        understood, r["hold"], r["stop"], r["say"] = True, True, True, "알겠어요. 목록에서 다시 골라 주세요."
+    elif shown and not event and re.search(rules.NEXT, text):
+        understood = True
+        if start["course"]:
+            r["hold"], r["next"], r["say"] = True, True, "다음 장소로 안내할게요."
+        else:           # 코스가 아니면 "다음"은 다른 곳을 달라는 말이다
+            read["exclude_place_ids"] = sorted({*read["exclude_place_ids"], *(p["id"] for p in shown[:3])})
     elif not event and shown and (m := re.search(rules.CHOOSE, text)):
         i = int(m[1]) - 1 if m[1] else "첫두세".index(m[2])
         understood, r["hold"] = True, True
@@ -513,7 +521,7 @@ def _ask(req, model, search, now, sky_of):
     if r["question"]:
         return _answered(plain(None), r, places, (lat, lon), read, now, sky, home)
     if r.get("hold"):
-        return {**plain(None), "note": r["say"], "answered": True, "hold": True, "go": r.get("go")}
+        return {**plain(None), "note": r["say"], "answered": True, "hold": True, "go": r.get("go"), "next": r.get("next", False), "stop": r.get("stop", False)}
     r["unsure"] = not understood and bool(shown)          # 못 알아들었으면 화면의 목록을 그대로 둔다. AI가 이어서 다시 읽는다
     if r["mode"] == "fast":
         return plain(None)
@@ -774,11 +782,14 @@ OTHER_KINDS = (("coffee", "카페라면", "카페로"), ("meal", "식사할 곳�
 KIND_OF = {"restaurant": "meal", "cafe": "coffee", "bakery": "coffee", "study": "work", "library": "work", "culture": "see", "popup": "see", "book": "see", "park": "see", "market": "see"}
 
 
+GENERIC_NAME = {"특별", "맛있는", "이거", "저거", "우리집", "친구들", "사람들", "오늘은"}
+
+
 def _shop(text, places, lat, lon):
     """(이름, 목적). 다른 뜻으로 읽히지 않은 문장에 이 근처 가게의 이름이 있으면 그 가게를 찾는 말이다."""
     for word in text.split():
         said = re.sub(r"(?:이나|에서|까지|으로|로|에|은|는|이|가|을|를|도|요)$", "", public_places.plain(word))
-        if len(said) < 3:
+        if len(said) < 3 or re.search("[한운던할]$", word) or said in GENERIC_NAME:
             continue
         found = [p for p in places if said in public_places.plain(p["name"]) and p["kind"] in KIND_OF]
         found = [p for p in found if public_places.plain(p["name"]).startswith(said)] or (found if len(said) >= 4 else [])
@@ -820,6 +831,11 @@ def _answered(reply, r, places, at, c, now, sky, home):
         say = f"‘{name}’: {p['booking']}" if p.get("booking") else f"‘{name}’에 예약이 필요한지는 {unknown}"
     elif topic == "hours":
         say = f"‘{name}’의 오늘 영업시간은 {p['hours_today']}이에요." if p["hours_today"] else f"‘{name}’의 영업시간은 {unknown}"
+    elif topic == "inside":
+        rough = {"sky": "비"}
+        say = f"‘{name}’{josa(name, '은', '는')} {'바깥이에요' if quality.is_wet(p, rough) else '업종으로 보면 실내예요'}."
+    elif topic == "unknown":
+        say = f"맛이나 붐비는 정도, 자리, 주차 같은 것은 {unknown}"
     elif topic == "walk":
         say = f"출발점에서 ‘{name}’까지 걸어서 {p['walk_minutes']}분쯤 걸려요."
     elif topic == "stay":
@@ -827,8 +843,9 @@ def _answered(reply, r, places, at, c, now, sky, home):
     elif topic == "where":
         say = f"‘{name}’{josa(name, '은', '는')} {p.get('address')}에 있어요. 걸어서 {p['walk_minutes']}분쯤이에요." if p.get("address") else f"‘{name}’{josa(name, '은', '는')} 지도의 번호 자리에 있어요. 걸어서 {p['walk_minutes']}분쯤이에요."
     elif topic == "what":
-        what = p.get("category") or "업종 없음"
-        say = f"‘{name}’{josa(name, '은', '는')} 자료에 ‘{what}’{'로' if what[-1] in '물설길' else josa(what, '으로', '로')} 올라 있어요."
+        what = p.get("category") or "업종 자료 없음"
+        rest = [f"걸어서 {p['walk_minutes']}분"] + ([p["until"]] if p["until"] else []) + ([f"오늘 {p['hours_today']}"] if p["hours_today"] else [])
+        say = f"‘{name}’: {what}. {', '.join(rest)}"
     else:
         say = f"‘{name}’의 가격은 {unknown}"
     return {**reply, "note": say, "answered": True, "hold": True, "about": asked["id"]}
