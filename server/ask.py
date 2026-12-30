@@ -418,7 +418,8 @@ def _ask(req, model, search, now, sky_of):
         elif tour := rules.tour_kinds(text, read, now):
             read["course"], read["kind"] = tour, tour[0]
             understood = understood or rules.wants_course(text)
-        elif start["course"] and read["kind"] in start["course"] and read["kind"] != start["kind"] and re.search(r"(?:밥|저녁|점심|식사|카페|커피|구경|전시|팝업)\S*[은는]\s", text):
+        elif start["course"] and read["kind"] in start["course"] and read["kind"] != start["kind"] and (
+                re.search(r"(?:밥|저녁|점심|식사|카페|커피|구경|전시|팝업)\S*[은는]\s", text) or read["keywords"] and read["keywords"] != start["keywords"] and rules.kind(text) is None and len(text) <= 9):
             changed = read["kind"]          # "구경은 애니"는 코스의 한 곳만 바꾸는 말이다. 다른 곳의 메뉴는 그대로 둔다
             read["keywords"] = [*(w for w in read["keywords"] if rules.word_kind(w) == changed), *(w for w in start["keywords"] if rules.word_kind(w) != changed)][:10]
             read["course"], read["kind"] = start["course"], start["kind"]
