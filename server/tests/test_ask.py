@@ -103,6 +103,10 @@ class Ask(unittest.TestCase):
         self.assertEqual((r["picks"], r["message_code"]), ([], "NO_PICK"))
         self.assertIn("분이면 갈 수 있는 곳이 있어요", r["note"])
         self.assertEqual(fast("이거 말고 다른 거", r)["note"], r["note"])
+        self.assertTrue(r["ways"])
+        for way in r["ways"]:                       # 눌렀는데 또 비어 있으면 안 된다
+            self.assertTrue(fast(way["say"], r)["picks"], way)
+        self.assertEqual(fast("커피 1시간")["ways"], [])
 
     def test_several_of_the_same(self):
         self.assertEqual([ask.rules.several(t) for t in ("팝업 두 군데 보고 싶어", "전시 세 곳", "두 곳 중에 골라줘", "카페 두 곳")], [["see"] * 2, ["see"] * 3, None, None])

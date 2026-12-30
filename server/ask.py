@@ -35,7 +35,7 @@ EVENTS = {"closed": "가 보니 문을 닫았거나 자리가 없다", "less_tim
           "rain": "비가 온다. 오래 걷거나 밖에 있기 힘들다", "other": "보여 준 곳 말고 다른 곳을 원한다", "refresh": "사용자가 조건을 직접 골랐다"}
 # 문장에 시간 이야기가 있는지. 없는데 AI가 시간을 지어내면 무시한다.
 SAYS_TIME = re.compile(r"\d|시간|[십오]\s*분|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*시")
-RAIN = re.compile(r"비\s*(?:가|도)?\s*(?:오|와|온|내리|맞)|눈\s*(?:이|도)?\s*(?:오|와|온|내리)|우산")
+RAIN = re.compile(r"비\s*(?:가|도)?\s*(?:오|와|온|내리|맞|그칠|그치면|그치기)|눈\s*(?:이|도)?\s*(?:오|와|온|내리)|우산")
 # 확인하지 않은 사실. AI가 쓰면 코드가 아는 사실만으로 바꾼다.
 UNCHECKED = re.compile(r"조용|차분|한적|고요|영업|열려|문을 연|저렴|싸|가격|맛있|맛집|유명|인기|넓|편안|쾌적|콘센트|와이파이")
 
@@ -392,7 +392,7 @@ def _ask(req, model, search, now, sky_of):
             elif read["kind"] == "any" and set(no_food) & set(food.PLACES):
                 read["kind"] = "work" if set(no_food) & {"스터디카페", "도서관"} else "see"
         read["tastes"] = [t for t in read["tastes"] if f"{t} 취향" not in no_food]
-        understood = understood or bool(free) or reset or bool(re.search(r"괜찮|상관\s*없", text) and r["before"])
+        understood = understood or bool(free) or reset or raining or bool(re.search(r"괜찮|상관\s*없", text) and r["before"])
         if start["kind"] in ("meal", "coffee") and not start["course"] and rules.kind(re.sub(rules.DONE, " ", rest)) is None and re.search(r"다\s*(?:먹|마)|먹었|먹고\s*나|마셨|마시고\s*나", text) and not re.search(r"못\s*먹|안\s*먹", text):
             read["kind"], read["keywords"], understood = "see", [], True          # 먹고 나온 사람에게 또 밥집을 보여 주지 않는다
         kinds = rules.steps(text) or rules.several(text) or rules.course_kinds(text)
@@ -685,31 +685,47 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
             r["say"], c = f"걸어갈 거리에서 지금 갈 만한 ‘{c['keywords'][0]}’ {'있는 곳을' if c['kind'] == 'see' else '가게를'} 찾지 못해, {WORD[c['kind']]} 다른 곳을 골랐어요.", other
     if not picks and c["kind"] == "see" and _no_sights(places, *at):
         r.setdefault("say", NO_SIGHTS + " 카페나 밥으로 찾아보세요.")
-    if not picks and not r.get("say"):
-        r["say"] = _way_out(places, c, at, now, sky, home)
+    if not picks:
+        text, r["ways"] = _way_out(places, c, at, now, sky, home)
+        r["say"] = r.get("say") or text
     picks = [{**p, "reason": explain(p, c)} for p in picks]
     return _reply("ok" if picks else "empty", code or (None if picks else "NO_PICK"), "rules", c, picks, trace, r, sky, raining, understood, None, _missing(asked, c, at, now) if picks else None)
 
 
-def _way_out(places, c, at, now, sky, home):
-    """갈 곳이 없을 때, 조건을 마음대로 바꾸는 대신 무엇을 하나 바꾸면 되는지 알려 준다"""
-    def first(**change):
-        other = {**c, **change}
-        return ranking.varied(ranking.rank(places, *at, other, now, sky, home), other)[:1]
+OTHER_KINDS = (("coffee", "카페라면", "카페로"), ("meal", "식사할 곳이라면", "밥으로"), ("see", "구경할 곳이라면", "구경으로"))
 
-    if c["exclude_place_ids"] and first(exclude_place_ids=[]):
-        return "조건에 맞는 곳은 이미 다 보여 드렸어요. 시간이나 목적을 바꾸면 다른 곳을 찾아볼게요."
-    if c["max_minutes"]:
-        for kind, word in (("coffee", "카페"), ("meal", "식사"), ("see", "구경")):
-            if c["kind"] not in (kind, "any", "work") and first(kind=kind, keywords=[], min_minutes=None):
-                return f"{c['max_minutes']}분 안에 다녀올 {WORD.get(c['kind'], '그런')} 곳이 없어요. {word}라면 갈 만한 곳이 있어요.".replace("식사라면", "식사할 곳이라면").replace("구경라면", "구경이라면")
-        longer = next((m for m in (20, 30, 40, 60, 90, 120) if m > c["max_minutes"] and first(max_minutes=m)), None)
-        if longer:
-            return f"{c['max_minutes']}분 안에 걸어서 다녀올 만한 곳이 없어요. {longer}분이면 갈 수 있는 곳이 있어요."
-    for name in c["avoid"]:
-        if first(avoid=[a for a in c["avoid"] if a != name]):
-            return f"지금 조건으로는 갈 곳이 없어요. 뺀 것 중 ‘{name}’도 괜찮으면 갈 만한 곳이 있어요."
-    return None
+
+def _way_out(places, c, at, now, sky, home):
+    """갈 곳이 없을 때, 조건을 마음대로 바꾸는 대신 무엇을 하나 바꾸면 되는지 알려 준다. (할 말, [눌러서 보낼 말])"""
+    def works(**change):
+        other = {**c, **change}
+        return bool(ranking.varied(ranking.rank(places, *at, other, now, sky, home), other))
+
+    limit, ways = c["max_minutes"], []
+    kinds = [(if_so, say) for kind, if_so, say in OTHER_KINDS if c["kind"] not in (kind, "any") and not (kind == "coffee" and c["excludes_cafe"]) and works(kind=kind, keywords=[], min_minutes=None)]
+    longer = next((m for m in (20, 30, 40, 60, 90, 120) if limit and m > limit and works(max_minutes=m)), None)
+    allowed = next((name for name in c["avoid"] if works(avoid=[a for a in c["avoid"] if a != name])), None)
+    if longer:
+        ways.append({"label": f"{longer}분으로 늘리기", "say": f"{longer}분 남았어"})
+    ways += [{"label": f"{say} 찾기", "say": f"{say} 찾아줘"} for _, say in kinds]
+    if allowed:
+        ways.append({"label": f"{allowed}도 괜찮아요", "say": f"{allowed}도 괜찮아"})
+    if c["exclude_place_ids"] and works(exclude_place_ids=[]):
+        text = "조건에 맞는 곳은 이미 다 보여 드렸어요." + (" 조건을 하나 바꿔 볼까요?" if ways else " 시간이나 목적을 바꾸면 다른 곳을 찾아볼게요.")
+    elif limit and longer:
+        text = f"{limit}분 안에 걸어서 다녀올 만한 곳이 없어요. {longer}분이면 갈 수 있는 곳이 있어요."
+    elif kinds:
+        text = f"지금 조건으로는 {WORD.get(c['kind'], '갈')} 곳이 없어요. {kinds[0][0]} 갈 만한 곳이 있어요."
+    elif allowed:
+        text = f"지금 조건으로는 갈 곳이 없어요. 뺀 것 중 ‘{allowed}’도 괜찮으면 갈 만한 곳이 있어요."
+    else:
+        text = None
+        both = next(((m, say) for m in (30, 60) if limit and m > limit for kind, _, say in OTHER_KINDS
+                     if not (kind == "coffee" and c["excludes_cafe"]) and works(kind=kind, keywords=[], min_minutes=None, max_minutes=m)), None)
+        if both:
+            text = f"{limit}분 안에 다녀올 만한 곳이 없어요. 시간과 목적을 함께 바꾸면 갈 수 있는 곳이 있어요."
+            ways.append({"label": f"{both[0]}분 동안 {both[1]}", "say": f"{both[1]} {both[0]}분"})
+    return text, ways[:3]
 
 
 def _besides(places, c, made, at, now, sky, home):
@@ -753,7 +769,7 @@ def _reply(status, code, by, c, picks, trace, r, sky=None, raining=False, unders
     here = r["here"]["name"][:80] if r.get("here") and r["event"] == "closed" else None
     return {"status": status, "message_code": code, "by": by, "ai_ready": ai_ready(), "understood": understood,
             "intent": {k: c[k] for k in ("min_minutes", "max_minutes", "budget_krw", "quiet", "kind", "excludes_cafe", "keywords", "course", "tastes", "avoid")},
-            "note": note or (r.get("say") if by != "ai" or r.get("say") and not r["say"].startswith("무") else None), "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
+            "note": note or (r.get("say") if by != "ai" or r.get("say") and not r["say"].startswith("무") else None), "ways": [] if picks or course else r.get("ways", []), "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
             "picks": [short(p) for p in ([{**p, "label": "한 곳만 간다면"} for p in picks] if course else label(picks))],
             "course": {"stops": [short(p) for p in stops], "total_minutes": course["total_minutes"]} if course else None,
             "changes": ["앞의 조건을 모두 지웠어요"] if r.get("reset") and r["before"] else changes(r["before"], c, r["shown"], stops or picks, r["spent_minutes"], raining, here, r.get("indoor", False)),

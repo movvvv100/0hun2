@@ -443,7 +443,11 @@ struct ContentView: View {
         if let pick = agent.reply?.picks.first { agent.go(to: pick, from: origin.coordinate) }
         await wait(6)
         search("노래방 가고 싶어")
-        await settle()
+        await settle(4)
+        search("10분 남았어")
+        await settle(6)
+        if let way = agent.reply?.ways?.first { ask(AgentStore.Question(text: way.say, isFollowUp: true)) }
+        await settle(5)
         search("해산물 못 먹는데 만 원으로 점심, 스타벅스 말고")
         await settle(7)
         ask(AgentStore.Question(text: "해산물도 괜찮아", isFollowUp: true))

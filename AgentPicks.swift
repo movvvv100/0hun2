@@ -53,6 +53,10 @@ struct AgentReply: Decodable {
         let stops: [Pick]
         let totalMinutes: Int
     }
+    struct Way: Decodable {
+        let label: String
+        let say: String
+    }
     struct Step: Decodable {
         let tool: String
         let result: String
@@ -72,6 +76,7 @@ struct AgentReply: Decodable {
     let course: Course?
     /// 찾던 것이 이 동네에 없을 때 알리는 말
     let note: String?
+    let ways: [Way]?          // 갈 곳이 없을 때 눌러서 보낼 말
     /// 상황이 바뀌어 달라진 것
     let changes: [String]
     let weather: String?
@@ -563,6 +568,22 @@ struct AgentPicksView: View {
         }
     }
 
+    /// 갈 곳이 없을 때 무엇을 바꾸면 되는지. 누르면 그대로 말한 것과 같다.
+    @ViewBuilder
+    private func waysRow(_ ways: [AgentReply.Way]) -> some View {
+        ForEach(ways, id: \.say) { way in
+            Button { onSay(way.say) } label: {
+                HStack {
+                    Text(way.label).font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    Image(systemName: "arrow.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.teal)
+                }
+                .foregroundStyle(.white).padding(.horizontal, 14).frame(height: 46).background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            }
+            .buttonStyle(.plain).disabled(agent.isAsking)
+        }
+    }
+
     @ViewBuilder
     private func picksSection(_ reply: AgentReply) -> some View {
         if !reply.changes.isEmpty { changesCard(reply.changes) }
@@ -581,6 +602,7 @@ struct AgentPicksView: View {
             }
         } else if reply.picks.isEmpty {
             if agent.isThinking { progress("AI가 다른 방법으로 찾아보고 있어요") }
+            waysRow(reply.ways ?? [])
             if reply.note == nil { hint("지금 조건에 맞으면서 열려 있을 만한 곳을 찾지 못했어요. 시간이나 목적을 바꿔 보세요.") }
         } else {
             heading(reply)
