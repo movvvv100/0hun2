@@ -18,7 +18,7 @@ import events
 KST = datetime.timezone(datetime.timedelta(hours=9))
 HONGDAE, YONGSAN = (37.5572, 126.9245), (37.5299, 126.9648)
 DATE = "여자친구랑 데이트 왔는데 예약했던 장소가 문을 닫아서 3시간 정도 둘러볼 곳 알려줘. 애니 캐릭터 좋아해. 팝업 추천 좀"
-NAMES = {"course": "코스가 나오는지", "picks": "추천이 나오는지", "popup": "팝업이 들어 있는지", "work": "작업할 곳으로 읽었는지", "meal": "밥집으로 읽었는지", "dropped": "닫힌 곳이 빠졌는지", "forty": "40분으로 줄었는지"}
+NAMES = {"course": "코스가 나오는지", "picks": "추천이 나오는지", "popup": "팝업이 들어 있는지", "work": "작업할 곳으로 읽었는지", "meal": "밥집으로 읽었는지", "dropped": "닫힌 곳이 빠졌는지", "forty": "40분으로 줄었는지", "answer": "기간을 답했는지", "later": "2시간으로 늘었는지", "move": "성수로 옮길지 묻는지"}
 
 
 def places(reply):
@@ -34,18 +34,28 @@ def ok(name, reply, before=None):
         return reply["intent"]["kind"] == name
     if name == "dropped":
         return bool(places(reply)) and places(before)[0]["id"] not in {p["id"] for p in places(reply)}
+    if name == "answer":
+        return bool(reply.get("hold")) and "까지" in (reply["note"] or "")
+    if name == "later":
+        return reply["intent"]["max_minutes"] == 120
+    if name == "move":
+        return (reply.get("elsewhere") or {}).get("name") == "성수역"
     if name == "forty":
         return reply["intent"]["max_minutes"] == 40
     return bool(places(reply))
 
 
 # (제목, 문장, 위치, 앞의 답에 이어서 하는 말인지, 확인할 것)
+RULES_ONLY = {"질문에 답하기", "기차가 늦어짐", "다른 동네"}          # AI 무료 한도를 아낀다
 STEPS = (
     ("홍대 데이트", DATE, HONGDAE, False, ("course", "popup")),
+    ("질문에 답하기", "첫 번째는 언제까지 해?", HONGDAE, True, ("answer",)),
     ("도착했는데 닫힘", "여기 문 닫았어", HONGDAE, True, ("picks", "dropped")),
     ("시간이 줄어듦", "시간이 40분으로 줄었어", HONGDAE, True, ("picks", "forty")),
     ("용산역 작업", "기차 전까지 1시간 반 남았어. 작업할 곳 알려줘", YONGSAN, False, ("picks", "work")),
     ("배고파짐", "배고파졌어", YONGSAN, True, ("picks", "meal")),
+    ("기차가 늦어짐", "기차가 30분 늦어진대", YONGSAN, True, ("picks", "later")),
+    ("다른 동네", "성수에서 두 시간 놀래", YONGSAN, False, ("picks", "move")),
 )
 
 
@@ -100,7 +110,7 @@ def main(args):
     before, slow = None, 0
     for title, text, at, follows, checks in STEPS:
         first = None
-        for mode in ("fast", "ai") if use_ai and health["ai_ready"] else ("fast",):
+        for mode in ("fast", "ai") if use_ai and health["ai_ready"] and title not in RULES_ONLY else ("fast",):
             try:
                 reply, took = send(base, request(text, at, before if follows else None, mode))
             except (urllib.error.URLError, OSError, ValueError) as e:
@@ -108,14 +118,14 @@ def main(args):
                 continue
             wrong = [NAMES[c] for c in checks if not ok(c, reply, before)]
             who = "AI" if reply["by"] == "ai" else "규칙"
-            names = " → ".join(p["name"] for p in (reply["course"]["stops"] if reply.get("course") else reply["picks"][:1]))
+            names = reply["note"] if reply.get("hold") else " → ".join(p["name"] for p in (reply["course"]["stops"] if reply.get("course") else reply["picks"][:1]))
             if mode == "ai" and reply["by"] != "ai":
                 say(False, f"{title}: AI가 답하지 못해 규칙으로 골랐어요 ({reply['message_code']}, {took:.1f}초)", "무료 한도이면 1분 뒤 다시 해 보세요. 이때도 앱에는 추천이 그대로 보여요.")
             else:
                 say(not wrong, f"{title} [{who} {took:.1f}초] {names}", "다시 볼 것: " + ", ".join(wrong) if wrong else "")
             slow = max(slow, took) if mode == "ai" else slow
             first = first or reply
-        before = first or before
+        before = before if first and first.get("hold") else first or before          # 질문은 화면의 목록을 바꾸지 않는다
     if slow > 12:
         print(f"⚠️  AI가 가장 느릴 때 {slow:.0f}초 걸렸어요. 그동안 먼저 고른 추천이 보이니, 기다리지 말고 설명을 이어 가세요.")
     print("\n모두 괜찮아요." if not bad else f"\n확인할 것이 {bad}개 있어요.")

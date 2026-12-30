@@ -75,7 +75,7 @@ class Ask(unittest.TestCase):
         for title, text, at, follows, checks in check_demo.STEPS:
             r = ask.ask(check_demo.request(text, at, before if follows else None, "fast"), now=now, sky_of=lambda *a: None)
             self.assertEqual([c for c in checks if not check_demo.ok(c, r, before)], [], title)
-            before = r
+            before = before if r.get("hold") else r
 
     def test_closed_stop_leaves_the_rest(self):
         import check_demo
