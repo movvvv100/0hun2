@@ -378,9 +378,21 @@ DATE = r"데이트|여자\s*친구|남자\s*친구|여친|남친|애인|소개�
 TOUR = r"코스|동선|둘러|돌아보|돌아다니|놀\s*(?:거리|만|데|곳)|몇\s*군데|여기저기"
 
 
+def wants_course(text):
+    """여러 곳을 엮어 달라는 말. "코스 요리"나 "코스 말고 한 곳만"은 아니다."""
+    return _find(r"동선|(?<!골프\s)(?<!골프)코스(?!\s*(?:요리|말고|빼|아니|필요\s*없|는\s*(?:싫|됐)|트코|모스|프레|닥|피|메틱))", text)
+
+
 def tour_kinds(text, c, now):
     """둘이 다니거나 코스를 원하면서 두 시간 넘게 남았으면 들를 곳의 순서. 밥때가 끼면 밥을 넣는다."""
-    if not (_find(r"코스|동선", text) or _find(DATE, text) and (_find(TOUR, text) or (c["max_minutes"] or 0) >= 150)) or c["kind"] not in ("see", "any") or (c["max_minutes"] or 180) < 100:
+    asked = wants_course(text)
+    room = c["max_minutes"] or 180
+    if asked and (room < 100 or c["kind"] in ("meal", "coffee", "work")):       # 찾던 것에서 시작해 이어 붙인다
+        if room < 60:
+            return None
+        after = {"meal": ["meal", "coffee", "see"], "coffee": ["coffee", "see"], "work": ["work", "meal"], "see": ["see", "coffee"], "any": ["coffee", "see"]}[c["kind"]]
+        return after if room >= 150 else after[:2]
+    if not (asked or _find(DATE, text) and (_find(TOUR, text) or (c["max_minutes"] or 0) >= 150)) or c["kind"] not in ("see", "any") or room < 100:
         return None
     minute = now.hour * 60 + now.minute
     if 8 * 60 <= minute < 10 * 60 + 50:         # 팝업과 전시는 대개 11시쯤 연다. 먼저 앉아 있다가 간다

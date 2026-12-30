@@ -82,7 +82,8 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
             stay = c["max_minutes"] - walk - back - BUFFER
             if is_open and seen["until"] is not None:
                 stay = min(stay, seen["until"])
-            if stay < max(10, (c["min_minutes"] or 0) // 2) or (need >= 60 and stay < need):
+            floor = 7 if quality.quick(p) and c["kind"] == "meal" else 10          # 버거·김밥은 포장해 나올 수 있다
+            if stay < max(floor, (c["min_minutes"] or 0) // 2) or (need >= 60 and stay < need) or (need >= 40 and stay < 25):     # 뷔페·고깃집에 11분은 없는 것과 같다
                 continue
             fit -= 0.4 if stay < need else 0
         score = 0.6 * fit + 0.4 * math.exp(-d / 600) - (1 if is_open is False else 0)

@@ -88,6 +88,27 @@ class Ask(unittest.TestCase):
                 self.assertEqual(len(set(stops) - {gone} - {p["id"] for p in r["course"]["stops"]}), 0, (stops, gone))
                 self.assertNotIn(gone, [p["id"] for p in r["course"]["stops"]])
 
+    def test_course_request_is_understood_anywhere(self):
+        for text in ("코스로 짜줘", "산책 코스", "동선 짜줘"):
+            self.assertTrue(ask.rules.wants_course(text), text)
+        for text in ("코스 요리", "코스트코", "코스프레 구경", "코스모스", "코스 말고 한 곳만", "골프 코스"):
+            self.assertFalse(ask.rules.wants_course(text), text)
+        for first in ("1시간 남았어", "2시간 남았어", "커피 마시자"):
+            r = fast("코스로 짜줘", fast(first))
+            self.assertFalse((r["note"] or "").startswith("무슨 뜻"), first)
+        self.assertIn("한 곳이 알맞아요", fast("코스로 짜줘", fast("40분 남았어"))["note"])
+
+    def test_empty_answer_says_what_to_change(self):
+        r = fast("10분 남았어")
+        self.assertEqual((r["picks"], r["message_code"]), ([], "NO_PICK"))
+        self.assertIn("분이면 갈 수 있는 곳이 있어요", r["note"])
+        self.assertEqual(fast("이거 말고 다른 거", r)["note"], r["note"])
+
+    def test_no_buffet_in_a_hurry(self):
+        buffet = [{"id": "b", "name": "애슐리퀸즈 용산점", "kind": "restaurant", "category": "뷔페", "lat": 37.5301, "lon": 126.9648, "address": ""}]
+        self.assertEqual(fast("밥 30분", shops=buffet)["picks"], [])
+        self.assertTrue(fast("밥 1시간 반", shops=buffet)["picks"])
+
     def test_food_someone_cannot_eat(self):
         """못 먹는다고 한 음식을 파는 곳이 나오면 안 된다. 이어지는 말에서도 지킨다."""
         import check_demo, food

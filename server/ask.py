@@ -403,6 +403,7 @@ def _ask(req, model, search, now, sky_of):
             read["course"], read["kind"] = list(kinds), kinds[0]
         elif tour := rules.tour_kinds(text, read, now):
             read["course"], read["kind"] = tour, tour[0]
+            understood = understood or rules.wants_course(text)
         elif read["kind"] != start["kind"]:
             read["course"] = None
         if not read["course"] and (named := events.asked_name(text)):         # "슬램덩크 팝업"처럼 하나를 말하면 그 팝업을 먼저 찾는다
@@ -424,6 +425,10 @@ def _ask(req, model, search, now, sky_of):
         i = int(m[1]) - 1 if m[1] else "첫두세".index(m[2])
         understood = True
         r["say"] = f"‘{shown[i]['name']}’ 카드의 ‘여기로 갈게요’를 누르면 길과 나설 시각을 알려 드려요." if 0 <= i < len(shown) else "그 번호는 지금 목록에 없어요."
+    elif not understood and r["before"] and rules.wants_course(text) and (read["max_minutes"] or 60) < 60:
+        r["say"] = f"{read['max_minutes']}분이면 한 곳이 알맞아요. 두 곳을 들르려면 1시간은 있어야 해요."
+    elif not understood and r["before"] and not shown:
+        pass                    # 빈 화면에서 "다른 데"라고 하면 뺄 곳이 없을 뿐이다. 왜 비었는지 말해 주는 편이 낫다
     elif not understood:
         r["say"] = "무슨 뜻인지 몰라서 조건을 그대로 뒀어요. ‘더 가까운 데’, ‘카페로’, ‘1시간 남았어’처럼 적어 주세요." if r["before"] else \
             "무엇을 찾는지 잘 모르겠어서 가까운 곳으로 골랐어요. ‘1시간 작업할 곳’처럼 목적과 시간을 적어 주세요."
@@ -677,8 +682,31 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
             r["say"], c = f"걸어갈 거리에서 지금 갈 만한 ‘{c['keywords'][0]}’ {'있는 곳을' if c['kind'] == 'see' else '가게를'} 찾지 못해, {WORD[c['kind']]} 다른 곳을 골랐어요.", other
     if not picks and c["kind"] == "see" and _no_sights(places, *at):
         r.setdefault("say", NO_SIGHTS + " 카페나 밥으로 찾아보세요.")
+    if not picks and not r.get("say"):
+        r["say"] = _way_out(places, c, at, now, sky, home)
     picks = [{**p, "reason": explain(p, c)} for p in picks]
-    return _reply("ok" if picks else "empty", code or (None if picks else "NO_PICK"), "rules", c, picks, trace, r, sky, raining, understood, None, _missing(asked, c, at, now))
+    return _reply("ok" if picks else "empty", code or (None if picks else "NO_PICK"), "rules", c, picks, trace, r, sky, raining, understood, None, _missing(asked, c, at, now) if picks else None)
+
+
+def _way_out(places, c, at, now, sky, home):
+    """갈 곳이 없을 때, 조건을 마음대로 바꾸는 대신 무엇을 하나 바꾸면 되는지 알려 준다"""
+    def first(**change):
+        other = {**c, **change}
+        return ranking.varied(ranking.rank(places, *at, other, now, sky, home), other)[:1]
+
+    if c["exclude_place_ids"] and first(exclude_place_ids=[]):
+        return "조건에 맞는 곳은 이미 다 보여 드렸어요. 시간이나 목적을 바꾸면 다른 곳을 찾아볼게요."
+    if c["max_minutes"]:
+        for kind, word in (("coffee", "카페"), ("meal", "식사"), ("see", "구경")):
+            if c["kind"] not in (kind, "any", "work") and first(kind=kind, keywords=[], min_minutes=None):
+                return f"{c['max_minutes']}분 안에 다녀올 {WORD.get(c['kind'], '그런')} 곳이 없어요. {word}라면 갈 만한 곳이 있어요.".replace("식사라면", "식사할 곳이라면").replace("구경라면", "구경이라면")
+        longer = next((m for m in (20, 30, 40, 60, 90, 120) if m > c["max_minutes"] and first(max_minutes=m)), None)
+        if longer:
+            return f"{c['max_minutes']}분 안에 걸어서 다녀올 만한 곳이 없어요. {longer}분이면 갈 수 있는 곳이 있어요."
+    for name in c["avoid"]:
+        if first(avoid=[a for a in c["avoid"] if a != name]):
+            return f"지금 조건으로는 갈 곳이 없어요. 뺀 것 중 ‘{name}’도 괜찮으면 갈 만한 곳이 있어요."
+    return None
 
 
 def _besides(places, c, made, at, now, sky, home):

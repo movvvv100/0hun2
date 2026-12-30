@@ -106,7 +106,7 @@ enum IntentParser {
             understood = true
         }
         if let budget = budget(in: text) {
-            intent.budgetKRW = budget
+            intent.budgetKRW = perPerson(budget, in: text)
             understood = true
         }
         if contains(quietPattern, text) {
@@ -203,6 +203,15 @@ enum IntentParser {
         if let found = match(cheonPattern, text), let value = number(found[1]) { return Int(value * 1000) }
         if let found = match(wonPattern, text), let value = number(found[1]) { return Int(value) }
         return nil
+    }
+
+    /// "둘이서 2만 원"은 한 사람에 만 원이다. "인당", "각자"라고 하면 나누지 않는다. (서버의 rules.per_person과 같은 규칙)
+    private static func perPerson(_ money: Int, in text: String) -> Int {
+        guard !contains("인당|한\\s*사람\\s*(?:에|당)|각자|각각|1인", text),
+              let found = match("(?<![가-힣])(둘|셋|넷|다섯)이(?:서|\\s)|(?<![가-힣\\d])(두|세|네|다섯|[2-9])\\s*(?:명|사람)", text),
+              let said = found[1] ?? found[2] else { return money }
+        let heads: [String: Int] = ["둘": 2, "셋": 3, "넷": 4, "두": 2, "세": 3, "네": 4, "다섯": 5]
+        return money / (heads[said] ?? Int(said) ?? 1)
     }
 
     private static func clamp(_ minutes: Double) -> Int { min(240, max(10, Int(minutes))) }
