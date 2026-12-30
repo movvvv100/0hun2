@@ -88,6 +88,26 @@ class Ask(unittest.TestCase):
                 self.assertEqual(len(set(stops) - {gone} - {p["id"] for p in r["course"]["stops"]}), 0, (stops, gone))
                 self.assertNotIn(gone, [p["id"] for p in r["course"]["stops"]])
 
+    def test_food_someone_cannot_eat(self):
+        """못 먹는다고 한 음식을 파는 곳이 나오면 안 된다. 이어지는 말에서도 지킨다."""
+        import check_demo, food
+        now, at = datetime(2027, 1, 5, 12, 30, tzinfo=ask.KST), check_demo.HONGDAE
+        go = lambda text, before=None: ask.ask(check_demo.request(text, at, before, "fast"), now=now, sky_of=lambda *a: None)
+        for text, names in (("해산물 못 먹어 밥 먹을 곳", ["해산물"]), ("회 싫어 저녁 먹을 데", ["해산물"]), ("돼지고기 안 먹어 점심", ["돼지고기"]), ("새우 알레르기 있어 점심", ["해산물"]),
+                            ("고기 말고 가벼운 거", ["고기"]), ("매운 거 못 먹어 점심", ["매운 음식"]), ("비건 식당", ["고기", "해산물"])):
+            r = go(text)
+            self.assertEqual((r["intent"]["avoid"], r["intent"]["kind"]), (names, "meal"), text)
+            self.assertTrue(r["picks"] or "비건" in text, text)
+            for later in (r, go("더 가까운 데", r), go("여기 문 닫았어", r)):
+                self.assertEqual(later["intent"]["avoid"], names, text)
+                for p in later["picks"]:
+                    self.assertIsNone(food.pattern(names).search(f"{p['name']} {p['category']}"), (text, p["name"]))
+        self.assertIn("확인", go("새우 알레르기 있어 점심")["note"])
+        self.assertIn("확인", go("돼지고기 안 먹어 점심")["note"])
+        self.assertEqual(go("초밥 먹고 싶어졌어", go("해산물 말고 점심"))["intent"]["avoid"], [])
+        for text in ("점심 못 먹었어", "라멘 못 먹어봤어 먹고 싶다", "회의가 별로 안 남았어", "고기 먹은 지 오래됐어"):
+            self.assertEqual(food.avoided(text)[0], [], text)
+
     def test_retry_with_other_kind(self):
         r = play(find(kind="meal"), find(kind="coffee"), pick("near"))
         self.assertEqual([t["count"] for t in r["trace"]], [0, 1, 1])          # 스터디카페는 카페로 보지 않는다

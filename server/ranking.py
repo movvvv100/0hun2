@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 
 import events
+import food
 import hours
 import public_places
 import quality
@@ -20,7 +21,7 @@ PACE, BUFFER = 67, 7        # 1분에 걷는 거리(m), 돌아올 때 남겨 두
 
 def conditions(**changed):
     return {"kind": "any", "min_minutes": None, "max_minutes": None, "budget_krw": None, "quiet": False,
-            "excludes_cafe": False, "radius_m": 1000, "keywords": [], "exclude_place_ids": [], "course": None, "tastes": [], **changed}
+            "excludes_cafe": False, "radius_m": 1000, "keywords": [], "exclude_place_ids": [], "course": None, "tastes": [], "avoid": [], **changed}
 
 
 def walk_minutes(distance):
@@ -46,6 +47,7 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
     """lat, lon은 지금 있는 곳, home은 돌아가야 하는 곳(없으면 지금 있는 곳).
     목적에 맞는 정도 60%, 가까움 40%. 시각, 날씨, 남은 시간, 예산에 따라 맞는 정도를 낮춘다(quality.py)."""
     found, words, excluded, kind, tastes = [], [public_places.plain(k) for k in c["keywords"]], set(c["exclude_place_ids"]), c["kind"], set(c["tastes"])
+    unwanted = food.pattern(c.get("avoid"))
     high = (c["radius_m"] + 1) / 111_000
     wide = high / math.cos(math.radians(lat))
     for p in places:
@@ -53,6 +55,8 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
             continue
         d = round(public_places.meters(lat, lon, p["lat"], p["lon"]))
         if d > c["radius_m"] or p["id"] in excluded or (c["excludes_cafe"] and p["kind"] == "cafe"):
+            continue
+        if unwanted and p["kind"] in ("restaurant", "cafe") and unwanted.search(f"{p['name']} {p.get('category') or ''}"):
             continue
         if words:
             text = public_places.plain(p["name"] + (p.get("category") or ""))

@@ -17,6 +17,7 @@ from datetime import datetime
 import agent
 import course
 import events
+import food
 import gemini
 import local_ai
 import muse
@@ -153,11 +154,12 @@ def _read_before(raw):
                      ("keywords", lambda v: isinstance(v, list) and len(v) <= 10 and all(isinstance(x, str) and len(x) <= 20 for x in v)),
                      ("course", lambda v: v is None or isinstance(v, list) and 2 <= len(v) <= 3 and set(v) <= set(KINDS)),
                      ("tastes", lambda v: v is None or isinstance(v, list) and set(map(str, v)) <= set(events.TASTES)),
+                     ("avoid", lambda v: v is None or isinstance(v, list) and set(map(str, v)) <= set(food.FOODS)),
                      ("exclude_place_ids", lambda v: isinstance(v, list) and len(v) <= 100 and all(isinstance(x, str) for x in v))):
         if name in raw:
             if not ok(raw[name]):
                 raise InvalidRequest(f"before.{name}이 잘못됨")
-            c[name] = [] if name == "tastes" and raw[name] is None else raw[name]
+            c[name] = [] if name in ("tastes", "avoid") and raw[name] is None else raw[name]
     return c
 
 
@@ -217,6 +219,8 @@ def changes(before, after, shown, picks, spent=0, rain=False, here=None, indoor=
         out.append(f"예산 {after['budget_krw']:,}원" if after["budget_krw"] is not None else "예산 제한 풀기")
     if more := [t for t in after["tastes"] if t not in before["tastes"]]:
         out.append(f"{'·'.join(more)} 취향 반영")
+    if more := [f for f in after["avoid"] if f not in before["avoid"]]:
+        out.append(f"{'·'.join(more)} 빼기")
     if before["quiet"] != after["quiet"]:
         out.append("조용한 곳 먼저" if after["quiet"] else "조용한 곳이 아니어도")
     if before["excludes_cafe"] != after["excludes_cafe"]:
@@ -339,7 +343,12 @@ def _ask(req, model, search, now, sky_of):
     if event:
         read, understood = apply_event(event, start, shown, r.get("target")), True
     else:
-        read, understood = rules.read(text, start, shown, now.replace(tzinfo=None))
+        no_food, cannot, rest = food.avoided(text)
+        read, understood = rules.read(rest, start, shown, now.replace(tzinfo=None))
+        read["avoid"] = food.wants(sorted({*start["avoid"], *no_food}), read["keywords"])
+        if no_food:
+            understood = True
+            read["kind"] = "meal" if read["kind"] == "any" else read["kind"]
         kinds = rules.steps(text) or rules.course_kinds(text)
         if kinds:
             read["course"], read["kind"] = list(kinds), kinds[0]
@@ -363,6 +372,8 @@ def _ask(req, model, search, now, sky_of):
     elif not understood:
         r["say"] = "무슨 뜻인지 몰라서 조건을 그대로 뒀어요. ‘더 가까운 데’, ‘카페로’, ‘1시간 남았어’처럼 적어 주세요." if r["before"] else \
             "무엇을 찾는지 잘 모르겠어서 가까운 곳으로 골랐어요. ‘1시간 작업할 곳’처럼 목적과 시간을 적어 주세요."
+    elif not event and no_food and cannot:
+        r["say"] = f"{', '.join(no_food)} 파는 곳은 업종과 이름을 보고 뺐어요. 재료는 자료에 없으니 가기 전에 꼭 확인해 주세요."
     elif not event and (unsure := rules.unknown_details(text)):
         r["say"] = unsure
     if r["fixed_minutes"]:
@@ -395,7 +406,7 @@ def _ask(req, model, search, now, sky_of):
         else:
             return plain("NO_AI_KEY")
     # 못 간다고 한 곳과 사용자가 직접 고른 것은 규칙이 읽은 대로 지킨다.
-    state = {"c": {**(read if event else start), "tastes": read["tastes"], "exclude_place_ids": read["exclude_place_ids"]}, "limit": r["fixed_minutes"], "found": {}, "picks": [], "courses": {}, "course": None, "told": False, "told_taste": False}
+    state = {"c": {**(read if event else start), "tastes": read["tastes"], "avoid": read["avoid"], "exclude_place_ids": read["exclude_place_ids"]}, "limit": r["fixed_minutes"], "found": {}, "picks": [], "courses": {}, "course": None, "told": False, "told_taste": False}
     wants_course = read["course"] if not event else None
     if state["limit"]:
         state["c"]["max_minutes"], state["c"]["min_minutes"] = state["limit"], None
@@ -523,7 +534,7 @@ def _ask(req, model, search, now, sky_of):
         return {"count": len(ids)}
 
     stop, trace = agent.run(model, {"search_places": search_places, "plan_course": plan_course, "check_weather": check_weather, "find_new_popups": find_new_popups, "finish": finish},
-                            _request(r, state["c"], now) + (f"\n취향: {', '.join(read['tastes'])}. fits_taste가 붙은 곳을 먼저 고를 것. 취향은 keywords에 넣지 말 것" if read["tastes"] else "") + (f"\n원하는 코스: {' → '.join(wants_course)}. plan_course로 짤 것" if wants_course else ""), deadline=deadline)
+                            _request(r, state["c"], now) + (f"\n취향: {', '.join(read['tastes'])}. fits_taste가 붙은 곳을 먼저 고를 것. 취향은 keywords에 넣지 말 것" if read["tastes"] else "") + (f"\n피하는 음식: {', '.join(read['avoid'])}. 파는 곳은 이미 뺐으니 keywords에 넣지 말 것" if read["avoid"] else "") + (f"\n원하는 코스: {' → '.join(wants_course)}. plan_course로 짤 것" if wants_course else ""), deadline=deadline)
     if state["course"]:
         return _reply("ok", None, "ai", state["c"], _besides(places, state["c"], state["course"], (lat, lon), now, sky, home), trace, r, sky, raining, course=state["course"])
     if not state["picks"]:
@@ -649,7 +660,7 @@ def _reply(status, code, by, c, picks, trace, r, sky=None, raining=False, unders
         stops = [{**p, "label": word, "reason": f"걸어서 {p['walk_minutes']}분, {length(p['stay_minutes'])} 머물기"} for p, word in zip(course["stops"], ("먼저", "다음", "마지막"))]
     here = r["here"]["name"][:80] if r.get("here") and r["event"] == "closed" else None
     return {"status": status, "message_code": code, "by": by, "ai_ready": ai_ready(), "understood": understood,
-            "intent": {k: c[k] for k in ("min_minutes", "max_minutes", "budget_krw", "quiet", "kind", "excludes_cafe", "keywords", "course", "tastes")},
+            "intent": {k: c[k] for k in ("min_minutes", "max_minutes", "budget_krw", "quiet", "kind", "excludes_cafe", "keywords", "course", "tastes", "avoid")},
             "note": note or (r.get("say") if by != "ai" or r.get("say") and not r["say"].startswith("무") else None), "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
             "picks": [short(p) for p in ([{**p, "label": "한 곳만 간다면"} for p in picks] if course else label(picks))],
             "course": {"stops": [short(p) for p in stops], "total_minutes": course["total_minutes"]} if course else None,

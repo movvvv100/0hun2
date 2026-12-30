@@ -19,6 +19,8 @@ struct AgentReply: Decodable {
         let course: [String]?
         /// 문장에서 말한 취향 (애니, 캐릭터 등)
         let tastes: [String]?
+        /// 못 먹거나 싫다고 한 음식
+        let avoid: [String]?
     }
     struct Pick: Decodable, Identifiable, Equatable {
         let id: String
@@ -229,7 +231,7 @@ final class AgentStore: ObservableObject {
             body.here = here
             body.before = Body.Before(minMinutes: spent > 0 ? nil : intent.minMinutes, maxMinutes: remaining, budgetKrw: intent.budgetKRW, quiet: intent.quiet,
                                       kind: intent.kind.rawValue, excludesCafe: intent.excludesCafe, radiusM: radius, keywords: intent.keywords,
-                                      course: intent.kind == appliedIntent?.kind ? reply?.intent.course : nil, tastes: reply?.intent.tastes,
+                                      course: intent.kind == appliedIntent?.kind ? reply?.intent.course : nil, tastes: reply?.intent.tastes, avoid: reply?.intent.avoid,
                                       excludePlaceIds: skippedIDs.compactMap { FoundPlace.serverID(from: $0) })
             body.shown = (reply?.places ?? []).map { Body.Shown(id: $0.id, name: $0.name) }
             body.event = question.event?.rawValue
@@ -397,6 +399,7 @@ final class AgentStore: ObservableObject {
             let keywords: [String]
             let course: [String]?
             let tastes: [String]?
+            let avoid: [String]?
             let excludePlaceIds: [String]
         }
         struct Shown: Encodable {
