@@ -49,9 +49,11 @@ def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3, keep=())
     """[{id, stops: [첫 곳, 다음 곳, ...], total_minutes}]. 서로 다른 가게로 된 코스를 좋은 순서로 돌려준다. keep은 되도록 남겨 둘 곳의 id"""
     sides, most = [], 25 if len(kinds) == 2 else 12
     target = "see" if "see" in kinds and c["keywords"][:1] and c["keywords"][0] in SEE_WORDS else kinds[0]        # 찾는 말이 가리키는 곳
-    used, later = False, now
+    used, later, hits = False, now, set()
     for kind in kinds:
         top = _side(places, lat, lon, c, kind, c["keywords"] if kind == target else [], later, sky, home)       # 도착할 무렵에 여는지로 고른다
+        if kind == target and c["keywords"]:
+            hits |= {p["id"] for p in top}
         if used and kind == target and c["keywords"]:       # 팝업이 하나뿐이면 다른 구경거리로 채운다
             top += [p for p in _side(places, lat, lon, c, kind, [], later, sky, home) if p["id"] not in {x["id"] for x in top}]
         if kind == "see" and len(kinds) > 2:        # 가까운 서점이나 공원만으로 후보가 차지 않게 한다
@@ -91,6 +93,7 @@ def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3, keep=())
             if len(kinds) > 2:          # 시간이 넉넉하면 조금 걷더라도 볼 것이 있는 곳으로
                 score += sum(0.15 if p["kind"] == "popup" or p.get("category") in ("박물관", "미술관", "갤러리") else -0.1 if p["kind"] == "park" else 0 for p in sights)
             score -= 0.3 * (len(sights) - len({p["kind"] if p["kind"] != "culture" else p.get("category") for p in sights})) if sights and sights[0]["kind"] != "popup" else 0      # 서점 두 곳, 같은 거리 두 곳은 지루하다
+            score += 0.4 * sum(p["id"] in hits for p in combo)          # "팝업 두 군데"는 둘 다 팝업이 먼저다
             score += 0.25 * sum(p["id"] in keep for p in combo)          # 한 곳만 못 가면 나머지는 그대로 두는 편이 덜 헷갈린다
             found.append((-score, tuple(p["id"] for p in combo), stops, walking + sum(stays) + BUFFER))
     found.sort(key=lambda x: x[:2])

@@ -74,6 +74,8 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
         fit -= 0.18 if (c["quiet"] or kind == "coffee" and (c["max_minutes"] or 0) >= 45) and quality.unsettled(p) else 0          # 오래 앉을 사람에게 테이크아웃 가게는 뒤로
         if kind == "meal" and not words:
             fit -= quality.meal_cut(p, now + datetime.timedelta(minutes=walk), c["max_minutes"])
+        elif kind == "any" and not words and p["kind"] == "restaurant" and not quality.mealtime(now + datetime.timedelta(minutes=walk)):
+            fit -= 0.15           # 목적을 말하지 않았고 밥때도 아니면 밥집을 맨 앞에 두지 않는다
         fit += 0.35 if tastes and tastes & set(events.tags_of(p)) else 0
         fit -= 0.15 if p.get("booking") else 0         # 그냥 가서 바로 들어갈 수 있는 곳이 먼저다
         fit -= 0.35 if c["budget_krw"] and quality.USUAL_COST.get(p.get("category"), 0) > c["budget_krw"] else 0

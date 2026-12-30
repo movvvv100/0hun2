@@ -368,7 +368,7 @@ def _ask(req, model, search, now, sky_of):
     free, plain = ([], text) if event else food.lifted(text, start["avoid"])
     start["avoid"] = [n for n in start["avoid"] if n not in free]
     raining = event == "rain" or bool(RAIN.search(text)) and food.OUTSIDE not in free
-    indoor = not event and re.search(rules.INDOOR, text) is not None
+    indoor = not event and re.search(f"{rules.INDOOR}|{rules.HARSH}", text) is not None
     r["indoor"] = indoor and not raining
     inside = raining or indoor or not event and re.search(rules.ALL_NIGHT, text) is not None or food.OUTSIDE in start["avoid"]          # 한 번 말하면 이어지는 말에서도 지킨다
 
@@ -395,7 +395,7 @@ def _ask(req, model, search, now, sky_of):
         understood = understood or bool(free) or reset or bool(re.search(r"괜찮|상관\s*없", text) and r["before"])
         if start["kind"] in ("meal", "coffee") and not start["course"] and rules.kind(re.sub(rules.DONE, " ", rest)) is None and re.search(r"다\s*(?:먹|마)|먹었|먹고\s*나|마셨|마시고\s*나", text) and not re.search(r"못\s*먹|안\s*먹", text):
             read["kind"], read["keywords"], understood = "see", [], True          # 먹고 나온 사람에게 또 밥집을 보여 주지 않는다
-        kinds = rules.steps(text) or rules.course_kinds(text)
+        kinds = rules.steps(text) or rules.several(text) or rules.course_kinds(text)
         if start["course"] and (again := rules.recourse(text, start["course"])):
             read.update(course=again, kind=again[0], keywords=start["keywords"], excludes_cafe=start["excludes_cafe"])
             understood = True

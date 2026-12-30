@@ -106,6 +106,10 @@ def true_category(name, category):
     return said.pop() if len(said) == 1 else category
 
 
+def mealtime(at):
+    return 11 <= at.hour + at.minute / 60 <= 13.75 or 17 <= at.hour + at.minute / 60 <= 20.5
+
+
 def meal_cut(p, at, minutes):
     """식사로 고를 때 시간대에 덜 어울리는 만큼 뺄 점수. at은 도착하는 시각"""
     category, noon = p.get("category"), 10 <= at.hour < 15

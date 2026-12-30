@@ -104,6 +104,17 @@ class Ask(unittest.TestCase):
         self.assertIn("분이면 갈 수 있는 곳이 있어요", r["note"])
         self.assertEqual(fast("이거 말고 다른 거", r)["note"], r["note"])
 
+    def test_several_of_the_same(self):
+        self.assertEqual([ask.rules.several(t) for t in ("팝업 두 군데 보고 싶어", "전시 세 곳", "두 곳 중에 골라줘", "카페 두 곳")], [["see"] * 2, ["see"] * 3, None, None])
+        import check_demo
+        r = ask.ask(check_demo.request("팝업 두 군데 보고 싶어", check_demo.HONGDAE, None, "fast"), now=datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), sky_of=lambda *a: None)
+        self.assertEqual([p["kind"] for p in r["course"]["stops"]], ["popup", "popup"])
+
+    def test_harsh_weather_means_inside(self):
+        for text in ("너무 추워", "더워 죽겠다", "미세먼지 심해"):
+            self.assertIn("야외", fast(text)["intent"]["avoid"], text)
+        self.assertNotIn("야외", fast("덮밥 먹을래")["intent"]["avoid"])
+
     def test_no_buffet_in_a_hurry(self):
         buffet = [{"id": "b", "name": "애슐리퀸즈 용산점", "kind": "restaurant", "category": "뷔페", "lat": 37.5301, "lon": 126.9648, "address": ""}]
         self.assertEqual(fast("밥 30분", shops=buffet)["picks"], [])
