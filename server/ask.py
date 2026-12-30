@@ -819,7 +819,7 @@ def _answered(reply, r, places, at, c, now, sky, home):
         tries = ({**free, "kind": kind, "max_minutes": limit} for limit in (c["max_minutes"], None) for kind in KIND_OF.get(p["kind"], "any").split() + ["any"])
         p = next((found[0] for t in tries if (found := ranking.rank([p], *at, t, now, sky, home))), None)
         p = {**p, "until": events.until_text(p)} if p else None
-    name, unknown = asked["name"], "자료에 없어요. 가기 전에 확인해 주세요."
+    name, unknown = asked["name"], "자료에 없어요. 카드의 ‘지도’에서 확인할 수 있어요."
     if topic == "back":
         left = c["max_minutes"]
         say = f"{(now + timedelta(minutes=left)):%H:%M}까지 돌아오면 돼요. 지금부터 {length(left)} 남았어요." if left else "돌아갈 시각을 아직 몰라요. ‘1시간 남았어’나 ‘5시까지’처럼 적어 주세요."
@@ -835,7 +835,7 @@ def _answered(reply, r, places, at, c, now, sky, home):
         rough = {"sky": "비"}
         say = f"‘{name}’{josa(name, '은', '는')} {'바깥이에요' if quality.is_wet(p, rough) else '업종으로 보면 실내예요'}."
     elif topic == "unknown":
-        say = f"맛이나 붐비는 정도, 자리, 주차 같은 것은 {unknown}"
+        say = f"그건 {unknown}"
     elif topic == "walk":
         say = f"출발점에서 ‘{name}’까지 걸어서 {p['walk_minutes']}분쯤 걸려요."
     elif topic == "stay":
