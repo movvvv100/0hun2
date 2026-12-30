@@ -450,8 +450,10 @@ struct ContentView: View {
         await settle()
         if let course = agent.reply?.course { agent.go(on: course, from: origin.coordinate) }
         await wait(10)
-        agent.goNext()
+        ask(AgentStore.Question(text: "다 봤어 다음은?", isFollowUp: true))
         await wait(9)
+        ask(AgentStore.Question(text: "취소", isFollowUp: true))
+        await wait(6)
         search("기차 전까지 1시간 반 작업할 곳")
         await settle()
         ask(AgentStore.Question(text: "배고파졌어 국밥 먹을래", isFollowUp: true))
