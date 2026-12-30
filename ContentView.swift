@@ -287,13 +287,13 @@ struct ContentView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(situations, id: \.self) { situation in
                     Button { selectSituation(situation) } label: {
-                        HStack(spacing: 7) {
+                        HStack(spacing: 6) {
                             Image(systemName: situationSymbol(situation)).font(.system(size: 15))
-                            Text(situation).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(situation).font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                             Spacer(minLength: 0)
                         }
                         .foregroundStyle(selectedSituation == situation ? Color.black : Color.white.opacity(0.9))
-                        .padding(.horizontal, 11).frame(maxWidth: .infinity, minHeight: 42)
+                        .padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 42)
                         .background(selectedSituation == situation ? Color.white : Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 13))
                         .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(selectedSituation == situation ? 0.9 : 0.1), lineWidth: 1))
                     }
@@ -610,11 +610,12 @@ struct ContentView: View {
         }
         guard !rect.isNull else { return }
         let screen = UIScreen.main.bounds.size
-        let top = 150.0
-        let bottom = max(top + 120, Double(screen.height) - 240 - Double(CollectedPlacesView.listHeight))      // 결과 창이 시작하는 높이
+        let edges = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets }.first ?? .zero
+        let top = Double(edges.top) + 88        // 위쪽 막대 아래
+        let bottom = max(top + 90, Double(screen.height) - Double(edges.bottom) - 226 - Double(CollectedPlacesView.listHeight))      // 결과 창이 시작하는 높이
         let smallest = 250 * MKMapPointsPerMeterAtLatitude(origin.coordinate.latitude)
         // 화면 1포인트에 지도 몇 칸을 담을지
-        let scale = max(max(rect.width, smallest) / (Double(screen.width) - 110), max(rect.height, smallest * 0.4) / (bottom - top - 70))
+        let scale = max(max(rect.width, smallest) / (Double(screen.width) - 110), max(rect.height, smallest * 0.4) / max(34, bottom - top - 64))
         let size = MKMapSize(width: Double(screen.width) * scale, height: Double(screen.height) * scale)
         let area = MKMapRect(x: rect.midX - size.width / 2, y: rect.midY - ((top + bottom) / 2 + 12) * scale, width: size.width, height: size.height)
         withAnimation(.easeInOut(duration: 0.55)) { mapPosition = .rect(area) }

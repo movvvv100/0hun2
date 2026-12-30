@@ -28,7 +28,7 @@ struct CollectedPlacesView: View {
     @Binding var isExpanded: Bool
 
     /// 접었을 때 목록 높이. 작은 아이폰에서는 지도가 보이도록 줄인다.
-    static var listHeight: CGFloat { min(340, UIScreen.main.bounds.height * 0.39) }
+    static var listHeight: CGFloat { min(340, UIScreen.main.bounds.height - 440) }
     /// 펼치면 위쪽 막대 바로 아래까지 올라온다.
     static var fullListHeight: CGFloat { max(listHeight, UIScreen.main.bounds.height - 405) }
 
