@@ -91,6 +91,7 @@ struct CollectedPlacesView: View {
             }
             .frame(maxHeight: isExpanded ? Self.fullListHeight : Self.listHeight)
             .onChange(of: agent.answerID) { _, _ in withAnimation { scroller.scrollTo("top", anchor: .top) } }
+            .onChange(of: agent.noteID) { _, _ in withAnimation { scroller.scrollTo("top", anchor: .top) } }
             }
             if agent.reply != nil || agent.going != nil {
                 Divider().overlay(Color.white.opacity(0.12))

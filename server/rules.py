@@ -574,12 +574,12 @@ def _named(text, shown):
 SEEN = r"봤(?:어|는데|음|지|거든|다)|보고\s*왔|갔(?:다\s*왔|었)|다녀왔|가\s*봤"
 
 
-def rejected(text, shown):
-    """못 가게 됐다고 한 곳의 id. shown은 화면에 있던 순서"""
+def rejected(text, shown, current=None):
+    """못 가게 됐다고 한 곳의 id. shown은 화면에 있던 순서, current는 가는 중이거나 방금 이야기한 곳의 id"""
     if not shown:
         return []
     if _find(TOO_DEAR, re.sub(DEAR_OK, " ", text)):
-        return [shown[0]["id"]]
+        return [current or shown[0]["id"]]
     if _find(SPICY, text):
         return [p["id"] for p in shown[:3]]
     if re.search(r"(?:이거|이것|여기|얘네)들?\s*(?:다\s*)?말고\s*(?:좀\s*)?(?:다른|딴)", text):
@@ -598,24 +598,27 @@ def rejected(text, shown):
         return placed
     if _find(r"다\s*(?:닫|문|별로)|전부|모두|셋\s*다|둘\s*다", text) or not _find(CLOSED, text):
         return [p["id"] for p in shown[:3]]
-    return [shown[0]["id"]]
+    return [current or shown[0]["id"]]
 
 
 # 화면에 있는 곳에 대해 묻는 말 가운데 자료로 답할 수 있는 것
+GOING_BACK = r"(?:몇\s*시|언제)\s*(?:까지|에|쯤)?\s*(?:는\s*)?(?:돌아|나가야|나서야|출발|일어나야)"
 QUESTIONS = (("until", r"언제\s*까지|며칠\s*까지|끝나는\s*날|아직\s*(?:해|하나|하니|하는\s*거)"), ("booking", r"예약\S*\s*(?:해야|필요\s*(?:해|한|하)|하고\s*가|없이|안\s*(?:해도|하고))"),
              ("hours", r"몇\s*시\s*(?:까지|에)|영업\s*시간|언제\s*(?:열|닫|여[는나])|(?:지금\s*(?:해|하나|열려|열었)\S*|문\s*(?:열었|연\s*거)\S*)\s*\?"), ("stay", r"얼마나\s*(?:있|머물|오래)|몇\s*분\s*(?:있|머물)"), ("walk", r"얼마나\s*(?:걸|멀|걷)|몇\s*분\s*(?:걸|거리)|걸어서\s*(?:몇|얼마)"),
              ("where", r"어디(?:야|에\s*있|예요|에요|죠|임|지)|주소|위치"), ("what", r"뭐\s*(?:하는|파는)\s*(?:데|곳|집)|어떤\s*(?:데|곳)(?:이|야)|무슨\s*(?:가게|집|곳|팝업)|이름이?\s*(?:뭐|무엇)"),
              ("price", r"얼마(?:야|예요|에요|정도|쯤|나\s*해|\s*하|지|\?)|가격|입장료"))
 
 
-def question(text, shown):
+def question(text, shown, current=None):
     """(무엇을 묻는지, 몇 번째 곳인지) 또는 None. "예약 없이 가는 데 찾아줘"처럼 새로 찾는 말은 아니다."""
     if any(re.search(a, text) and word and not any(word in p["name"] for p in shown) for a, word, _ in CHAINS):
         return None             # 화면에 없는 가게를 물었다
+    if shown and _find(GOING_BACK, text):
+        return "back", 0
     if not shown or _find(r"돌아[가와]|나가야|출발|(?:데|곳|거|집)\S*\s*(?:찾|추천|알려|보여|없|있)|까지\s*(?:갈|있을|할|놀|쉴|시간)", text) or _number_time(text):
         return None
     topic = next((name for name, pattern in QUESTIONS if _find(pattern, text)), None)
-    if not topic:
+    if not topic or topic == "booking" and _find(r"(?:데|곳|거)\S?\s*$", text):
         return None
     placed = [i for pattern, i in ORDER if re.search(pattern, text) and i < len(shown)]
     if not placed and not _named(text, shown):          # "전시는 몇 시까지야"
@@ -623,7 +626,7 @@ def question(text, shown):
         if said:
             return topic, said
     named = set(_named(text, shown).values())
-    return topic, placed[0] if placed else next((i for i, p in enumerate(shown) if p["id"] in named), 0)
+    return topic, placed[0] if placed else next((i for i, p in enumerate(shown) if p["id"] in (named or {current})), 0)
 
 
 def _number_time(text):
@@ -661,10 +664,10 @@ def recourse(text, course):
     return new if (said_order or new != list(course)) and new else None
 
 
-def read(text, conditions, shown=(), now=None):
+def read(text, conditions, shown=(), now=None, current=None):
     """문장 하나를 끝까지 읽는다: 못 가게 된 곳을 빼고, 그 가게 이름은 찾는 말로 읽지 않는다."""
     shown = list(shown)
-    gone = rejected(text, shown)
+    gone = rejected(text, shown, current)
     if gone:
         names = _named(text, shown)
         text = " ".join(w for w in text.split() if w not in names)

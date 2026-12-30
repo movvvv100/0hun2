@@ -195,6 +195,28 @@ class Ask(unittest.TestCase):
         r = play(call("plan_course", first="coffee", second="meal"), call("finish", course_id="course1"), req={**REQ, "text": "커피 마시고 파스타 먹자"}, shops=shops)
         self.assertEqual((r["by"], [p["id"] for p in r["course"]["stops"]]), ("ai", ["near", "pasta"]))
 
+    def test_remarks_keep_the_list(self):
+        """화면에는 AI가 고른 목록이 있을 수 있다. 목록을 바꿀 말이 아니면 hold를 붙이고, 그 목록의 가게로 답한다."""
+        import check_demo
+        at, now = check_demo.HONGDAE, datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST)
+        first = ask.ask(check_demo.request("팝업", at, None, "fast"), now=now, sky_of=lambda *a: None)
+        shown = [{"id": "ev-hd-sugar", "name": "슈가슈가룬 팝업"}, {"id": "ev-hd-sanx", "name": "산엑스 유니버스 팝업"}]
+        ids = {p["id"] for p in ask.events.load()}
+        shown = [{**p, "id": next(i for i in ids if i.endswith(p["id"][3:]))} for p in shown]
+        go = lambda text, **more: ask.ask({**check_demo.request(text, at, first, "ai"), "shown": shown, **more}, model=lambda *a: self.fail("AI를 부르면 안 된다"), now=now, sky_of=lambda *a: None)
+        r = go("두 번째 거 언제까지야?")
+        self.assertEqual((r["hold"], r["about"]), (True, shown[1]["id"]))
+        self.assertIn("1월 10일까지", r["note"])
+        self.assertIn("산엑스", go("거기 어디야?", target=shown[1]["id"])["note"])
+        self.assertEqual(go("거기로 할게", target=shown[1]["id"])["go"], shown[1]["id"])
+        self.assertEqual(go("첫 번째로 할게")["go"], shown[0]["id"])
+        self.assertIsNone(go("여기로 할게")["go"])                    # 어디인지 모르면 되묻는다
+        self.assertTrue(go("고마워")["hold"])
+        self.assertIn("돌아갈 시각을 아직 몰라요", go("몇 시까지 돌아가야 해?")["note"])
+        self.assertIn(shown[1]["id"], ask.ask({**check_demo.request("거기 문 닫았대", at, first, "fast"), "shown": shown, "target": shown[1]["id"]}, now=now, sky_of=lambda *a: None)["excluded"])
+        self.assertTrue(fast("ㅁㄴㅇㄹ", fast("커피"))["hold"])
+        self.assertFalse(fast("더 가까운 데", fast("커피"))["hold"])
+
     def test_polite_refusals(self):
         for text in ("고기는 안 드셔", "엄마가 고기를 못 드세요", "고기 안 좋아해"):
             self.assertIn("고기", fast(text)["intent"]["avoid"], text)
@@ -209,7 +231,7 @@ class Ask(unittest.TestCase):
             self.assertIn(want, r["note"], text)
             self.assertEqual(([p["id"] for p in r["picks"]], r["intent"]), ([p["id"] for p in first["picks"]], first["intent"]), text)       # 목록과 조건은 그대로
         shown = [{"id": "a", "name": "가나다 카페"}]
-        for text in ("몇 시까지 돌아가야 하지", "5시까지 있을 수 있는 데", "스벅 몇 시까지 해", "어디 갈까 40분"):
+        for text in ("예약 없이 가는 데", "5시까지 있을 수 있는 데", "스벅 몇 시까지 해", "어디 갈까 40분"):
             self.assertIsNone(ask.rules.question(text, shown), text)
 
     def test_harsh_weather_means_inside(self):

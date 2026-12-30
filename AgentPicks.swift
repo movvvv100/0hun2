@@ -83,6 +83,12 @@ struct AgentReply: Decodable {
     /// 찾던 것이 이 동네에 없을 때 알리는 말
     let note: String?
     let answered: Bool?       // note가 화면에 있는 곳에 대한 질문의 답일 때
+    /// 추천을 바꿀 말이 아니었다("고마워", "두 번째는 언제까지야?"). 화면의 목록을 그대로 두고 note만 보여 준다.
+    let hold: Bool?
+    /// 방금 물어본 곳의 id. 다음에 "거기"라고 하면 이곳이다.
+    let about: String?
+    /// "두 번째로 할게"라고 한 곳의 id. 바로 길 안내를 시작한다.
+    let go: String?
     let elsewhere: Elsewhere?
     let ways: [Way]?          // 갈 곳이 없을 때 눌러서 보낼 말
     /// 상황이 바뀌어 달라진 것
@@ -147,6 +153,14 @@ final class AgentStore: ObservableObject {
     @Published private(set) var going: Going?
     /// 새로 물은 것에 답이 올 때마다 바뀐다. 목록을 맨 위로 올리는 데 쓴다.
     @Published private(set) var answerID = UUID()
+    /// 목록은 그대로이고 말로 답했을 때 새 값이 된다. 화면은 답이 보이게 맨 위로 올린다.
+    @Published private(set) var noteID = UUID()
+    /// 목록을 바꾸지 않고 말로만 한 답
+    struct Spoken: Equatable { let text: String; let isAnswer: Bool }
+    @Published private(set) var spoken: Spoken?
+    /// 방금 물어본 곳
+    private var focusID: String?
+    private var lastCenter: CLLocationCoordinate2D?
     /// 답을 받은 시각. 코스에서 몇 시에 도착하는지 셈하는 데 쓴다.
     @Published private(set) var answeredAt = Date()
     /// 돌아와야 하는 시각. 다시 물을 때 남은 시간을 저절로 줄이는 데 쓴다.
@@ -179,6 +193,8 @@ final class AgentStore: ObservableObject {
         isThinking = false
         isUnreachable = false
         reply = nil
+        spoken = nil
+        focusID = nil
         again = nil
         appliedIntent = nil
         appliedRadius = nil
@@ -219,6 +235,7 @@ final class AgentStore: ObservableObject {
         isAsking = true
         isThinking = false
         isUnreachable = false
+        lastCenter = center
 
         let limit = intent.hasTimeLimit ? intent.maxMinutes : nil
         if limit != deadlineMinutes {
@@ -248,7 +265,7 @@ final class AgentStore: ObservableObject {
                                       excludePlaceIds: skippedIDs.compactMap { FoundPlace.serverID(from: $0) })
             body.shown = (reply?.places ?? []).map { Body.Shown(id: $0.id, name: $0.name) }
             body.event = question.event?.rawValue
-            body.target = question.target ?? (question.event == .closed ? going?.pick.id : nil)
+            body.target = question.target ?? (question.event == .closed || question.event == nil ? going?.pick.id ?? focusID : nil)
             body.spentMinutes = spent
         } else {
             // 문장을 읽은 값에서 달라진 것만 '사용자가 직접 고른 것'으로 보고 그대로 지킨다.
@@ -295,6 +312,21 @@ final class AgentStore: ObservableObject {
     }
 
     private func accept(_ answer: AgentReply, over current: VisitIntent, sent: Int?, isFollowUp: Bool, apply: (AgentReply, VisitIntent) -> Void) {
+        // AI가 고른 목록이 떠 있는데 규칙으로 다시 고른 것으로 바꾸거나, 가던 길 안내를 끊지 않는다.
+        if answer.hold == true, isFollowUp, let kept = reply, !kept.places.isEmpty || going != nil {
+            spoken = answer.note.map { Spoken(text: $0, isAnswer: answer.answered == true) }
+            focusID = answer.about ?? answer.go ?? focusID
+            noteID = UUID()
+            if let id = answer.go, let center = lastCenter {
+                if let course = kept.course, course.stops.first?.id == id {
+                    go(on: course, from: center)
+                } else if let pick = kept.places.first(where: { $0.id == id }) {
+                    go(to: pick, from: center)
+                }
+                spoken = nil
+            }
+            return
+        }
         var next = current
         next.minMinutes = answer.intent.minMinutes
         next.maxMinutes = answer.intent.maxMinutes ?? VisitIntent.noTimeLimit
@@ -310,6 +342,8 @@ final class AgentStore: ObservableObject {
         deadlineMinutes = answer.intent.maxMinutes
         if answer.status != "unavailable" { stopGoing() }
         reply = answer
+        spoken = nil
+        focusID = nil
         answeredAt = Date()
         if !answer.isFromAI { answerID = UUID() }
         appliedIntent = next
@@ -355,6 +389,7 @@ final class AgentStore: ObservableObject {
         isAsking = false
         isThinking = false
         stopGoing()
+        spoken = nil
         going = new
         answerID = UUID()
         Task {
@@ -527,6 +562,8 @@ struct AgentPicksView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let going = agent.going {
+                if agent.isAsking { progress("확인하고 있어요") }
+                spokenRow
                 goingCard(going)
             } else {
                 if agent.isAsking { progress("상황에 맞는 곳을 고르고 있어요") }
@@ -614,6 +651,7 @@ struct AgentPicksView: View {
     private func picksSection(_ reply: AgentReply) -> some View {
         if let place = reply.elsewhere, place.name != originName { moveRow(place) }
         if !reply.changes.isEmpty { changesCard(reply.changes) }
+        spokenRow
         if let note = reply.note {
             if reply.answered == true { answer(note) } else { hint(note) }
         }
@@ -850,6 +888,13 @@ struct AgentPicksView: View {
             Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(muted)
         }
         .frame(minHeight: 32)
+    }
+
+    @ViewBuilder
+    private var spokenRow: some View {
+        if let spoken = agent.spoken {
+            if spoken.isAnswer { answer(spoken.text) } else { hint(spoken.text) }
+        }
     }
 
     /// "두 번째 거 언제까지야?" 같은 질문의 답

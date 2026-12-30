@@ -472,6 +472,10 @@ struct ContentView: View {
         await settle(4)
         ask(AgentStore.Question(text: "두 번째 거 언제까지야?", isFollowUp: true))
         await settle(6)
+        ask(AgentStore.Question(text: "거기로 할게", isFollowUp: true))
+        await settle(6)
+        ask(AgentStore.Question(text: "여기 몇 시까지 해?", isFollowUp: true))
+        await settle(6)
         search("성수에서 두 시간 놀래")
         await settle(6)
         if let place = agent.reply?.elsewhere { move(to: place) }

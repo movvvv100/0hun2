@@ -12,7 +12,7 @@ import json
 import re
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import agent
 import areas
@@ -365,7 +365,8 @@ def _ask(req, model, search, now, sky_of):
     if text and (korean := rules.english(text)) != text:
         text = korean
     start = dict(r["before"] or ranking.conditions())
-    r["question"] = rules.question(text, shown) if r["before"] and not event else None
+    current = r.get("target") if any(p["id"] == r.get("target") for p in shown) else None          # 가는 중이거나 방금 이야기한 곳
+    r["question"] = rules.question(text, shown, current) if r["before"] and not event else None
     if r["question"]:           # 화면에 있는 곳을 물었으니 조건은 그대로 둔다
         text = ""
     reset = not event and re.search(rules.RESET, text) is not None
@@ -389,7 +390,7 @@ def _ask(req, model, search, now, sky_of):
         read, understood = apply_event(event, start, shown, r.get("target")), True
     else:
         no_food, cannot, rest = food.avoided(plain)
-        read, understood = rules.read(rest, start, shown, now.replace(tzinfo=None))
+        read, understood = rules.read(rest, start, shown, now.replace(tzinfo=None), current)
         read["avoid"] = sorted({*food.wants(start["avoid"], read["keywords"]), *no_food})
         if no_food:
             understood, read["keywords"] = True, food.keep(read["keywords"], no_food)
@@ -441,13 +442,22 @@ def _ask(req, model, search, now, sky_of):
     elif not event and re.search(r"예약\s*(?:이\s*|을\s*)?(?:없|안\s*[하해했]|필요\s*없)", text):
         understood, r["say"] = True, "예약해야만 들어갈 수 있다고 확인된 곳은 빼고 보여 드려요."
     elif not understood and r["before"] and re.search(rules.THANKS, text):
-        r["say"] = "좋은 시간 보내세요. 상황이 바뀌면 언제든 다시 말해 주세요."
+        understood = True
+        r["say"], r["hold"] = "좋은 시간 보내세요. 상황이 바뀌면 언제든 다시 말해 주세요.", True
     elif not event and shown and (m := re.search(rules.CHOOSE, text)):
         i = int(m[1]) - 1 if m[1] else "첫두세".index(m[2])
-        understood = True
-        r["say"] = f"‘{shown[i]['name']}’ 카드의 ‘여기로 갈게요’를 누르면 길과 나설 시각을 알려 드려요." if 0 <= i < len(shown) else "그 번호는 지금 목록에 없어요."
+        understood, r["hold"] = True, True
+        if 0 <= i < len(shown):
+            r["go"], r["say"] = shown[i]["id"], f"‘{shown[i]['name']}’{josa(shown[i]['name'], '으로', '로')} 안내할게요."
+        else:
+            r["say"] = "그 번호는 지금 목록에 없어요."
     elif not understood and shown and re.search(rules.PICK, text):
-        r["say"] = "가고 싶은 곳 카드의 ‘여기로 갈게요’를 누르면 길과 나설 시각을 알려 드려요."
+        understood, r["hold"] = True, True
+        if current or len(shown) == 1:
+            chosen = next(p for p in shown if p["id"] == (current or shown[0]["id"]))
+            r["go"], r["say"] = chosen["id"], f"‘{chosen['name']}’{josa(chosen['name'], '으로', '로')} 안내할게요."
+        else:
+            r["say"] = "‘두 번째로 할게’처럼 번호로 말해 주시거나, 카드의 ‘여기로 갈게요’를 눌러 주세요."
     elif not understood and r["before"] and rules.wants_course(text) and (read["max_minutes"] or 60) < 60:
         r["say"] = f"{read['max_minutes']}분이면 한 곳이 알맞아요. 두 곳을 들르려면 1시간은 있어야 해요."
     elif not understood and r["before"] and not shown:
@@ -480,7 +490,10 @@ def _ask(req, model, search, now, sky_of):
         r.pop("say", None)
     plain = lambda code, trace=(): _by_rules(code, list(trace), places, read, r, now, sky, raining, understood, (lat, lon), home)
     if r["question"]:
-        return _answered(plain(None), r)
+        return _answered(plain(None), r, places, (lat, lon), read, now, sky, home)
+    if r.get("hold"):
+        return {**plain(None), "note": r["say"], "answered": True, "hold": True, "go": r.get("go")}
+    r["unsure"] = not understood and bool(shown)          # 못 알아들었으면 화면의 목록을 그대로 둔다. AI가 이어서 다시 읽는다
     if r["mode"] == "fast":
         return plain(None)
 
@@ -756,36 +769,44 @@ def josa(word, closed, opened):
     return closed if 0 <= last < 11172 and last % 28 else opened
 
 
-def _answered(reply, r):
-    """화면에 있는 곳에 대한 질문에 자료로 답한다. 자료에 없으면 없다고 한다."""
+def _answered(reply, r, places, at, c, now, sky, home):
+    """화면에 있는 곳에 대한 질문에 자료로 답한다. 자료에 없으면 없다고 한다. 화면에 있던 목록은 AI가 고른 것일 수 있어서, 다시 고른 것이 아니라 그 곳을 직접 찾아 답한다."""
     topic, i = r["question"]
-    now_shown = [*(reply["course"] or {"stops": []})["stops"], *reply["picks"]]
+    by_id = {p["id"]: p for p in places}
     if isinstance(i, str):          # "전시는", "카페는"
         kinds = {"meal": ("restaurant",), "coffee": ("cafe", "bakery"), "work": ("cafe", "study", "library"), "see": ("popup", "culture", "book", "park", "market")}[i]
-        i = next((n for n, x in enumerate(r["shown"]) if any(x["id"] == p["id"] and p["kind"] in kinds for p in now_shown)), 0)
+        i = next((n for n, x in enumerate(r["shown"]) if by_id.get(x["id"], {}).get("kind") in kinds), 0)
     asked = r["shown"][i]
-    p = next((p for p in now_shown if p["id"] == asked["id"]), None)
+    p = by_id.get(asked["id"])
+    if p:
+        free = {**ranking.conditions(), "radius_m": 1000}
+        tries = ({**free, "kind": kind, "max_minutes": limit} for limit in (c["max_minutes"], None) for kind in KIND_OF.get(p["kind"], "any").split() + ["any"])
+        p = next((found[0] for t in tries if (found := ranking.rank([p], *at, t, now, sky, home))), None)
+        p = {**p, "until": events.until_text(p)} if p else None
     name, unknown = asked["name"], "자료에 없어요. 가기 전에 확인해 주세요."
-    if not p:
-        say = f"‘{name}’{josa(name, '은', '는')} 지금 조건의 추천에서 빠져 있어요."
+    if topic == "back":
+        left = c["max_minutes"]
+        say = f"{(now + timedelta(minutes=left)):%H:%M}까지 돌아오면 돼요. 지금부터 {length(left)} 남았어요." if left else "돌아갈 시각을 아직 몰라요. ‘1시간 남았어’나 ‘5시까지’처럼 적어 주세요."
+    elif not p:
+        say = f"‘{name}’{josa(name, '은', '는')} 지금 출발점의 자료에서 찾을 수 없어요."
     elif topic == "until":
         say = f"‘{name}’{josa(name, '은', '는')} {p['until']} 해요." if p["until"] else f"‘{name}’{josa(name, '은', '는')} 기간이 정해진 곳이 아니에요."
     elif topic == "booking":
-        say = f"‘{name}’: {p['booking']}" if p["booking"] else f"‘{name}’에 예약이 필요한지는 {unknown}"
+        say = f"‘{name}’: {p['booking']}" if p.get("booking") else f"‘{name}’에 예약이 필요한지는 {unknown}"
     elif topic == "hours":
         say = f"‘{name}’의 오늘 영업시간은 {p['hours_today']}이에요." if p["hours_today"] else f"‘{name}’의 영업시간은 {unknown}"
     elif topic == "walk":
-        say = f"‘{name}’까지 걸어서 {p['walk_minutes']}분쯤 걸려요."
+        say = f"출발점에서 ‘{name}’까지 걸어서 {p['walk_minutes']}분쯤 걸려요."
     elif topic == "stay":
         say = f"‘{name}’에서는 {length(p['stay_minutes'])}쯤 있을 수 있어요." if p["stay_minutes"] else f"남은 시간을 적어 주시면 ‘{name}’에 얼마나 있을 수 있는지 계산해 드려요. ‘1시간 남았어’처럼요."
     elif topic == "where":
-        say = f"‘{name}’{josa(name, '은', '는')} {p['address']}에 있어요. 걸어서 {p['walk_minutes']}분쯤이에요." if p["address"] else f"‘{name}’{josa(name, '은', '는')} 지도의 번호 자리에 있어요. 걸어서 {p['walk_minutes']}분쯤이에요."
+        say = f"‘{name}’{josa(name, '은', '는')} {p.get('address')}에 있어요. 걸어서 {p['walk_minutes']}분쯤이에요." if p.get("address") else f"‘{name}’{josa(name, '은', '는')} 지도의 번호 자리에 있어요. 걸어서 {p['walk_minutes']}분쯤이에요."
     elif topic == "what":
-        what = p["category"] or "업종 없음"
+        what = p.get("category") or "업종 없음"
         say = f"‘{name}’{josa(name, '은', '는')} 자료에 ‘{what}’{'로' if what[-1] in '물설길' else josa(what, '으로', '로')} 올라 있어요."
     else:
         say = f"‘{name}’의 가격은 {unknown}"
-    return {**reply, "note": say, "answered": True}
+    return {**reply, "note": say, "answered": True, "hold": True, "about": asked["id"]}
 
 
 def _way_out(places, c, at, now, sky, home):
@@ -862,7 +883,7 @@ def _reply(status, code, by, c, picks, trace, r, sky=None, raining=False, unders
     here = r["here"]["name"][:80] if r.get("here") and r["event"] == "closed" else None
     return {"status": status, "message_code": code, "by": by, "ai_ready": ai_ready(), "understood": understood,
             "intent": {k: c[k] for k in ("min_minutes", "max_minutes", "budget_krw", "quiet", "kind", "excludes_cafe", "keywords", "course", "tastes", "avoid")},
-            "note": note or (r.get("say") if by != "ai" or r.get("say") and not r["say"].startswith("무") else None), "ways": [] if picks or course else r.get("ways", []), "elsewhere": r.get("elsewhere"), "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
+            "note": note or (r.get("say") if by != "ai" or r.get("say") and not r["say"].startswith("무") else None), "ways": [] if picks or course else r.get("ways", []), "elsewhere": r.get("elsewhere"), "hold": r.get("unsure", False) and by == "rules", "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
             "picks": [short(p) for p in ([{**p, "label": "한 곳만 간다면"} for p in picks] if course else label(picks))],
             "course": {"stops": [short(p) for p in stops], "total_minutes": course["total_minutes"]} if course else None,
             "changes": ["앞의 조건을 모두 지웠어요"] if r.get("reset") and r["before"] else changes(r["before"], c, r["shown"], stops or picks, r["spent_minutes"], raining, here, r.get("indoor", False)),
