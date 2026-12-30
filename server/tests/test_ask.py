@@ -209,6 +209,15 @@ class Ask(unittest.TestCase):
                 before = r
                 focus = focus if focus in [p["id"] for p in check_demo.places(r)] else None
 
+    def test_only_the_last_stop_changes(self):
+        import check_demo
+        go = lambda text, before=None: ask.ask(check_demo.request(text, (37.5446, 127.0559), before, "fast"), now=datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), sky_of=lambda *a: None)
+        first = go("데이트 3시간 팝업 카페 밥")
+        r = go("마지막은 다른 데로", first)
+        a, b = ([p["id"] for p in x["course"]["stops"]] for x in (first, r))
+        self.assertEqual(a[:2], b[:2])
+        self.assertNotEqual(a[2], b[2])
+
     def test_diets(self):
         import food
         for text, want in (("글루텐프리", ["밀가루"]), ("채소만 먹어", ["고기", "해산물"]), ("할랄", ["돼지고기"]), ("비건 말고 고기", [])):

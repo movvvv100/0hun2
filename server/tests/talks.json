@@ -464,5 +464,16 @@
   {"text": "영화 말고", "kind": "see", "max_minutes": 180, "course": ["see", "coffee", "see"], "avoid": ["영화관"]},
   {"text": "밥 먼저", "kind": "meal", "max_minutes": 180, "course": ["meal", "see", "coffee"], "avoid": ["영화관"]},
   {"text": "와인 마실 데", "kind": "coffee", "max_minutes": 180, "avoid": ["영화관"]},
-  {"text": "취소하고 처음부터", "kind": "any"}]}
+  {"text": "취소하고 처음부터", "kind": "any"}]},
+{"at": "홍대", "turns": [
+  {"text": "다섯 명 밥", "kind": "meal"},
+  {"text": "고기 어때", "kind": "meal", "menu": "고기"},
+  {"text": "2번 어디야", "hold": true},
+  {"text": "거기로 가자", "hold": true, "go": true},
+  {"text": "다 먹고 카페", "kind": "coffee"}]},
+{"at": "성수", "turns": [
+  {"text": "성수 데이트 3시간 팝업 카페 밥", "kind": "see", "max_minutes": 180, "course": ["see", "coffee", "meal"], "menu": "팝업"},
+  {"text": "출발", "hold": true, "go": true},
+  {"text": "다음", "hold": true, "next": true},
+  {"text": "취소", "hold": true, "stop": true}]}
 ]
