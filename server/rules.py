@@ -209,8 +209,8 @@ SWEET = r"와플|크로플|케이크|케익|마카롱|크루아상|도넛|달달
 HAD_COFFEE = r"커피\s*(?:는|를|은)?\s*(?:\S+\s*){0,2}(?:마셨|마시고\s*(?:왔|나왔))|(?:커피|카페)\s*(?:는|은)?\s*(?:됐고|많이)"
 # "30분 더 생겼어"처럼 앞에서 말한 시간에 더하거나 빼는 말
 AMOUNT = r"(?:(\d+|한|두|세)\s*시간\s*)?(?:(\d+)\s*분|(반))?"
-MORE_TIME = AMOUNT + r"\s*(?:정도\s*|쯤\s*)?(?:더|추가|늘|여유\s*(?:가\s*)?(?:더\s*)?생)"
-LESS_TIME = AMOUNT + r"\s*(?:정도\s*|쯤\s*|이\s*)?(?:줄었|줄어|짧아|빠졌|덜)"
+MORE_TIME = AMOUNT + r"\s*(?:정도\s*|쯤\s*)?(?:더|추가|늘|여유\s*(?:가\s*)?(?:더\s*)?생|늦어[졌진지]|늦는|늦는다|늦춰|연착|지연|딜레이|밀렸|밀린|미뤄)"
+LESS_TIME = AMOUNT + r"\s*(?:정도\s*|쯤\s*|이\s*)?(?:더\s*)?(?:줄었|줄어|짧아|빠졌|덜|당겨|앞당|빨라|일찍)"
 ANYTHING = r"지금\s*(?:연|열린|여는)\s*(?:데|곳)|뭐\s*하지|뭐\s*할까|아무\s*(?:거나|데나|곳이나)|어디든|뭐든"
 NO_RUSH = r"시간\s*(?:이\s*)?(?:많|넉넉|상관|무관)|급하지\s*않|느긋|시간\s*제한\s*없"
 NOISE_OK = r"조용(?:하지|할)\s*(?:않|필요\s*없)|시끄러워도|북적여도"
@@ -223,7 +223,7 @@ SORE = r"(?:다리|발|무릎)\S*\s*(?:너무\s*)?아[파프픈팠]|걷기\s*싫
 WALK_MINUTES = r"(?:걸어서|도보)\s*(?:로\s*)?(\d+)\s*분|(\d+)\s*분\s*(?:정도\s*)?거리"
 COURSE = r"(?:밥|식사|점심|저녁|아침)\S*\s*(?:먹고|하고|먹은\s*다음|한\s*다음|다음에?|후에?|먹고\s*나서|뒤에|이랑|이후)\s*.{0,8}?(카페|커피|디저트|빙수|구경|산책|전시|영화)(?:까지|도|로|을|를|에|\s|$|한\s*잔)|1차.{0,12}2차"
 CLOSED = r"닫혔|닫았|닫은|문\s*(?:을\s*)?안|폐업|없어졌|사라졌|자리\s*(?:가\s*)?없|만석|줄이?\s*(?:너무\s*)?(?:길|서)|휴무|쉬는\s*날|영업\s*(?:을\s*)?안|별로|마음에\s*안"
-OTHER = r"다른\s*(?:데|곳|거|식당|카페|팝업|전시|가게|집|서점|공원)|딴\s*(?:데|곳)|또\s*없|(?:이거|이것|여기|얘네)들?\s*(?:다\s*)?말고"
+OTHER = r"다른\s*(?:데|곳|거|것|걸|식당|카페|팝업|전시|가게|집|서점|공원)|딴\s*(?:데|곳|거|것|집)|또\s*(?:없|다른)|더\s*(?:보여|없|추천)|(?:어제|저번에?|지난번에?|전에|이미|아까)\s*(?:갔|가\s*봤|가봤|다녀)|(?<!못\s)가\s*(?:봤던|본)\s*(?:데|곳)|(?:이거|이것|여기|얘네)들?\s*(?:다\s*)?말고"
 ORDER = (("첫|1\\s*번|맨\\s*위|제일\\s*위", 0), ("두\\s*번|2\\s*번|둘째", 1), ("세\\s*번|3\\s*번|셋째", 2))
 MORE_MENUS = (
     ("팝업", ["팝업"], "see"), ("굿즈\\s*(?:샵|숍|매장|가게)|가챠", ["굿즈", "팝업"], "see"), ("콜라보\\s*카페", ["콜라보"], "see"),
@@ -233,7 +233,7 @@ MORE_MENUS = (
     ("면\\s*요리|면\\s*먹|면\\s*종류|우동|소바|라멘", ["국수", "일식 면", "냉면", "우동", "라멘"], "meal"),
     ("순대", ["순대", "분식"], "meal"), ("덮밥|돈부리|규동", ["덮밥", "규동", "돈부리"], "meal"), ("카레", ["카레", "커리"], "meal"),
     ("치맥|통닭", ["치킨", "통닭"], "meal"), ("한식|백반|집밥|비빔밥|한정식", ["백반", "한식", "비빔밥"], "meal"), ("일식", ["일식"], "meal"), ("양식|스테이크", ["양식", "스테이크", "파스타"], "meal"),
-    ("인도|타코|멕시", ["인도", "타코", "멕시", "커리"], "meal"), ("태국|팟타이|똠얌", ["태국", "타이", "동남아"], "meal"), ("뷔페", ["뷔페"], "meal"), ("도시락", ["도시락"], "meal"),
+    ("인도|타코|멕시", ["인도", "타코", "멕시", "커리"], "meal"), ("태국|팟타이|똠얌", ["태국", "타이", "동남아"], "meal"), ("뷔페", ["뷔페"], "meal"), ("고깃집", ["고기", "삼겹", "구이"], "meal"), ("도시락", ["도시락"], "meal"),
     ("소고기|한우|스키야키|샤브", ["소고기", "한우", "샤브"], "meal"), ("회전\\s*초밥", ["초밥", "스시"], "meal"), ("간단히|간단한|가볍게", ["김밥", "분식", "샌드위치", "토스트", "버거"], "meal"),
     ("브런치", ["브런치", "샌드위치", "샐러드", "토스트"], "meal"), ("속이?\\s*(?:너무\\s*|좀\\s*)?(?:안\\s*좋|쓰리|쓰려|아프|아파|더부룩)", ["죽집", "본죽", "죽이야기", "다운죽"], "meal"),
     ("케이크|케잌|마카롱", ["케이크", "케익", "디저트", "빵"], "coffee"), ("전통차|찻집", ["찻집", "다원", "전통차"], "coffee"),
@@ -251,9 +251,9 @@ def shifted(text, limit):
         return None
     if _find(r"(?:시간\S*\s*)?(?:절반|반)\s*(?:으로|밖에|토막)", text) and _find(r"줄|안\s*남|밖에", text):
         return _clamp(limit / 2)
-    for pattern, sign in ((MORE_TIME, 1), (LESS_TIME, -1)):
-        m = re.search(pattern, text)
-        if m and (m[1] or m[2]) and not _find(r"더\s*(?:걸|늦|가까|걸어)", text):
+    for pattern, sign in ((LESS_TIME, -1), (MORE_TIME, 1)):
+        m = next((m for m in re.finditer(pattern, text) if m[1] or m[2]), None)
+        if m and not _find(r"더\s*(?:걸|늦|가까|걸어)", text):
             return _clamp(limit + sign * ((_number(m[1]) or 0) * 60 + (_number(m[2]) or 0) + (30 if m[3] else 0)))
     return None
 
@@ -266,7 +266,8 @@ def understand(text, conditions, now=None):
     """apply보다 넓게 읽는다. 부정("라멘 말고"), 이미 한 일("밥은 먹었고"), 걷기 힘든 사정, '상관없다'는 말까지 본다."""
     text = digits(text)
     rest = re.sub(BEFORE, " ", re.sub(TIRED_OF, " ", re.sub(DONE, " ", text)))
-    no_cafe = _find(NO_CAFE, text) or _find(r"카페\s*(?:는|은)?\s*(?:많이|질|또|그만|지겨)", text)
+    rest = re.sub(r"(분|시간|반)(\s*(?:정도|쯤|이)?\s*)(?:더\s*)?(?:앞)?당[겨기긴]\S*", r"\1", rest)          # "20분 당겨졌어"는 뭔가 당긴다는 말이 아니다
+    no_cafe = _find(NO_CAFE, text) or _find(r"카페\s*(?:는|은)?\s*(?:많이|질|또|그만|지겨|안\s*[가갈간])", text)
     unwanted = [m[1] for m in re.finditer(NOT_THIS, rest) if not re.search(r"\d", m[1])]
     rest = re.sub(NOT_THIS, lambda m: m[0] if re.search(r"\d", m[1]) else " ", rest)
     if no_cafe:
@@ -290,7 +291,7 @@ def understand(text, conditions, now=None):
     if any(w for w in unwanted for a, _ in MENUS if re.search(a, w)) and c["keywords"] == before["keywords"]:
         c["keywords"], understood = [], True
     said = kind(rest)
-    if re.search(r"(?:사람|손님)\S*\s*(?:많|붐비|바글)\S*\s*(?:데|곳|건|거)?\S*\s*(?:싫|말고|빼고|피하)|붐비\S*\s*(?:데|곳)?\S*\s*(?:싫|말고)", text):
+    if re.search(r"(?:사람|손님)\S*\s*(?:많|붐비|바글)\S*\s*(?:데|곳|건|거)?\S*\s*(?:싫|말고|빼고|피하)|(?:사람|손님)\S*\s*(?:너무\s*|좀\s*|덜\s*)?(?:많(?:아|네|다)|적은|없는|붐|바글|한산)|시끄러(?:워|웠|울)|붐비\S*\s*(?:데|곳)?\S*\s*(?:싫|말고)", text):
         c["quiet"], understood = True, True
     if said is None and c["kind"] == "any" and re.search(r"공짜|무료|돈\s*(?:이\s*)?(?:없|안\s*쓰|안\s*드)", text):         # 돈 안 드는 곳은 가게가 아니다
         c["kind"], said, understood = "see", "see", True
@@ -376,7 +377,7 @@ def radius(text, current):
 
 
 DATE = r"데이트|여자\s*친구|남자\s*친구|여친|남친|애인|소개팅|썸"
-TOUR = r"코스|동선|둘러|돌아보|돌아다니|놀\s*(?:거리|만|데|곳)|몇\s*군데|여기저기"
+TOUR = r"내내|하루\s*종일|온종일|반나절|코스|동선|둘러|돌아보|돌아다니|놀\s*(?:거리|만|데|곳)|몇\s*군데|여기저기"
 
 
 def wants_course(text):
@@ -433,6 +434,19 @@ def not_covered(text):
 
 STEP = (("see", r"전시|굿즈|소품|구경|팝업|산책|영화|미술관|박물관|공원|서점|책방"), ("meal", r"밥|점심|저녁|식사|아침|맛집|출출|뭐\s*(?:좀\s*|라도\s*)?먹|한\s*끼"), ("coffee", r"카페|커피|디저트|빙수"), ("work", r"작업|공부"))
 JOINED = r"(?<!교통)사고\s|찍고|놀고|보고|먹고|마시고|하고|갔다가|들렀다|다음|그리고|까지|코스|이랑"
+
+
+ALSO = r"(밥|저녁|점심|식사|커피|카페|디저트|구경|전시|팝업|산책)\s*(?:도|까지)(?!\s*(?:다\s*|너무\s*|이미\s*)?(?:괜찮|좋|돼|된|상관|됐|싫|별로|안|못|먹었|마셨|봤|했|없|\d))"
+
+
+def also(text, before):
+    """보던 것에 "커피도", "끝나고 저녁까지"라고 하면 순서를 이어 붙인다. 아니면 None"""
+    now = list(before["course"] or [before["kind"]])
+    m = re.search(ALSO, text)
+    if not m or now == ["any"] or _find(NOT_THIS, text) or len(now) > 2:
+        return None
+    value = next(name for name, pattern in STEP if re.search(pattern, m[1]))
+    return None if value in now else [*now, value]
 
 
 def several(text):
@@ -524,11 +538,13 @@ CHOOSE = r"(?:(\d)\s*번|(첫|두|세)\s*번째)\s*\S{0,3}\s*(?:갈게|할게|�
 
 def recourse(text, course):
     """코스를 보던 중에 순서를 바꾸거나 이미 한 것을 뺀다. 그런 말이 아니면 None"""
-    new, said_order = list(course), False
-    if re.search(r"(?:밥|점심|저녁|아침|식사)\S*\s*(?:이미\s*|벌써\s*)?(?:먹었|먹고\s*(?:왔|나왔)|해결했|했어)|식당\s*\S*\s*빼", text):
+    new, said_order = list(course), re.search(r"(?:밥|점심|저녁|식사|커피|카페|구경)\S*\s*(?:이미\s*|벌써\s*)?(?:먹었|마셨|했어|됐어)", text) is not None
+    if re.search(r"(?:밥|점심|저녁|아침|식사)\S*\s*(?:이미\s*|벌써\s*)?(?:먹었|먹고\s*(?:왔|나왔)|해결했|했어)|(?:밥|식사|저녁|점심|식당)\S*\s*(?:빼|됐어|안\s*먹|말고|없어도|필요\s*없)", text):
         new = [k for k in new if k != "meal"]
-    if re.search(r"(?:커피|카페)\S*\s*(?:이미\s*|벌써\s*)?(?:마셨|마시고\s*(?:왔|나왔)|갔다\s*왔|들렀)|카페\s*\S*\s*빼", text):
+    if re.search(r"(?:커피|카페)\S*\s*(?:이미\s*|벌써\s*)?(?:마셨|마시고\s*(?:왔|나왔)|갔다\s*왔|들렀)|(?:커피|카페)\S*\s*(?:빼|됐어|안\s*[가갈간마]|말고|없어도|필요\s*없)", text):
         new = [k for k in new if k != "coffee"]
+    if re.search(r"(?:구경|전시|팝업|산책)\S*\s*(?:빼|됐어|안\s*[가갈간해할볼봐]|말고|없어도|필요\s*없|봤|다\s*했)", text):
+        new = [k for k in new if k != "see"]
     for name, pattern in STEP:
         said = rf"(?:{pattern})"
         if re.search(rf"{said}\S{{0,3}}\s*(?:부터|먼저)|먼저\s*{said}|처음\S*\s*{said}", text):
@@ -540,7 +556,7 @@ def recourse(text, course):
             rest = (rest[:rest.index(name)] + rest[rest.index(name) + 1:] if name in rest else rest)[::-1]
             new, said_order = [*rest[:2], name], True
             break
-    return new if (said_order or new != list(course)) and len(new) >= 2 else None
+    return new if (said_order or new != list(course)) and new else None
 
 
 def read(text, conditions, shown=(), now=None):

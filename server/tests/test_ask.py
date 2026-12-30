@@ -110,6 +110,22 @@ class Ask(unittest.TestCase):
         r = ask.ask(check_demo.request("팝업 두 군데 보고 싶어", check_demo.HONGDAE, None, "fast"), now=datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), sky_of=lambda *a: None)
         self.assertEqual([p["kind"] for p in r["course"]["stops"]], ["popup", "popup"])
 
+    def test_adding_and_dropping_course_stops(self):
+        b = {**ranking.conditions(), "kind": "coffee", "course": None}
+        self.assertEqual(ask.rules.also("구경도 하고 싶어", b), ["coffee", "see"])
+        self.assertEqual(ask.rules.also("밥까지", {**b, "course": ["coffee", "see"]}), ["coffee", "see", "meal"])
+        for text in ("구경도 괜찮아", "밥도 먹었어", "커피도 마시자"):
+            self.assertIsNone(ask.rules.also(text, b), text)
+        self.assertEqual(ask.rules.recourse("밥은 됐어", ["see", "meal"]), ["see"])
+        self.assertEqual(ask.rules.recourse("카페는 안 갈래", ["see", "coffee", "see"]), ["see", "see"])
+
+    def test_delays_move_the_limit(self):
+        for text, want in (("기차가 30분 늦어진대", 90), ("친구가 20분 늦는대", 80), ("20분 당겨졌어", 40), ("10분 더 줄었어", 50), ("30분 연착", 90)):
+            self.assertEqual(ask.rules.shifted(text, 60), want, text)
+
+    def test_vegetarian_joins_a_meat_table(self):
+        self.assertIn("비건", fast("한 명이 채식이래", fast("고깃집"))["intent"]["keywords"])
+
     def test_harsh_weather_means_inside(self):
         for text in ("너무 추워", "더워 죽겠다", "미세먼지 심해"):
             self.assertIn("야외", fast(text)["intent"]["avoid"], text)

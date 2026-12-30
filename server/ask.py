@@ -397,10 +397,13 @@ def _ask(req, model, search, now, sky_of):
             read["kind"], read["keywords"], understood = "see", [], True          # 먹고 나온 사람에게 또 밥집을 보여 주지 않는다
         kinds = rules.steps(text) or rules.several(text) or rules.course_kinds(text)
         if start["course"] and (again := rules.recourse(text, start["course"])):
-            read.update(course=again, kind=again[0], keywords=start["keywords"], excludes_cafe=start["excludes_cafe"])
+            read.update(course=again if len(again) > 1 else None, kind=again[0], keywords=start["keywords"] if not start["keywords"] or start["keywords"][0] not in course.SEE_WORDS or "see" in again else [], excludes_cafe=start["excludes_cafe"])
             understood = True
         elif kinds:
             read["course"], read["kind"] = list(kinds), kinds[0]
+        elif r["before"] and (more := rules.also(text, start)):
+            read.update(course=more, kind=more[0], keywords=start["keywords"])
+            understood = True
         elif tour := rules.tour_kinds(text, read, now):
             read["course"], read["kind"] = tour, tour[0]
             understood = understood or rules.wants_course(text)
@@ -417,7 +420,7 @@ def _ask(req, model, search, now, sky_of):
         if beyond[1] is None:
             return _reply("empty", "NOT_COVERED", "rules", read, [], [], r)
         read["kind"] = "coffee" if beyond[1] == "meal" and rules.kind(text) == "coffee" else beyond[1]
-        if re.search("비건|채식", text) and not read["keywords"]:       # 고깃집을 내놓지 않는다
+        if re.search("비건|채식", text) and (not read["keywords"] or set(read["keywords"]) <= set(start["keywords"])):       # 고깃집을 내놓지 않는다
             read["keywords"] = ["비건", "채식", "샐러드", "두부", "비빔", "인도"]
     elif not understood and r["before"] and re.search(rules.THANKS, text):
         r["say"] = "좋은 시간 보내세요. 상황이 바뀌면 언제든 다시 말해 주세요."
