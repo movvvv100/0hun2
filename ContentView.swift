@@ -160,7 +160,15 @@ struct ContentView: View {
                     Marker(pick.name, monogram: Text("\(index + 1)"), coordinate: spread(pick, index)).tint(.teal)
                 }
                 ForEach(mapPlaces) { place in
-                    Marker(place.name, systemImage: place.kind.symbol, coordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)).tint(place.kind.tint)
+                    let spot = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
+                    if agent.reply?.places.isEmpty ?? true {
+                        Marker(place.name, systemImage: place.kind.symbol, coordinate: spot).tint(place.kind.tint)
+                    } else {          // 추천 번호를 가리지 않게 나머지는 점으로만 찍는다
+                        Annotation(place.name, coordinate: spot, anchor: .center) {
+                            Circle().fill(place.kind.tint).frame(width: 9, height: 9).overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1.2)).allowsHitTesting(false)
+                        }
+                        .annotationTitles(.hidden)
+                    }
                 }
             }
             if let route = agent.route {
