@@ -439,6 +439,11 @@ struct ContentView: View {
             intent = next
             ask(AgentStore.Question(text: text))
         }
+        if UserDefaults.standard.bool(forKey: "timeMapDemo") {
+            await wait(3)
+            search("편도 5분 이내 30분 작업할 곳")
+            return
+        }
         await wait(9)
         search("여자친구랑 데이트 왔는데 예약했던 장소가 문을 닫아서 3시간 정도 둘러볼 곳 알려줘 애니 캐릭터 좋아해 팝업 추천 좀")
         await settle(9)

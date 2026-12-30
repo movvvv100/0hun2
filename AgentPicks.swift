@@ -154,6 +154,7 @@ final class AgentStore: ObservableObject {
     /// 먼저 고른 곳을 보여 준 채로 AI의 답을 기다리는 중
     @Published private(set) var isThinking = false
     @Published private(set) var reply: AgentReply?
+    @Published private(set) var previousReply: AgentReply?
     @Published private(set) var isUnreachable = false
     @Published private(set) var going: Going?
     /// 새로 물은 것에 답이 올 때마다 바뀐다. 목록을 맨 위로 올리는 데 쓴다.
@@ -197,6 +198,7 @@ final class AgentStore: ObservableObject {
         isAsking = false
         isThinking = false
         isUnreachable = false
+        previousReply = nil
         reply = nil
         spoken = nil
         focusID = nil
@@ -303,7 +305,9 @@ final class AgentStore: ObservableObject {
             isUnreachable = true
             return
         }
-        accept(quick, over: intent, sent: remaining, isFollowUp: question.isFollowUp, apply: apply)
+        // 규칙 답과 뒤늦게 도착한 AI 답 모두 같은 이전 추천과 비교한다.
+        let baseline = question.isFollowUp ? reply : nil
+        accept(quick, over: intent, sent: remaining, baseline: baseline, isFollowUp: question.isFollowUp, apply: apply)
 
         guard quick.aiReady, quick.answered != true, quick.status != "unavailable" else { return }
         isThinking = true
@@ -312,11 +316,11 @@ final class AgentStore: ObservableObject {
         guard token == mine else { return }
         isThinking = false
         if let answer, answer.isFromAI {
-            accept(answer, over: intent, sent: remaining, isFollowUp: question.isFollowUp, apply: apply)
+            accept(answer, over: intent, sent: remaining, baseline: baseline, isFollowUp: question.isFollowUp, apply: apply)
         }
     }
 
-    private func accept(_ answer: AgentReply, over current: VisitIntent, sent: Int?, isFollowUp: Bool, apply: (AgentReply, VisitIntent) -> Void) {
+    private func accept(_ answer: AgentReply, over current: VisitIntent, sent: Int?, baseline: AgentReply?, isFollowUp: Bool, apply: (AgentReply, VisitIntent) -> Void) {
         // AI가 고른 목록이 떠 있는데 규칙으로 다시 고른 것으로 바꾸거나, 가던 길 안내를 끊지 않는다.
         if answer.hold == true, isFollowUp, let kept = reply, !kept.places.isEmpty || going != nil {
             spoken = answer.note.map { Spoken(text: $0, isAnswer: answer.answered == true) }
@@ -357,6 +361,7 @@ final class AgentStore: ObservableObject {
         }
         deadlineMinutes = answer.intent.maxMinutes
         if answer.status != "unavailable" { stopGoing() }
+        previousReply = baseline
         reply = answer
         spoken = nil
         if let id = focusID, !answer.places.contains(where: { $0.id == id }) { focusID = nil }          // 새 목록에도 있으면 "거기"는 그대로 그곳이다
@@ -505,6 +510,37 @@ final class AgentStore: ObservableObject {
             try container.encode(spentMinutes, forKey: .spentMinutes)
             try container.encodeIfPresent(here, forKey: .here)
         }
+    }
+
+    /// 같은 장소·취향·제외 조건에서 한 곳만 다녀오는 경우를 미리 본다.
+    func timeMapInput(origin: CLLocationCoordinate2D, name: String, intent: VisitIntent,
+                      radius: Int, skipped: [String]) -> TimeMapInput? {
+        guard let base = ServerConfig.base else { return nil }
+        let original = intent.hasTimeLimit ? intent.maxMinutes : nil
+        var body = Body(text: "", lat: origin.latitude, lon: origin.longitude)
+        body.event = "refresh"
+        body.here = here
+        body.before = Body.Before(minMinutes: nil, maxMinutes: original, maxWalkMinutes: intent.maxWalkMinutes,
+                                  budgetKrw: intent.budgetKRW, quiet: intent.quiet, kind: intent.kind.rawValue,
+                                  excludesCafe: intent.excludesCafe, radiusM: radius, keywords: intent.keywords,
+                                  course: nil, tastes: reply?.intent.tastes, avoid: reply?.intent.avoid,
+                                  excludePlaceIds: skipped.compactMap { FoundPlace.serverID(from: $0) })
+        var request = URLRequest(url: base.appendingPathComponent("v1/time-map"), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 16)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        request.httpBody = try? encoder.encode(body)
+        let initial = deadline.map { max(1, Int(ceil($0.timeIntervalSinceNow / 60))) } ?? original ?? 60
+        return TimeMapInput(request: request, start: here?.coordinate ?? origin, home: origin, originName: name,
+                            purpose: intent.kind.title, radius: radius, initial: initial, original: original,
+                            fixedWalk: intent.maxWalkMinutes, separateStart: here != nil)
+    }
+
+    /// AI가 늦게 응답해도 원래 복귀 시각을 지나도록 타임라인을 밀지 않는다.
+    var timelineStart: Date {
+        guard let deadline, let minutes = reply?.intent.maxMinutes else { return answeredAt }
+        return min(answeredAt, deadline.addingTimeInterval(-Double(minutes) * 60))
     }
 
     struct Reading: Decodable {
@@ -668,7 +704,9 @@ struct AgentPicksView: View {
     @ViewBuilder
     private func picksSection(_ reply: AgentReply) -> some View {
         if let place = reply.elsewhere, place.name != originName { moveRow(place) }
-        if !reply.changes.isEmpty { changesCard(reply.changes) }
+        if !reply.changes.isEmpty || (agent.previousReply != nil && agent.previousReply?.intent.maxMinutes != reply.intent.maxMinutes) {
+            changesCard(reply)
+        }
         spokenRow
         if let note = reply.note {
             if reply.answered == true { answer(note) } else { hint(note) }
@@ -701,7 +739,7 @@ struct AgentPicksView: View {
         VStack(alignment: .leading, spacing: 4) {
             headline(reply)
             if agent.isThinking { progress("AI가 한 번 더 살펴보고 있어요") }
-            if reply.isFromAI && !reply.trace.isEmpty { Text(steps(reply)).font(.system(size: 12)).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true) }
+            if reply.isFromAI && !reply.trace.isEmpty { steps(reply) }
         }
     }
 
@@ -726,6 +764,12 @@ struct AgentPicksView: View {
                 .buttonStyle(.plain)
             }
             .padding(.bottom, 8)
+            if let last = course.stops.last, course.stops.allSatisfy({ $0.stayMinutes != nil }),
+               let trip = Journey(legs: course.stops.map { ($0.walkMinutes, $0.stayMinutes ?? 0) },
+                                  back: last.backMinutes, budget: agent.reply?.intent.maxMinutes ?? course.totalMinutes,
+                                  buffer: AgentStore.bufferMinutes) {
+                JourneyBar(journey: trip, start: agent.timelineStart, multiple: true).padding(.bottom, 10)
+            }
             ForEach(Array(course.stops.enumerated()), id: \.element.id) { index, stop in
                 HStack(alignment: .top, spacing: 11) {
                     VStack(spacing: 0) {
@@ -816,6 +860,11 @@ struct AgentPicksView: View {
                 }
                 Spacer(minLength: 0)
             }
+            if let stay = pick.stayMinutes, let budget = agent.reply?.intent.maxMinutes,
+               let trip = Journey(legs: [(pick.walkMinutes, stay)], back: pick.backMinutes,
+                                  budget: budget, buffer: AgentStore.bufferMinutes) {
+                JourneyBar(journey: trip, start: agent.timelineStart)
+            }
             HStack(spacing: 8) {
                 button("여기로 갈게요", isMain: number == 1) { agent.go(to: pick, from: origin) }
                 button("못 가요") { onEvent(.closed, pick.id) }
@@ -826,10 +875,13 @@ struct AgentPicksView: View {
         .overlay(RoundedRectangle(cornerRadius: 17).stroke(number == 1 ? Color.teal.opacity(0.6) : Color.white.opacity(0.08), lineWidth: 1))
     }
 
-    private func changesCard(_ changes: [String]) -> some View {
+    private func changesCard(_ reply: AgentReply) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("바뀐 상황에 맞춰 다시 골랐어요").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
-            Text(changes.joined(separator: "\n")).font(.system(size: 13)).lineSpacing(2).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+            if let before = agent.previousReply { ReplanComparison(before: before, after: reply) }
+            if !reply.changes.isEmpty {
+                Text(reply.changes.joined(separator: "\n")).font(.system(size: 13)).lineSpacing(2).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.teal.opacity(0.16), in: RoundedRectangle(cornerRadius: 14))
@@ -886,18 +938,36 @@ struct AgentPicksView: View {
 
     // MARK: - 조각
 
-    private func steps(_ reply: AgentReply) -> String {
-        let parts = reply.trace.map { step -> String in
-            if step.result != "ok" { return "고쳐서 다시" }
-            switch step.tool {
-            case "finish": return "\(step.count ?? 0)곳 고름"
-            case "check_weather": return "날씨 확인"
-            case "find_new_popups": return "웹에서 팝업 \(step.count ?? 0)곳 찾음"
-            case "plan_course": return "코스 \(step.count ?? 0)개 계산"
-            default: return "\(step.count ?? 0)곳 검색"
-            }
+    private func steps(_ reply: AgentReply) -> some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 7) {
+                ForEach(Array(reply.trace.enumerated()), id: \.offset) { index, step in
+                    HStack(spacing: 8) {
+                        Text("\(index + 1)").monospacedDigit().frame(width: 20, height: 20)
+                            .background(Color.white.opacity(0.12), in: Circle())
+                        Text(stepTitle(step))
+                        Spacer()
+                        Image(systemName: step.result == "ok" ? "checkmark.circle" : "arrow.clockwise")
+                            .foregroundStyle(step.result == "ok" ? Color.mint : Color.orange)
+                            .accessibilityHidden(true)
+                    }.accessibilityElement(children: .combine)
+                }
+            }.padding(.vertical, 6)
+        } label: {
+            Label("AI가 한 일 · \(reply.trace.count)단계", systemImage: "list.number")
         }
-        return "AI가 한 일: " + parts.joined(separator: " → ")
+        .font(.caption).foregroundStyle(muted).tint(.mint)
+    }
+
+    private func stepTitle(_ step: AgentReply.Step) -> String {
+        if step.result != "ok" { return "고쳐서 다시" }
+        switch step.tool {
+        case "finish": return "\(step.count ?? 0)곳 고름"
+        case "check_weather": return "날씨 확인"
+        case "find_new_popups": return "웹에서 팝업 \(step.count ?? 0)곳 찾음"
+        case "plan_course": return "코스 \(step.count ?? 0)개 계산"
+        default: return "\(step.count ?? 0)곳 검색"
+        }
     }
 
     private func progress(_ text: String) -> some View {
