@@ -457,6 +457,8 @@ def rejected(text, shown):
         return [shown[0]["id"]]
     if _find(SPICY, text):
         return [p["id"] for p in shown[:3]]
+    if re.search(r"(?:이거|이것|여기|얘네)들?\s*(?:다\s*)?말고\s*(?:좀\s*)?(?:다른|딴)", text):
+        return [p["id"] for p in shown[:3]]
     if _find(r"빼|말고|싫|별로", text):         # "세 번째는 빼고"
         if placed := [shown[i]["id"] for pattern, i in ORDER if re.search(pattern, text) and i < len(shown)]:
             return placed

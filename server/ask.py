@@ -366,7 +366,7 @@ def _ask(req, model, search, now, sky_of):
                 read["kind"] = "work" if set(no_food) & {"스터디카페", "도서관"} else "see"
         read["tastes"] = [t for t in read["tastes"] if f"{t} 취향" not in no_food]
         understood = understood or bool(free) or reset or bool(re.search(r"괜찮|상관\s*없", text) and r["before"])
-        if start["kind"] in ("meal", "coffee") and not start["course"] and rules.kind(rest) is None and re.search(r"다\s*(?:먹|마)|먹었|먹고\s*나|마셨|마시고\s*나", text) and not re.search(r"못\s*먹|안\s*먹", text):
+        if start["kind"] in ("meal", "coffee") and not start["course"] and rules.kind(re.sub(rules.DONE, " ", rest)) is None and re.search(r"다\s*(?:먹|마)|먹었|먹고\s*나|마셨|마시고\s*나", text) and not re.search(r"못\s*먹|안\s*먹", text):
             read["kind"], read["keywords"], understood = "see", [], True          # 먹고 나온 사람에게 또 밥집을 보여 주지 않는다
         kinds = rules.steps(text) or rules.course_kinds(text)
         if start["course"] and (again := rules.recourse(text, start["course"])):
