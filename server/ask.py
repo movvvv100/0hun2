@@ -151,6 +151,7 @@ def _read_before(raw):
         raise InvalidRequest("before가 잘못됨")
     c = ranking.conditions()
     for name, ok in (("kind", lambda v: v in KINDS), ("max_minutes", lambda v: v is None or type(v) is int and 1 <= v <= 1440),
+                     ("max_walk_minutes", lambda v: v is None or type(v) is int and 1 <= v <= 1440),
                      ("min_minutes", lambda v: v is None or type(v) is int and 1 <= v <= 1440),
                      ("budget_krw", lambda v: v is None or type(v) is int and 0 <= v <= 10_000_000), ("quiet", lambda v: type(v) is bool),
                      ("excludes_cafe", lambda v: type(v) is bool), ("radius_m", lambda v: v in RADII),
@@ -208,6 +209,8 @@ def understand(text):
         parts.append(f"한 사람 {c['budget_krw']:,}원")
     if c["quiet"]:
         parts.append("조용한 곳")
+    if c["max_walk_minutes"]:
+        parts.append(f"편도 {c['max_walk_minutes']}분 이내")
     if r["radius"] != 1000:
         parts.append(f"{r['radius']}m 안")
     if c["excludes_cafe"]:
@@ -544,6 +547,10 @@ def _ask(req, model, search, now, sky_of):
             return plain("NO_AI_KEY")
     # 못 간다고 한 곳과 사용자가 직접 고른 것은 규칙이 읽은 대로 지킨다.
     state = {"c": {**(read if event else start), "tastes": read["tastes"], "avoid": read["avoid"], "exclude_place_ids": read["exclude_place_ids"]}, "limit": r["fixed_minutes"], "found": {}, "picks": [], "courses": {}, "course": None, "told": False, "told_taste": False}
+    # 도보 시간과 복귀 여유를 AI가 전체 일정으로 덮어쓰지 않도록 한다.
+    state["c"]["max_walk_minutes"] = read["max_walk_minutes"]
+    parsed_text = rules.digits(text)
+    precise_time = any(re.search(pattern, parsed_text) for pattern in (rules.WALK, rules.DIGITAL, rules.EARLY))
     wants_course = read["course"] if not event else None
     if state["limit"]:
         state["c"]["max_minutes"], state["c"]["min_minutes"] = state["limit"], None
@@ -553,7 +560,7 @@ def _ask(req, model, search, now, sky_of):
     def set_time(c, until, available_minutes):
         """AI가 읽은 시간을 조건에 넣는다. 지어낸 시간은 버리고, 빠뜨리면 규칙이 읽은 값을 쓴다."""
         limits = [state["limit"]]
-        if moved:               # "30분 늦어진대"는 30분이 아니라 30분 더다. 더하고 빼는 것은 코드가 한다
+        if moved or precise_time:   # 지연·복귀 여유·도보 한도는 코드가 계산한 값을 우선한다
             limits.append(read["max_minutes"])
         elif SAYS_TIME.search(text):
             if available_minutes is not None and available_minutes < 1:
@@ -872,6 +879,9 @@ def _way_out(places, c, at, now, sky, home):
         text = "조건에 맞는 곳은 이미 다 보여 드렸어요." + (" 조건을 하나 바꿔 볼까요?" if ways else " 시간이나 목적을 바꾸면 다른 곳을 찾아볼게요.")
     elif limit and longer:
         text = f"{limit}분 안에 걸어서 다녀올 만한 곳이 없어요. {longer}분이면 갈 수 있는 곳이 있어요."
+    elif c["max_walk_minutes"] and works(max_walk_minutes=None):
+        text = f"편도 {c['max_walk_minutes']}분 안에 조건에 맞는 곳이 없어요."
+        ways.insert(0, {"label": "도보 시간 제한 풀기", "say": "멀어도 괜찮아"})
     elif kinds:
         text = f"지금 조건으로는 {WORD.get(c['kind'], '갈')} 곳이 없어요. {kinds[0][0]} 갈 만한 곳이 있어요."
     elif allowed:
@@ -929,7 +939,7 @@ def _reply(status, code, by, c, picks, trace, r, sky=None, raining=False, unders
         stops = [{**p, "label": word, "reason": f"걸어서 {p['walk_minutes']}분, {length(p['stay_minutes'])} 머물기"} for p, word in zip(course["stops"], ("먼저", "다음", "마지막"))]
     here = r["here"]["name"][:80] if r.get("here") and r["event"] == "closed" else None
     return {"status": status, "message_code": code, "by": by, "ai_ready": ai_ready(), "understood": understood,
-            "intent": {k: c[k] for k in ("min_minutes", "max_minutes", "budget_krw", "quiet", "kind", "excludes_cafe", "keywords", "course", "tastes", "avoid")},
+            "intent": {k: c[k] for k in ("min_minutes", "max_minutes", "max_walk_minutes", "budget_krw", "quiet", "kind", "excludes_cafe", "keywords", "course", "tastes", "avoid")},
             "note": note or (r.get("say") if by != "ai" or r.get("say") and not r["say"].startswith("무") else None), "ways": [] if picks or course else r.get("ways", []), "elsewhere": r.get("elsewhere"), "hold": r.get("unsure", False) and by == "rules", "radius": c["radius_m"], "excluded": c["exclude_place_ids"],
             "picks": [short(p) for p in ([{**p, "label": "한 곳만 간다면"} for p in picks] if course else label(picks))],
             "course": {"stops": [short(p) for p in stops], "total_minutes": course["total_minutes"]} if course else None,

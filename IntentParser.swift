@@ -31,6 +31,7 @@ struct VisitIntent: Equatable {
 
     var minMinutes: Int?
     var maxMinutes = VisitIntent.noTimeLimit
+    var maxWalkMinutes: Int?
     var budgetKRW: Int?     // nil = 제한 없음
     var quiet = false
     var kind = VisitKind.any
@@ -48,6 +49,7 @@ struct VisitIntent: Equatable {
 
     var summary: String {
         var parts = [timeText, kind == .any ? "어떤 곳이든" : kind.title]
+        if let maxWalkMinutes { parts.append("편도 \(maxWalkMinutes)분 이내") }
         if quiet { parts.append("조용한 곳") }
         if excludesCafe { parts.append("카페 제외") }
         if let first = keywords.first { parts.append(first) }
@@ -67,7 +69,9 @@ struct VisitIntent: Equatable {
 
 /// 적거나 말한 문장에서 시간·예산·목적·분위기를 찾는다. 문장에 없는 조건은 바꾸지 않는다.
 enum IntentParser {
-    static let walkPattern = #"(?:걸어서|도보)\s*(?:로\s*)?\d+\s*분|\d+\s*분\s*(?:거리|정도\s*거리)"#
+    static let walkPattern = #"(?:편도|걸어서|도보)\s*(?:로\s*)?(\d+)\s*분|(\d+)\s*분\s*(?:정도\s*)?거리"#
+    static let digitalPattern = #"(?<![\d:])([01]?\d|2[0-3])(?:：|:)([0-5]\d)(?![\d:])"#
+    static let earlyPattern = #"(?<!\d)(\d{1,3})\s*분\s*(?:전(?:에|에는|까지)?(?=\s|[.,!?]|$|도착|돌아|복귀)|여유\s*(?:를\s*)?두)"#
     /// "5시 20분", "오후 3시 반". "2시간"과 "2시부터"는 아니다.
     static let clockPattern = #"(오전|오후|아침|낮|저녁|밤)?\s*(?<!\d)(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?(?!\s*부터)"#
     static let hourPairPattern = #"(한\s*두|두\s*세|두세|서너)\s*시간"#
@@ -103,6 +107,10 @@ enum IntentParser {
         if let time = minutes(in: text) {
             intent.minMinutes = time.min
             intent.maxMinutes = time.max
+            understood = true
+        }
+        if let walk = walkLimit(in: text) {
+            intent.maxWalkMinutes = walk
             understood = true
         }
         if let budget = budget(in: text) {
@@ -146,10 +154,21 @@ enum IntentParser {
         return nil
     }
 
-    static func minutes(in original: String) -> (min: Int?, max: Int)? {
-        if let spoken = duration(in: original) { return spoken }
-        guard let left = minutesUntilClock(in: original) else { return nil }
-        return (nil, left)
+    static func walkLimit(in text: String) -> Int? {
+        guard let found = match(walkPattern, text), let raw = found[1] ?? found[2], let value = Int(raw) else { return nil }
+        return min(1440, max(1, value))
+    }
+
+    static func minutes(in original: String, now: Date = Date()) -> (min: Int?, max: Int)? {
+        let text = original.replacingOccurrences(of: digitalPattern, with: "$1시 $2분", options: .regularExpression)
+        let left = minutesUntilClock(in: text, now: now)
+        let rest = text.replacingOccurrences(of: clockPattern, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: walkPattern, with: " ", options: .regularExpression)
+        if let left, let raw = match(earlyPattern, rest)?[1], let margin = Int(raw) {
+            return (nil, max(1, left - margin))
+        }
+        if let spoken = duration(in: rest) { return spoken }
+        return left.map { (nil, $0) }
     }
 
     /// 문장 속 시각까지 남은 분. 오전·오후를 말하지 않았으면 다음에 오는 시각으로 본다. 10시간 넘게 남았으면 쓰지 않는다.
@@ -168,14 +187,11 @@ enum IntentParser {
         let current = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
         let waits = hours.map { ($0 * 60 + minute - current + 2880) % 1440 }.filter { $0 > 0 }
         guard let left = waits.min(), left <= 600 else { return nil }
-        return max(10, left)
+        return left
     }
 
     /// "1~2시간", "40분"처럼 길이로 말한 시간. "5시 20분"의 20분은 길이가 아니다.
-    private static func duration(in original: String) -> (min: Int?, max: Int)? {
-        let text = original
-            .replacingOccurrences(of: walkPattern, with: " ", options: .regularExpression)
-            .replacingOccurrences(of: clockPattern, with: " ", options: .regularExpression)
+    private static func duration(in text: String) -> (min: Int?, max: Int)? {
         if let found = match(hourPairPattern, text), let words = found[1] {
             if words.hasPrefix("한") { return (60, 120) }
             return words == "서너" ? (180, 240) : (120, 180)

@@ -82,6 +82,8 @@ def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3, keep=())
         if len({p["id"] for p in combo}) < len(combo) or len({p["name"][:3] if p["kind"] != "popup" else p["name"] for p in combo}) < len(combo):         # 같은 체인 두 곳도 뺀다
             continue
         legs = [combo[0]["walk_minutes"]] + [walk_minutes(public_places.meters(a["lat"], a["lon"], b["lat"], b["lon"])) for a, b in zip(combo, combo[1:])]
+        if c.get("max_walk_minutes") and max(legs) > c["max_walk_minutes"]:
+            continue
         walking = sum(legs) + combo[-1]["back_minutes"]
         stays = split_stay(kinds, None if c["max_minutes"] is None else c["max_minutes"] - walking - BUFFER, combo)
         if stays is None:

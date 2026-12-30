@@ -10,6 +10,7 @@ struct AgentReply: Decodable {
     struct Intent: Decodable {
         let minMinutes: Int?
         let maxMinutes: Int?
+        let maxWalkMinutes: Int?
         let budgetKrw: Int?
         let quiet: Bool
         let kind: String
@@ -249,7 +250,7 @@ final class AgentStore: ObservableObject {
         var remaining = limit
         var spent = 0
         if let limit, let deadline {
-            let left = max(10, Int((deadline.timeIntervalSinceNow / 60).rounded(.up)))
+            let left = max(1, Int((deadline.timeIntervalSinceNow / 60).rounded(.up)))
             if limit - left >= 3 {
                 spent = limit - left
                 remaining = left
@@ -263,7 +264,7 @@ final class AgentStore: ObservableObject {
                 here = Here(lat: going.pick.lat, lon: going.pick.lon, name: going.pick.name)
             }
             body.here = here
-            body.before = Body.Before(minMinutes: spent > 0 ? nil : intent.minMinutes, maxMinutes: remaining, budgetKrw: intent.budgetKRW, quiet: intent.quiet,
+            body.before = Body.Before(minMinutes: spent > 0 ? nil : intent.minMinutes, maxMinutes: remaining, maxWalkMinutes: intent.maxWalkMinutes, budgetKrw: intent.budgetKRW, quiet: intent.quiet,
                                       kind: intent.kind.rawValue, excludesCafe: intent.excludesCafe, radiusM: radius, keywords: intent.keywords,
                                       course: intent.kind == appliedIntent?.kind ? reply?.intent.course : nil, tastes: reply?.intent.tastes, avoid: reply?.intent.avoid,
                                       excludePlaceIds: skippedIDs.compactMap { FoundPlace.serverID(from: $0) })
@@ -343,6 +344,7 @@ final class AgentStore: ObservableObject {
         }
         var next = current
         next.minMinutes = answer.intent.minMinutes
+        next.maxWalkMinutes = answer.intent.maxWalkMinutes
         next.maxMinutes = answer.intent.maxMinutes ?? VisitIntent.noTimeLimit
         next.kind = VisitKind(rawValue: answer.intent.kind) ?? current.kind
         next.keywords = answer.intent.keywords
@@ -453,6 +455,7 @@ final class AgentStore: ObservableObject {
         struct Before: Encodable {
             let minMinutes: Int?
             let maxMinutes: Int?
+            let maxWalkMinutes: Int?
             let budgetKrw: Int?
             let quiet: Bool
             let kind: String
@@ -599,6 +602,7 @@ struct AgentPicksView: View {
     /// 서버가 기억하고 있는 조건. 누르면 그 조건을 푸는 말을 대신 보낸다.
     private func remembered(_ intent: AgentReply.Intent) -> [(label: String, say: String)] {
         var out = (intent.avoid ?? []).map { (label: "\($0) 빼기", say: "\($0)도 괜찮아") }
+        if let walk = intent.maxWalkMinutes { out.append((label: "편도 \(walk)분 이내", say: "멀어도 괜찮아")) }
         if let budget = intent.budgetKrw { out.append((label: "\(budget.formatted())원", say: "예산은 상관없어")) }
         if let menu = intent.keywords.first, isSinglePlace(intent) { out.append((label: "\(menu) 찾기", say: "메뉴는 상관없어")) }
         return out

@@ -289,6 +289,7 @@ final class PlaceFinder: ObservableObject {
     }
 
     private static func isCandidate(_ place: FoundPlace, _ intent: VisitIntent, minimumStay: Int) -> Bool {
+        if let limit = intent.maxWalkMinutes, place.walkMinutes > limit { return false }
         guard fit(place.kind, intent) > 0, place.matches(intent.keywords), hasTime(for: place, intent) else { return false }
         if let known = place.fits?[intent.kind.rawValue], known <= 0 { return false }
         return place.stayMinutes(within: intent.maxMinutes) >= minimumStay

@@ -6,7 +6,9 @@ import re
 
 import events
 
-WALK = r"(?:걸어서|도보)\s*(?:로\s*)?\d+\s*분|\d+\s*분\s*(?:거리|정도\s*거리)"
+WALK = r"(?:편도|걸어서|도보)\s*(?:로\s*)?(\d+)\s*분|(\d+)\s*분\s*(?:정도\s*)?거리"
+DIGITAL = r"(?<![\d:])([01]?\d|2[0-3])(?:：|:)([0-5]\d)(?![\d:])"
+EARLY = r"(?<!\d)(\d{1,3})\s*분\s*(?:전(?:에|에는|까지)?(?=\s|[.,!?]|$|도착|돌아|복귀)|여유\s*(?:를\s*)?두)"
 CLOCK = r"(오전|오후|아침|낮|저녁|밤)?\s*(?<!\d)(\d{1,2})\s*시(?!간)(?:\s*(\d{1,2})\s*분|\s*(반))?(?!\s*부터)"
 HOUR_PAIR = r"(한\s*두|두\s*세|두세|서너)\s*시간"
 HOUR_RANGE = r"(\d+|한|두|세)\s*(?:시간)?\s*(?:~|-|–|∼|에서)\s*(\d+|두|세|네)\s*시간"
@@ -117,7 +119,7 @@ def until_clock(text, now):
     else:
         hours = [hour + 12 if hour < 12 else hour]
     waits = [w for w in ((h * 60 + minute - now.hour * 60 - now.minute) % 1440 for h in hours) if w]
-    return max(10, min(waits)) if waits and min(waits) <= 600 else None
+    return min(waits) if waits and min(waits) <= 600 else None
 
 
 SPAN = r"(\d{1,2})\s*시\s*(?:부터|에서)\s*(?:오후\s*|저녁\s*|밤\s*)?(\d{1,2})\s*시\s*(?:까지|$)"
@@ -126,7 +128,12 @@ SPAN = r"(\d{1,2})\s*시\s*(?:부터|에서)\s*(?:오후\s*|저녁\s*|밤\s*)?(\
 def minutes(text, now):
     """(최소, 최대) 또는 None"""
     text = re.sub(r"24\s*시간", " ", digits(text))          # "24시간 하는 데"는 남은 시간이 아니다
-    t = re.sub(CLOCK, " ", re.sub(WALK, " ", text))
+    text = re.sub(DIGITAL, r"\1시 \2분", text)
+    t = re.sub(WALK, " ", re.sub(CLOCK, " ", text))
+    # 시각에 붙은 복귀 여유는 남은 시간과 별개다. "10분 전시"는 제외한다.
+    left = until_clock(text, now)
+    if left is not None and (early := re.search(EARLY, t)):
+        return None, max(1, left - int(early[1]))
     if m := re.search(SPAN, text):          # "6시부터 9시까지"
         return None, _clamp((int(m[2]) - int(m[1])) % 12 * 60 or 720)
     if m := re.search(HOUR_PAIR, t):
@@ -139,7 +146,6 @@ def minutes(text, now):
         return None, _clamp(_number(m[1]) * 60 + (30 if m[2] else _number(m[3]) or 0))
     if m := re.search(MINUTE, t):
         return None, _clamp(_number(m[1]))
-    left = until_clock(text, now)
     return (None, left) if left else None
 
 
@@ -225,7 +231,7 @@ NEAR = r"가까운|가까이|근처|멀리\s*(?:는\s*)?(?:못|안|가기)|멀�
 FAR_OK = r"멀어도|멀리\s*(?:가도|까지)|좀\s*걸어도|걸어도\s*(?:돼|괜찮|좋)|많이\s*걸"
 CLOSER = r"(?:많이|너무|오래)\s*(?:걷|걸어|걸으)(?!\S*\s*(?:돼|괜찮|좋|싶))|더\s*가까|가까운\s*(?:데|곳)로|(?:너무|좀|꽤|생각보다|조금)\s*(?:멀(?!리|지)|먼)|멀다|멀어(?!도|졌)|멀잖"
 SORE = r"(?:다리|발|무릎)\S*\s*(?:너무\s*)?아[파프픈팠]|걷기\s*싫|못\s*(?:걷|걸)"
-WALK_MINUTES = r"(?:걸어서|도보)\s*(?:로\s*)?(\d+)\s*분|(\d+)\s*분\s*(?:정도\s*)?거리"
+
 COURSE = r"(?:밥|식사|점심|저녁|아침)\S*\s*(?:먹고|하고|먹은\s*다음|한\s*다음|다음에?|후에?|먹고\s*나서|뒤에|이랑|이후)\s*.{0,8}?(카페|커피|디저트|빙수|구경|산책|전시|영화)(?:까지|도|로|을|를|에|\s|$|한\s*잔)|1차.{0,12}2차"
 CLOSED = r"휴관|휴업|닫혀|닫힌|닫혔|닫았|닫은|문\s*(?:을\s*)?안|폐업|없어졌|사라졌|자리\s*(?:가\s*)?없|만석|줄이?\s*(?:너무\s*)?(?:길|서)|휴무|쉬는\s*날|영업\s*(?:을\s*)?안|별로|마음에\s*안"
 OTHER = r"특별한|색다른|(?:거기|거긴|그거|그건|그\s*집|저기)\s*(?:는\s*)?(?:말고|빼|싫|별로)|다른\s*(?:메뉴|종류|데|곳|거|것|걸|식당|카페|팝업|전시|가게|집|서점|공원)|딴\s*(?:데|곳|거|것|집)|또\s*(?:없|다른)|더\s*(?:보여|없|추천)|(?:어제|저번에?|지난번에?|전에|이미|아까)\s*(?:갔|가\s*봤|가봤|다녀)|(?<!못\s)가\s*(?:봤던|본)\s*(?:데|곳)|(?:이거|이것|여기|얘네)들?\s*(?:다\s*)?말고"
@@ -385,6 +391,10 @@ def understand(text, conditions, now=None):
         c["tastes"], understood = sorted({*c["tastes"], *tastes}), True
         if c["kind"] == "any" and said is None and not menu_said:
             set_kind("see")
+    if walk := re.search(WALK, text):
+        c["max_walk_minutes"] = max(1, min(1440, int(walk[1] or walk[2])))
+    elif _find(FAR_OK, text):
+        c["max_walk_minutes"] = None
     reach = radius(text, before["radius_m"])
     if reach:
         c["radius_m"], understood = reach, True
@@ -397,7 +407,7 @@ def radius(text, current):
     """걸을 수 있는 거리에 대한 말. 없으면 None"""
     if _find(FAR_OK, text):
         return 1000
-    if m := re.search(WALK_MINUTES, text):
+    if m := re.search(WALK, text):
         reach = int(m[1] or m[2]) * 67 / 1.3
         return next((r for r in RADII if r >= reach * 0.8), 1000)
     if _find(SORE, text):         # 500m면 9분을 걷는다. 200m 안에 없으면 고르는 쪽에서 넓힌다
