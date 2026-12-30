@@ -398,12 +398,13 @@ def _ask(req, model, search, now, sky_of):
         understood = understood or r["question"] is not None or bool(free) or reset or raining or bool(re.search(r"괜찮|상관\s*없", text) and r["before"])
         if start["kind"] in ("meal", "coffee") and not start["course"] and rules.kind(re.sub(rules.DONE, " ", rest)) is None and re.search(r"다\s*(?:먹|마)|먹었|먹고\s*나|마셨|마시고\s*나", text) and not re.search(r"못\s*먹|안\s*먹", text):
             read["kind"], read["keywords"], understood = "see", [], True          # 먹고 나온 사람에게 또 밥집을 보여 주지 않는다
-        kinds = rules.steps(text) or rules.several(text) or rules.course_kinds(text)
+        kinds = rules.steps(text) or rules.several(text, start["kind"] == "see") or rules.course_kinds(text)
         if start["course"] and (again := rules.recourse(text, start["course"])):
             read.update(course=again if len(again) > 1 else None, kind=again[0], keywords=start["keywords"] if not start["keywords"] or start["keywords"][0] not in course.SEE_WORDS or "see" in again else [], excludes_cafe=start["excludes_cafe"])
             understood = True
         elif kinds:
             read["course"], read["kind"] = list(kinds), kinds[0]
+            understood = True
         elif start["course"] and re.search(r"(?:한|1)\s*(?:곳|군데)만|하나만", text):
             read["course"], understood = None, True
         elif r["before"] and (more := rules.also(text, start)):
@@ -414,7 +415,7 @@ def _ask(req, model, search, now, sky_of):
             understood = understood or rules.wants_course(text)
         elif read["kind"] != start["kind"]:
             read["course"] = None
-        if not read["course"] and (named := events.asked_name(text)):         # "슬램덩크 팝업"처럼 하나를 말하면 그 팝업을 먼저 찾는다
+        if not read["course"] and not re.search(rules.SEEN, text) and (named := events.asked_name(text)):         # "슬램덩크 팝업"처럼 하나를 말하면 그 팝업을 먼저 찾는다
             read.update(kind="see", keywords=[named], course=None)
             understood = True
     beyond = None if event else rules.not_covered(text)
@@ -468,7 +469,7 @@ def _ask(req, model, search, now, sky_of):
         return plain(None)
 
     # 2. AI Agent
-    if not event and not read["course"] and events.asked_name(text):           # 콕 집어 말한 것은 찾아보기만 하면 되므로 AI에게 맡기지 않는다
+    if not event and not read["course"] and not re.search(rules.SEEN, text) and events.asked_name(text):           # 콕 집어 말한 것은 찾아보기만 하면 되므로 AI에게 맡기지 않는다
         return plain(None)
     deadline = agent.DEADLINE_S
     if model is None and gemini.setting("AI_PROVIDER") == "ollama":
@@ -682,7 +683,7 @@ def _by_rules(code, trace, places, c, r, now, sky, raining, understood, at, home
         c = {**c, "radius_m": next(x for x in RADII if x > c["radius_m"])}
         picks = ranking.varied(ranking.rank(places, *at, c, now, sky, home), c)
     asked = c
-    named = r["event"] is None and events.asked_name(r["text"])
+    named = r["event"] is None and not re.search(rules.SEEN, r["text"]) and events.asked_name(r["text"])
     if not picks and named and c["keywords"] == [named]:
         c = {**c, "keywords": ["팝업"]}
         picks = ranking.varied(ranking.rank(places, *at, c, now, sky, home), c)

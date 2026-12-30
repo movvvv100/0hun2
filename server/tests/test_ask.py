@@ -120,6 +120,7 @@ class Ask(unittest.TestCase):
         self.assertEqual(ask.rules.also("밥까지", {**b, "course": ["coffee", "see"]}), ["coffee", "see", "meal"])
         for text in ("구경도 괜찮아", "밥도 먹었어", "커피도 마시자"):
             self.assertIsNone(ask.rules.also(text, b), text)
+        self.assertEqual(ask.rules.also("중간에 커피", {**b, "course": ["see", "see"]}), ["see", "coffee", "see"])
         self.assertEqual(ask.rules.recourse("밥은 됐어", ["see", "meal"]), ["see"])
         self.assertEqual(ask.rules.recourse("카페는 안 갈래", ["see", "coffee", "see"]), ["see", "see"])
 
@@ -135,6 +136,19 @@ class Ask(unittest.TestCase):
         q = {**REQ, "text": "기차가 30분 늦어진대", "before": {**{k: v for k, v in before["intent"].items()}, "radius_m": before["radius"], "exclude_place_ids": []}}
         r = play(find(available_minutes=30), pick("near"), req=q)
         self.assertEqual((r["by"], r["intent"]["max_minutes"]), ("ai", 70))
+
+    def test_seen_place_is_left_out(self):
+        import check_demo
+        go = lambda text, before=None: ask.ask(check_demo.request(text, (37.5446, 127.0559), before, "fast"), now=datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST), sky_of=lambda *a: None)
+        first = go("팝업 뭐 있어")
+        self.assertIn("해리포터", " ".join(p["name"] for p in first["picks"]))
+        r = go("해리포터는 봤어", first)
+        self.assertTrue(r["picks"])
+        self.assertNotIn("해리포터", " ".join(p["name"] for p in r["picks"]))
+
+    def test_dear_places_are_fine(self):
+        self.assertIsNone(fast("좀 비싼 데도 돼")["intent"]["budget_krw"])
+        self.assertTrue(fast("너무 비싸")["intent"]["budget_krw"])
 
     def test_polite_refusals(self):
         for text in ("고기는 안 드셔", "엄마가 고기를 못 드세요", "고기 안 좋아해"):
