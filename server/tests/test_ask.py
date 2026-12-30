@@ -169,6 +169,8 @@ class Ask(unittest.TestCase):
             self.assertIn(want, r["note"], text)
         self.assertFalse(fast("사람 너무 많아", cafe)["hold"])          # 묻는 말이 아니다
         self.assertTrue(fast("취소", cafe)["stop"])
+        self.assertTrue(fast("출발", cafe)["go"])
+        self.assertFalse(fast("책 볼 데", cafe)["hold"])
         self.assertEqual(fast("첫 번째가 좋겠다", cafe)["go"], cafe["picks"][0]["id"])
         self.assertIn(cafe["picks"][0]["id"], fast("거기 말고", cafe)["excluded"])
         self.assertIn(cafe["picks"][0]["id"], fast("다음은?", cafe)["excluded"])

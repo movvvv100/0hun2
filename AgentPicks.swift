@@ -357,7 +357,7 @@ final class AgentStore: ObservableObject {
         if answer.status != "unavailable" { stopGoing() }
         reply = answer
         spoken = nil
-        focusID = nil
+        if let id = focusID, !answer.places.contains(where: { $0.id == id }) { focusID = nil }          // 새 목록에도 있으면 "거기"는 그대로 그곳이다
         answeredAt = Date()
         if !answer.isFromAI { answerID = UUID() }
         appliedIntent = next

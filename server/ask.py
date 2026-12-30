@@ -482,7 +482,7 @@ def _ask(req, model, search, now, sky_of):
             r["say"] = "그 번호는 지금 목록에 없어요."
     elif not understood and shown and re.search(rules.PICK, text):
         understood, r["hold"] = True, True
-        if current or len(shown) == 1:
+        if current or len(shown) == 1 or start["course"]:          # 코스면 첫 장소부터 간다
             chosen = next(p for p in shown if p["id"] == (current or shown[0]["id"]))
             r["go"], r["say"] = chosen["id"], f"‘{chosen['name']}’{josa(chosen['name'], '으로', '로')} 안내할게요."
         else:
