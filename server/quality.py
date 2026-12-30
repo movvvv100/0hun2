@@ -149,6 +149,8 @@ def fits(p):
         if SMALL_LIBRARY.search(name):
             cap("work", 0.55)
             cap("any", 0.3)
+        elif re.search("대학교?|김대중도서관", name):
+            cap("work", 0.5)            # 대학 도서관은 대개 학생증이 있어야 들어간다
     elif kind == "cafe":
         if name.startswith(SEATED):
             out["work"] = 0.9

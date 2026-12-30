@@ -35,7 +35,7 @@ EVENTS = {"closed": "가 보니 문을 닫았거나 자리가 없다", "less_tim
           "rain": "비가 온다. 오래 걷거나 밖에 있기 힘들다", "other": "보여 준 곳 말고 다른 곳을 원한다", "refresh": "사용자가 조건을 직접 골랐다"}
 # 문장에 시간 이야기가 있는지. 없는데 AI가 시간을 지어내면 무시한다.
 SAYS_TIME = re.compile(r"\d|시간|[십오]\s*분|(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*시")
-RAIN = re.compile(r"비\s*(?:가|도)?\s*(?:오|와|온|내리|맞|그칠|그치면|그치기)|눈\s*(?:이|도)?\s*(?:오|와|온|내리)|우산")
+RAIN = re.compile(r"비\s*(?:가|도)?\s*(?:오|와|온|내리|맞|안\s*맞|그칠|그치면|그치기)|눈\s*(?:이|도)?\s*(?:오|와|온|내리)|우산")
 # 확인하지 않은 사실. AI가 쓰면 코드가 아는 사실만으로 바꾼다.
 UNCHECKED = re.compile(r"조용|차분|한적|고요|영업|열려|문을 연|저렴|싸|가격|맛있|맛집|유명|인기|넓|편안|쾌적|콘센트|와이파이")
 
@@ -717,8 +717,12 @@ def josa(word, closed, opened):
 def _answered(reply, r):
     """화면에 있는 곳에 대한 질문에 자료로 답한다. 자료에 없으면 없다고 한다."""
     topic, i = r["question"]
+    now_shown = [*(reply["course"] or {"stops": []})["stops"], *reply["picks"]]
+    if isinstance(i, str):          # "전시는", "카페는"
+        kinds = {"meal": ("restaurant",), "coffee": ("cafe", "bakery"), "work": ("cafe", "study", "library"), "see": ("popup", "culture", "book", "park", "market")}[i]
+        i = next((n for n, x in enumerate(r["shown"]) if any(x["id"] == p["id"] and p["kind"] in kinds for p in now_shown)), 0)
     asked = r["shown"][i]
-    p = next((p for p in [*(reply["course"] or {"stops": []})["stops"], *reply["picks"]] if p["id"] == asked["id"]), None)
+    p = next((p for p in now_shown if p["id"] == asked["id"]), None)
     name, unknown = asked["name"], "자료에 없어요. 가기 전에 확인해 주세요."
     if not p:
         say = f"‘{name}’{josa(name, '은', '는')} 지금 조건의 추천에서 빠져 있어요."

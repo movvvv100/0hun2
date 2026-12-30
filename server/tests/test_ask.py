@@ -150,6 +150,15 @@ class Ask(unittest.TestCase):
         self.assertIsNone(fast("좀 비싼 데도 돼")["intent"]["budget_krw"])
         self.assertTrue(fast("너무 비싸")["intent"]["budget_krw"])
 
+    def test_where_i_am_is_not_what_i_want(self):
+        for text in ("라이즈호텔 근처인데 두 시간", "병원에서 나왔는데 배고파", "약국 앞이야 카페"):
+            self.assertNotEqual(fast(text)["message_code"], "NOT_COVERED", text)
+        for text in ("근처 약국", "호텔 찾아줘", "화장실 급해"):
+            self.assertEqual(fast(text)["message_code"], "NOT_COVERED", text)
+        r = fast("40분 뒤에 영화")
+        self.assertEqual((r["intent"]["max_minutes"], r["intent"]["keywords"]), (40, []))
+        self.assertEqual(fast("영화 보고 싶어")["intent"]["keywords"][0], "영화관")
+
     def test_polite_refusals(self):
         for text in ("고기는 안 드셔", "엄마가 고기를 못 드세요", "고기 안 좋아해"):
             self.assertIn("고기", fast(text)["intent"]["avoid"], text)
