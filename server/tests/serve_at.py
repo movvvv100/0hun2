@@ -1,7 +1,6 @@
 """시험용 서버. 시각을 낮 2시 반으로 맞춰 켠다(그 뒤로는 실제처럼 흐른다). screens.sh가 쓴다."""
 import datetime
 import sys
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,4 +18,4 @@ class Clock(datetime.datetime):
 
 
 ask.datetime = app.datetime = Clock
-ThreadingHTTPServer(("127.0.0.1", 8000), app.Handler).serve_forever()
+app.Server(("127.0.0.1", 8000), app.Handler).serve_forever()

@@ -38,18 +38,20 @@ def for_app(p, now, sky):
             "usual_cost": quality.USUAL_COST.get(p.get("category"))}
 
 
-class EveryAddress(ThreadingHTTPServer):
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # 앱이 새 질문을 하면서 앞의 연결을 끊는 것은 고장이 아니다.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
+class EveryAddress(Server):
     """IPv4와 IPv6를 함께 받는다. 아이폰 핫스팟은 IPv6로만 이어지기도 한다."""
     address_family = socket.AF_INET6
 
     def server_bind(self):
         self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         super().server_bind()
-
-    def handle_error(self, request, client_address):
-        # 앱이 새 질문을 하면서 앞의 연결을 끊는 것은 고장이 아니다.
-        if not isinstance(sys.exc_info()[1], ConnectionError):
-            super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -162,9 +164,9 @@ if __name__ == "__main__":
             print("주의: 인증키가 없어요. python3 set_key.py 를 먼저 실행하세요.")
         ai = "Ollama" if gemini.setting("AI_PROVIDER") == "ollama" else "Gemini" if ask.ai_ready() else "없음 (정해진 규칙으로 골라요)"
         try:
-            server = EveryAddress(("::", a.port), Handler) if a.lan else ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+            server = EveryAddress(("::", a.port), Handler) if a.lan else Server(("127.0.0.1", a.port), Handler)
         except OSError:         # IPv6가 꺼진 컴퓨터
-            server = ThreadingHTTPServer(("0.0.0.0", a.port), Handler)
+            server = Server(("0.0.0.0", a.port), Handler)
         print(f"서버를 켰어요: http://{lan_address() if a.lan else '127.0.0.1'}:{a.port}  AI: {ai}  (끄려면 Control+C)", flush=True)
         threading.Thread(target=get_ready, daemon=True).start()
         try:
