@@ -1,0 +1,30 @@
+name: Store hours review
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 월요일 06:20 KST. 기본 브랜치에 병합된 뒤부터 예약 실행된다.
+    - cron: '20 21 * * 0'
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 시간표 수집기 검사
+        run: python3 -m unittest discover server/tests -p 'test*store_hours.py'
+      - name: 공식 목록 대조
+        run: python3 server/sync_store_hours.py --all-brands --output build/store-hours
+      - name: 검토용 시간표와 변경 내역 보관
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-hours-review
+          path: build/store-hours/
+          if-no-files-found: error
+          retention-days: 14

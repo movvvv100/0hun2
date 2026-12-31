@@ -10,6 +10,9 @@ struct TimeMapData: Decodable {
         let hoursKnown: Bool
         var closesIn: Int? = nil
         var address: String? = nil
+        var hoursSource: String? = nil
+        var hoursChecked: String? = nil
+        var orderClosesIn: Int? = nil
 
         var longestWalk: Int { max(walk, back) }
 
@@ -241,7 +244,8 @@ struct VisitAssessment {
     let limitedByClosing: Bool
     let exceedsWalk: Bool
     let exceedsRoundWalk: Bool
-    var fits: Bool { !exceedsWalk && !exceedsRoundWalk && margin >= 0 }
+    let missesOrder: Bool
+    var fits: Bool { !exceedsWalk && !exceedsRoundWalk && !missesOrder && margin >= 0 }
 
     init(place: TimeMapData.Place, window: VisitWindow, buffer: Int,
          route: WalkPair?, delays: DelayAssumptions) {
@@ -250,6 +254,7 @@ struct VisitAssessment {
         out = outbound
         back = inbound
         waiting = delays.waiting
+        missesOrder = place.orderClosesIn.map { outbound + delays.waiting >= $0 } ?? false
         let minimum = max(window.minimum, place.required - place.walk - place.back - buffer)
         needed = minimum
         let leave = window.minutes - buffer - inbound
@@ -1030,6 +1035,7 @@ struct TimeMapView: View {
                 Text("\(source) · 갈 때 \(check.out)분 · 복귀 \(check.back)분")
                     .foregroundStyle(TimeTheme.muted)
                 Text(check.fits ? "예상 체류 \(check.usable)분" :
+                     check.missesOrder ? "주문 마감" :
                      check.exceedsWalk || check.exceedsRoundWalk ? "도보 한도 초과" : "체류 시간 \(-check.margin)분 부족")
                     .font(.subheadline.bold()).foregroundStyle(check.fits ? TimeTheme.accent : TimeTheme.amber)
                 Text(p.hoursKnown ? "영업시간표 있음" : "영업시간 미확인")
@@ -1123,6 +1129,13 @@ private struct TripEvidence: View {
             } else {
                 Label("영업시간 자료 있음", systemImage: "clock").foregroundStyle(TimeTheme.muted)
             }
+            if let order = place.orderClosesIn {
+                Text("출발 후 약 \(order)분 뒤 주문 마감").foregroundStyle(TimeTheme.amber)
+            }
+            if let date = place.hoursChecked, let raw = place.hoursSource, let url = URL(string: raw), url.scheme == "https" {
+                Link("공식 영업시간표 · \(date) 확인 ↗", destination: url)
+                    .frame(minHeight: 44)
+            }
             if route != nil || delays.active {
                 Text("지도와 전체 후보 수는 거리 기준이에요. 지연 가정은 이 카드에만 적용돼요.")
                     .foregroundStyle(TimeTheme.muted).fixedSize(horizontal: false, vertical: true)
@@ -1192,6 +1205,9 @@ private struct TripEvidence: View {
             if !check.fits || delays.active {
                 Text("갈 때 \(check.out)분 · 체류 \(check.usable)분 · 복귀 \(check.back)분")
                     .font(.subheadline.bold()).foregroundStyle(.white)
+            }
+            if check.missesOrder {
+                Label("도착과 주문 대기 시간을 합치면 주문 마감에 걸려요.", systemImage: "clock.badge.exclamationmark")
             }
             if check.exceedsRoundWalk {
                 Label("왕복 도보 \(window.roundWalk ?? 0)분 한도 초과", systemImage: "exclamationmark.triangle.fill")

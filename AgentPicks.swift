@@ -38,6 +38,9 @@ struct AgentReply: Decodable {
         let backMinutes: Int
         let stayMinutes: Int?
         let hoursToday: String?
+        let hoursSource: String?
+        let hoursChecked: String?
+        let lastOrder: String?
         let open: Bool?
         let reason: String
         /// 셋 중에서 이곳이 어떤 선택인지 (추천, 가장 가까워요 등)
@@ -869,6 +872,10 @@ struct AgentPicksView: View {
                     if pick.open == true {
                         Text(pick.hoursToday.map { "영업시간표 · \($0)" } ?? "영업시간표 기준 영업")
                             .font(.caption).foregroundStyle(muted)
+                        if let order = pick.lastOrder { Text("주문 마감 \(order)").font(.caption).foregroundStyle(.orange) }
+                        if let date = pick.hoursChecked, let raw = pick.hoursSource, let url = URL(string: raw), url.scheme == "https" {
+                            Link("공식 영업시간표 · \(date) 확인 ↗", destination: url).font(.caption)
+                        }
                     } else {
                         Text(pick.open == false ? "영업시간표 기준 영업 종료" : "영업시간 미확인 · 방문 전 확인하세요")
                             .font(.caption).foregroundStyle(.orange)

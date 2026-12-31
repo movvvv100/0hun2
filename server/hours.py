@@ -1,10 +1,13 @@
 """OpenStreetMap의 opening_hours를 읽는다. 자신 있게 읽을 수 있는 형식만 다루고, 나머지는 '모름'으로 둔다."""
 from __future__ import annotations
 
+import csv
 import datetime
+from pathlib import Path
 import functools
 import re
 
+MONTHLY_OFF = "; Mo[1,3] off"  # 첫째·셋째 월요일. 실제 날짜는 state에서 판정한다.
 DAYS = ("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 # 날짜가 고정된 공휴일. 설날·추석처럼 해마다 바뀌는 날은 들어 있지 않다.
 HOLIDAYS = {(1, 1), (3, 1), (5, 5), (6, 6), (8, 15), (10, 3), (10, 9), (12, 25)}
@@ -18,6 +21,7 @@ def parse(text):
     """{요일 번호: [(시작 분, 끝 분)]} 또는 None. 자정을 넘기면 끝이 1440보다 크다."""
     if not isinstance(text, str):
         return None
+    text = text.removesuffix(MONTHLY_OFF)
     t = re.sub(r"\s*([-,])\s*", r"\1", text.replace("~", "-").replace("–", "-").strip().strip(";"))
     if t in ("24/7", "24시간"):
         return {d: [(0, 1440)] for d in range(7)}
@@ -62,6 +66,8 @@ def state(text, at):
     if week is None or (at.month, at.day) in HOLIDAYS:
         return None
     now, day = at.hour * 60 + at.minute, at.weekday()
+    if text.endswith(MONTHLY_OFF) and day == 0 and (at.day - 1) // 7 in (0, 2):
+        return {"open": False, "until": None, "today": "정기 휴무"}
     spans = week[day] + [(a - 1440, b - 1440) for a, b in week[(day - 1) % 7]]
     today = ", ".join("24시간" if (a, b) == (0, 1440) else f"{clock(a)}-{clock(b)}" for a, b in week[day]) or "휴무"
     for a, b in spans:
@@ -73,3 +79,40 @@ def state(text, at):
 
 def at_minute(text, start, minutes_later):
     return state(text, start + datetime.timedelta(minutes=minutes_later))
+
+
+@functools.lru_cache(maxsize=1)
+def store_schedules():
+    """지점별 공식 안내. 운영 중 외부 사이트에 접속하지 않는다."""
+    with (Path(__file__).parent / "data" / "store_hours.csv").open(encoding="utf-8") as f:
+        return {r["id"]: r for r in csv.DictReader(f)}
+
+
+def with_schedule(place):
+    row = store_schedules().get(place.get("id"))
+    if not row or place.get("hours") or place.get("address") != row["address"]:
+        return place
+    if "".join((place.get("name") or "").split()) != "".join(row["name"].split()):
+        return place
+    return {**place, "hours": row["hours"], "hours_source": row["source"],
+            "hours_checked": row["checked"], "last_order": row["last_order"] or None}
+
+
+def at_place(place, start, walk):
+    """도착일 기준. 확인 전이거나 90일이 지난 공식 시간표는 미확인으로 되돌린다."""
+    arrival = start + datetime.timedelta(minutes=walk)
+    if place.get("hours_checked"):
+        age = (arrival.date() - datetime.date.fromisoformat(place["hours_checked"])).days
+        if not 0 <= age < 90:
+            return None
+        # 이번 시간표의 유효기간에 해당하는 설 연휴와 대체공휴일.
+        # https://astro.kasi.re.kr/life/post/calendarData?year=2027
+        if (arrival.year, arrival.month) == (2027, 2) and 6 <= arrival.day <= 9:
+            return None
+    result = state(place.get("hours"), arrival)
+    if result and result["open"] and place.get("last_order"):
+        h, m = map(int, place["last_order"].split(":"))
+        left = 60 * (h - arrival.hour) + m - arrival.minute
+        # 주문 가능 여부만 판정한다. 이미 주문했다면 영업 종료까지 머무를 수 있다.
+        result["order_in"] = left
+    return result

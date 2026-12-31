@@ -75,7 +75,11 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
             continue
         if c.get("max_round_walk") and walk + back > c["max_round_walk"]:
             continue
-        seen = hours.at_minute(p.get("hours"), now, walk)
+        # 도착 시각을 계산할 수 있는 추천 요청에서만 지점 시간표를 적용한다.
+        p = hours.with_schedule(p)
+        seen = hours.at_place(p, now, walk)
+        if seen and seen.get("order_in", 1) <= 0:
+            continue
         is_open = seen["open"] if seen else None
         if c.get("minimum_stay") and seen and (not is_open or (seen["until"] is not None and seen["until"] < c["minimum_stay"])):
             continue

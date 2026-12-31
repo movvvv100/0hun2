@@ -261,6 +261,12 @@ let roundLimit = VisitWindow(minutes: 30, minimum: 15, roundWalk: 5)
 let routed = VisitAssessment(place: near, window: roundLimit, buffer: 7,
                              route: WalkPair(out: 2, back: 4), delays: DelayAssumptions())
 precondition(!routed.fits && routed.exceedsRoundWalk && routed.margin == 2)
+var lastOrder = near
+lastOrder.orderClosesIn = 7
+precondition(assess(lastOrder, DelayAssumptions()).fits)
+let tooLate = assess(lastOrder, DelayAssumptions(order: true))
+precondition(tooLate.missesOrder && !tooLate.fits)
+precondition(assess(lastOrder, DelayAssumptions(), WalkPair(out: 7, back: 2)).missesOrder)
 let normal = assess(near, DelayAssumptions())
 precondition(normal.fits && normal.usable == 19 && normal.margin == 4)
 let queue = assess(near, DelayAssumptions(order: true))
