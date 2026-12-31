@@ -63,7 +63,7 @@ class StoreHours(unittest.TestCase):
                                     "address": "서울특별시 용산구 한강대로23길 55",
                                     "name": "스타벅스 용산아이파크몰"})
         self.assertEqual(hours.at_place(shop, DATE, 0)["today"], "08:30-22:00")
-        other = {"name": "스타벅스 용산아이파크몰1F", "id": "MA0106202411A2476484", "address": shop["address"]}
+        other = {"name": "스타벅스 용산이마트", "id": "MA0106202412A2471658", "address": shop["address"]}
         self.assertNotIn("hours", hours.with_schedule(other))
         weekday = self.rows["MA0106202201A0153234"]
         self.assertFalse(hours.at_place(weekday, DATE.replace(day=9), 0)["open"])

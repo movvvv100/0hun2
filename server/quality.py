@@ -219,6 +219,8 @@ def quick(p):
 def need(p):
     """제대로 이용하는 데 드는 최소 시간(분)"""
     category = p.get("category") or ""
+    if p.get("id") == "event-ss-hogwarts":
+        return 60
     if category == "영화관":
         return 100
     if category == "공연장":
