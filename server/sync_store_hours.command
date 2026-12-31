@@ -1,7 +1,7 @@
 #!/bin/sh
 # 공식 목록을 다시 읽어 검토용 파일만 생성한다. 서비스용 원본은 변경하지 않는다.
 cd "$(dirname "$0")/.." || exit 1
-python3 server/sync_store_hours.py --output build/store-hours
+python3 server/sync_store_hours.py --all-brands --output build/store-hours
 result=$?
 if [ "$result" -eq 0 ]; then
     printf '\n검토용 파일은 %s/build/store-hours 폴더에 있습니다. 원본은 유지했습니다.\n' "$PWD"

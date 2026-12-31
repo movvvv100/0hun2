@@ -1,4 +1,4 @@
-"""커피빈 공식 매장 목록과 저장된 상가 자료를 대조한다. 기본 실행은 미리보기다."""
+"""공식 매장 안내와 저장된 상가 자료를 대조한다. 기본 실행은 미리보기다."""
 from __future__ import annotations
 
 import argparse
@@ -18,6 +18,7 @@ import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import brand_hours
 import hours
 import public_places
 import quality
@@ -105,12 +106,13 @@ def schedule(text):
     return "; ".join(parts)
 
 
-def shops(national):
+def shops(national, all_cafes=False):
     if national:
         uri = public_places.SHOPS_DB.resolve().as_uri() + "?mode=ro"
         db = sqlite3.connect(uri, uri=True)
         try:
-            yield from db.execute("SELECT id, name, address, lat, lon FROM shops WHERE kind='cafe' AND name LIKE '%커피빈%'")
+            query = "SELECT id, name, address, lat, lon FROM shops WHERE kind='cafe'"
+            yield from db.execute(query if all_cafes else query + " AND name LIKE '%커피빈%'")
         finally:
             db.close()
     else:
@@ -120,7 +122,7 @@ def shops(national):
             indices = [cell["fields"].index(k) for k in ("id", "name", "address", "lat", "lon", "kind")]
             for row in cell["rows"]:
                 pid, name, address, lat, lon, kind = (row[i] for i in indices)
-                if kind == "cafe" and "커피빈" in name:
+                if kind == "cafe" and (all_cafes or "커피빈" in name):
                     yield pid, name, address, lat, lon
 
 
@@ -147,13 +149,7 @@ def same_place(shop, store):
             public_places.meters(lat, lon, float(store["LAT"]), float(store["LNG"])) <= 120)
 
 
-def reconcile(catalog, places, existing, today):
-    by_name = defaultdict(set)
-    for pid, name, address, lat, lon in places:
-        # public_places._merge와 curate에서 상호를 두 번 정리한다.
-        name = quality.tidy_name(quality.tidy_name(name))
-        if name.startswith("커피빈") and branch(name):
-            by_name[branch(name)].add((pid, name, address, lat, lon))
+def existing_index(existing):
     rows = {row["id"]: row for row in existing}
     if len(rows) != len(existing) or not all(rows):
         raise ValueError("기존 매장 ID 중복")
@@ -165,6 +161,17 @@ def reconcile(catalog, places, existing, today):
     if len({r["source"] for r in existing if r["source"].startswith(DETAIL)}) != sum(
             r["source"].startswith(DETAIL) for r in existing):
         raise ValueError("기존 커피빈 출처 중복")
+    return rows, sources
+
+
+def reconcile(catalog, places, existing, today):
+    by_name = defaultdict(set)
+    for pid, name, address, lat, lon in places:
+        # public_places._merge와 curate에서 상호를 두 번 정리한다.
+        name = quality.tidy_name(quality.tidy_name(name))
+        if name.startswith("커피빈") and branch(name):
+            by_name[branch(name)].add((pid, name, address, lat, lon))
+    rows, sources = existing_index(existing)
     report, candidates = [], []
     for number, store in catalog.items():
         source = DETAIL + number
@@ -225,6 +232,9 @@ def write_table(path, rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reviewed", type=Path, help="직접 확인한 신규 카페 지점 CSV 대조 (오프라인)")
+    mode.add_argument("--all-brands", action="store_true", help="커피빈과 등록된 브랜드 지점 안내를 함께 대조")
     parser.add_argument("--national", action="store_true", help="기본 저장 자료 대신 전국 상가 SQLite 사용")
     parser.add_argument("--apply", action="store_true", help="검증을 통과한 행을 기존 시간표에 반영")
     parser.add_argument("--output", type=Path, help="검토용 JSON과 제안 CSV를 저장할 폴더")
@@ -239,10 +249,40 @@ def main():
             if reader.fieldnames != FIELDS:
                 raise ValueError("시간표 열 확인 필요")
             existing = list(reader)
-        catalog = parse_catalog(download())
-        rows, report = reconcile(catalog, shops(args.national), existing, today)
+        if args.reviewed:
+            if args.output and args.reviewed.resolve() in {(args.output / f).resolve() for f in (TABLE.name, "review.json")}:
+                raise ValueError("입력과 출력 파일을 분리하세요")
+            existing_index(existing)
+            places = list(shops(args.national, True))
+            with args.reviewed.open(encoding="utf-8-sig", newline="") as f:
+                reader = csv.DictReader(f)
+                if reader.fieldnames != FIELDS:
+                    raise ValueError("검토 입력 열 확인 필요")
+                records = [r for r in reader if any(r.get(k) for k in ("hours", "last_order", "checked", "source"))]
+            rows, report = brand_hours.reviewed(records, places, existing, today, schedule)
+            source, total = "직접 확인", len(records)
+        else:
+            try:
+                catalog = parse_catalog(download())
+            except brand_hours.NETWORK_ERRORS:
+                if not args.all_brands:
+                    raise
+                catalog = {}
+            places = shops(args.national, args.all_brands)
+            if args.all_brands:
+                places = list(places)
+            rows, report = reconcile(catalog, (p for p in places if "커피빈" in p[1]), existing, today)
+            if not catalog:
+                report = [dict(store="커피빈", source=CATALOG, status="보류", reason="공식 목록 조회 또는 해석 실패")]
+            if args.all_brands:
+                rows, extra = brand_hours.collect(brand_hours.registry(), places, rows, today, schedule)
+                report.extend(extra)
+            source, total = CATALOG, len(catalog)
+        if args.all_brands or args.reviewed:
+            summary, pending = brand_hours.inventory(places, rows, report)
+            print(f"카페 {len(summary)}개 브랜드 대조 · 공식 시간표 미연결 {len(pending)}곳")
         counts = Counter(r["status"] for r in report)
-        print(today, f"공식 목록 {len(catalog)}곳", *[f"{k} {counts[k]}곳" for k in ("신규", "변경", "재확인", "보류")])
+        print(today, f"대조 결과 {len(report)}건", *[f"{k} {counts[k]}곳" for k in ("신규", "변경", "재확인", "보류")])
         for item in report:
             if item["status"] != "재확인":
                 print(item["status"], item["store"], item.get("reason") or item["hours"])
@@ -251,7 +291,13 @@ def main():
         if args.output:
             args.output.mkdir(parents=True, exist_ok=True)
             write_table(args.output / TABLE.name, rows)
-            data = dict(date=today, source=CATALOG, total=len(catalog), counts=dict(counts), results=report)
+            data = dict(date=today, source=source, total=total, counts=dict(counts), results=report)
+            if args.all_brands or args.reviewed:
+                data.update(brands=summary, pending=pending)
+                if args.all_brands:
+                    data.update(source="등록 지점 및 커피빈", total=len(report), catalog=CATALOG, catalog_total=len(catalog))
+                    write_table(args.output / "pending.csv",
+                                ({k: r[k] for k in ("id", "name", "address")} for r in pending))
             (args.output / "review.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         if args.apply:
             if original != TABLE.read_bytes():

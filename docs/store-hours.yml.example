@@ -18,9 +18,9 @@ jobs:
         with:
           persist-credentials: false
       - name: 시간표 수집기 검사
-        run: python3 -m unittest discover server/tests -p test_sync_store_hours.py
+        run: python3 -m unittest discover server/tests -p 'test*store_hours.py'
       - name: 공식 목록 대조
-        run: python3 server/sync_store_hours.py --output build/store-hours
+        run: python3 server/sync_store_hours.py --all-brands --output build/store-hours
       - name: 검토용 시간표와 변경 내역 보관
         uses: actions/upload-artifact@v4
         with:

@@ -7,6 +7,7 @@ from pathlib import Path
 import functools
 import re
 
+MONTHLY_OFF = "; Mo[1,3] off"  # 첫째·셋째 월요일. 실제 날짜는 state에서 판정한다.
 DAYS = ("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 # 날짜가 고정된 공휴일. 설날·추석처럼 해마다 바뀌는 날은 들어 있지 않다.
 HOLIDAYS = {(1, 1), (3, 1), (5, 5), (6, 6), (8, 15), (10, 3), (10, 9), (12, 25)}
@@ -20,6 +21,7 @@ def parse(text):
     """{요일 번호: [(시작 분, 끝 분)]} 또는 None. 자정을 넘기면 끝이 1440보다 크다."""
     if not isinstance(text, str):
         return None
+    text = text.removesuffix(MONTHLY_OFF)
     t = re.sub(r"\s*([-,])\s*", r"\1", text.replace("~", "-").replace("–", "-").strip().strip(";"))
     if t in ("24/7", "24시간"):
         return {d: [(0, 1440)] for d in range(7)}
@@ -64,6 +66,8 @@ def state(text, at):
     if week is None or (at.month, at.day) in HOLIDAYS:
         return None
     now, day = at.hour * 60 + at.minute, at.weekday()
+    if text.endswith(MONTHLY_OFF) and day == 0 and (at.day - 1) // 7 in (0, 2):
+        return {"open": False, "until": None, "today": "정기 휴무"}
     spans = week[day] + [(a - 1440, b - 1440) for a, b in week[(day - 1) % 7]]
     today = ", ".join("24시간" if (a, b) == (0, 1440) else f"{clock(a)}-{clock(b)}" for a, b in week[day]) or "휴무"
     for a, b in spans:
