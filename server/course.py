@@ -95,13 +95,16 @@ def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3, keep=())
         stops, arrive = [], 0
         for p, walk, stay in zip(combo, legs, stays):
             arrive += walk
-            s = hours.at_minute(p.get("hours"), now, arrive)
+            s = hours.at_place(p, now, arrive)
+            if s and s.get("order_in", 1) <= 0:
+                break
             if s and (not s["open"] or (s["until"] is not None and s["until"] < stay)):
                 break
             doubt = s is None and quality.likely_closed(p, now + datetime.timedelta(minutes=arrive), min(stay, 30))
             if doubt:           # 밤에 문 닫은 곳만 잇는 코스를 주지 않는다
                 break
-            stops.append({**p, "walk_minutes": walk, "stay_minutes": stay, "open": s["open"] if s else None, "likely_closed": doubt})
+            stops.append({**p, "walk_minutes": walk, "stay_minutes": stay, "open": s["open"] if s else None,
+                          "hours_today": s["today"] if s else None, "likely_closed": doubt})
             arrive += stay
         if len(stops) == len(kinds):
             score = sum(p["score"] for p in combo) - (0.008 if roomy else 0.02) * walking - 0.01 * sum(legs[1:])

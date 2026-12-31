@@ -941,6 +941,7 @@ def _missing(asked, used, at, now):
 
 
 KEEP = ("id", "name", "kind", "category", "lat", "lon", "address", "distance", "walk_minutes", "back_minutes", "stay_minutes", "open", "hours_today", "likely_closed", "reason", "label", "booking", "source")
+SCHEDULE_FIELDS = ("hours_source", "hours_checked", "last_order")
 
 
 def _only_similar(r, c, picks):
@@ -953,7 +954,10 @@ def _only_similar(r, c, picks):
 
 def _reply(status, code, by, c, picks, trace, r, sky=None, raining=False, understood=True, course=None, note=None):
     note = note or (_only_similar(r, c, picks or []) if picks and not course else None)
-    short = lambda p: {**{k: p.get(k) for k in KEEP}, "until": events.until_text(p)}
+    def short(p):
+        keys = KEEP + SCHEDULE_FIELDS if p.get("open") is True and p.get("hours_source") else KEEP
+        return {**{k: p.get(k) for k in keys}, "until": events.until_text(p)}
+
     stops = []
     if course:
         stops = [{**p, "label": word, "reason": f"걸어서 {p['walk_minutes']}분, {length(p['stay_minutes'])} 머물기"} for p, word in zip(course["stops"], ("먼저", "다음", "마지막"))]

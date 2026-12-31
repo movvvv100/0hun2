@@ -62,10 +62,13 @@ def preview(sent, now):
 def _row(p, conditions, at):
     walk, back = p["walk_minutes"], p["back_minutes"]
     # 체류 상한은 총시간에도 영향을 받으므로 실제 영업 마감은 별도로 보낸다.
-    seen = hours.at_minute(p.get("hours"), at, walk) if p["open"] is True else None
+    seen = hours.at_place(p, at, walk) if p["open"] is True else None
     until = seen.get("until") if seen else None
     return {"id": p["id"], "name": p["name"], "address": p.get("address"), "lat": p["lat"], "lon": p["lon"],
             "walk": walk, "back": back, "hours_known": p["open"] is True,
+            "hours_source": p.get("hours_source") if seen else None,
+            "hours_checked": p.get("hours_checked") if seen else None,
+            "order_closes_in": walk + seen["order_in"] if seen and "order_in" in seen else None,
             "required": walk + back + ranking.BUFFER + ranking.minimum_stay(p, conditions),
             "stay_cap": p["stay_minutes"], "closes_in": walk + until if until is not None else None}
 
