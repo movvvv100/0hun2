@@ -74,6 +74,9 @@ struct AgentReply: Decodable {
         let tool: String
         let result: String
         let count: Int?
+        var elapsedMs: Int? = nil
+        var toolMs: Int? = nil
+        var returnedError: Bool? = nil
     }
 
     let status: String
@@ -748,13 +751,18 @@ struct AgentPicksView: View {
                 pickCard(pick, number: index + 1)
             }
         }
+        if !reply.trace.isEmpty {
+            AgentProcessView(reply: reply)
+                .id(reply.trace.map { "\($0.tool)|\($0.result)|\($0.count ?? -1)|\($0.elapsedMs ?? -1)|\($0.returnedError ?? false)" }.joined(separator: ";") + (reply.by ?? ""))
+        } else if reply.messageCode == "AI_ERROR" {
+            hint("AI가 도구 실행을 기록하지 못했어요. 규칙 기반 결과를 확인해 주세요.")
+        }
     }
 
     private func heading(_ reply: AgentReply) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             headline(reply)
             if agent.isThinking { progress("AI가 한 번 더 살펴보고 있어요") }
-            if reply.isFromAI && !reply.trace.isEmpty { steps(reply) }
         }
     }
 
@@ -963,38 +971,6 @@ struct AgentPicksView: View {
 
     // MARK: - 조각
 
-    private func steps(_ reply: AgentReply) -> some View {
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: 7) {
-                ForEach(Array(reply.trace.enumerated()), id: \.offset) { index, step in
-                    HStack(spacing: 8) {
-                        Text("\(index + 1)").monospacedDigit().frame(width: 20, height: 20)
-                            .background(Color.white.opacity(0.12), in: Circle())
-                        Text(stepTitle(step))
-                        Spacer()
-                        Image(systemName: step.result == "ok" ? "checkmark.circle" : "arrow.clockwise")
-                            .foregroundStyle(step.result == "ok" ? Color.mint : Color.orange)
-                            .accessibilityHidden(true)
-                    }.accessibilityElement(children: .combine)
-                }
-            }.padding(.vertical, 6)
-        } label: {
-            Label("AI가 한 일 · \(reply.trace.count)단계", systemImage: "list.number")
-        }
-        .font(.caption).foregroundStyle(muted).tint(.mint)
-    }
-
-    private func stepTitle(_ step: AgentReply.Step) -> String {
-        if step.result != "ok" { return "고쳐서 다시" }
-        switch step.tool {
-        case "finish": return "\(step.count ?? 0)곳 고름"
-        case "check_weather": return "날씨 확인"
-        case "find_new_popups": return "웹에서 팝업 \(step.count ?? 0)곳 찾음"
-        case "plan_course": return "코스 \(step.count ?? 0)개 계산"
-        default: return "\(step.count ?? 0)곳 검색"
-        }
-    }
-
     private func progress(_ text: String) -> some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
@@ -1098,5 +1074,141 @@ struct SituationBar: View {
         onSay(question.trimmingCharacters(in: .whitespacesAndNewlines))
         question = ""
         isTyping = false
+    }
+}
+
+/// 서버가 기록한 도구 호출을 순서대로 재생한다. 모형의 사고 과정이나 가상의 시간은 만들지 않는다.
+private struct AgentProcessView: View {
+    let reply: AgentReply
+    @State private var expanded = false
+    @State private var shown: Int
+    @State private var playing = false
+
+    init(reply: AgentReply) {
+        self.reply = reply
+        _shown = State(initialValue: reply.trace.count)
+    }
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 9) {
+                Text(reply.isFromAI ? "AI Agent 결과" : "AI 시도 기록 · 최종 결과는 규칙 기반")
+                    .font(.subheadline.bold()).foregroundStyle(reply.isFromAI ? Color.mint : Color.orange)
+                HStack {
+                    Text("도구 단계 \(shown)/\(reply.trace.count)").monospacedDigit().bold()
+                    Spacer()
+                    if shown > 0, let time = reply.trace[shown - 1].elapsedMs {
+                        Text("마지막 표시 시점 \(duration(time))").monospacedDigit()
+                    }
+                }.font(.caption)
+                Slider(value: Binding(get: { Double(shown) }, set: {
+                    playing = false
+                    shown = Int($0.rounded())
+                }), in: 0...Double(max(1, reply.trace.count)), step: 1)
+                .accessibilityLabel("기록 재생 단계")
+                .accessibilityValue("\(shown) / \(reply.trace.count)")
+                HStack {
+                    Button {
+                        playing = false
+                        shown = 0
+                    } label: {
+                        Label("처음", systemImage: "backward.end").frame(minHeight: 44)
+                    }
+                    Spacer()
+                    Button {
+                        if playing { playing = false }
+                        else {
+                            if shown >= reply.trace.count { shown = 0 }
+                            playing = true
+                        }
+                    } label: {
+                        Label(playing ? "일시 정지" : "재생", systemImage: playing ? "pause.fill" : "play.fill")
+                            .frame(minHeight: 44)
+                    }
+                    Spacer()
+                    Button {
+                        playing = false
+                        shown = reply.trace.count
+                    } label: {
+                        Label("끝", systemImage: "forward.end").frame(minHeight: 44)
+                    }
+                }.font(.caption.bold()).buttonStyle(.plain).foregroundStyle(.mint)
+                ForEach(Array(reply.trace.enumerated()), id: \.offset) { index, step in
+                    let revealed = index < shown
+                    let ok = step.result == "ok" && step.returnedError != true
+                    HStack(alignment: .top, spacing: 8) {
+                        Image(systemName: !revealed ? "circle.dotted" : ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                            .foregroundStyle(!revealed ? Color.secondary : ok ? .mint : .orange)
+                            .frame(width: 19)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(revealed ? toolTitle(step) : "다음 기록 대기")
+                                .font(.footnote.weight(.semibold))
+                            if revealed {
+                                HStack(spacing: 4) {
+                                    Text(resultTitle(step))
+                                    if let count = step.count { Text("· \(count)개") }
+                                    if let ms = step.toolMs, !["blocked", "no_progress"].contains(step.result) {
+                                        Text("· 도구 \(duration(ms))")
+                                    }
+                                }.font(.caption).foregroundStyle(ok ? Color.secondary : Color.orange)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        if revealed, let ms = step.elapsedMs {
+                            Text("+\(duration(ms))").font(.caption2).monospacedDigit()
+                        }
+                    }.padding(8).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
+                        .accessibilityElement(children: .combine)
+                }
+                Text("실제 도구 실행 순서예요. 재생 속도는 일정하며 표시된 완료 시점은 모델 대기를 포함한 Agent 반복 시작 기준입니다. 전체 서버 처리 시간은 아니에요.")
+                    .font(.caption)
+                if !reply.trace.allSatisfy({ $0.elapsedMs != nil }) {
+                    Text("이 기록에는 측정 시간이 없어서 단계만 재생해요.").font(.caption).foregroundStyle(.orange)
+                }
+            }.padding(.vertical, 6)
+        } label: {
+            Label("AI가 한 일 · \(reply.trace.count)단계", systemImage: "point.3.connected.trianglepath.dotted")
+                .font(.subheadline.weight(.semibold))
+        }
+        .tint(.mint)
+        .accessibilityIdentifier("agent.process")
+        .task(id: playing) {
+            guard playing else { return }
+            while shown < reply.trace.count {
+                do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+                guard !Task.isCancelled else { return }
+                shown += 1
+            }
+            playing = false
+        }
+        .onChange(of: expanded) { _, open in if !open { playing = false } }
+    }
+
+    private func duration(_ ms: Int) -> String {
+        if ms == 0 { return "1ms 미만" }
+        if ms < 1000 { return "\(ms)ms" }
+        return String(format: "%.2f초", Double(ms) / 1000)
+    }
+
+    private func toolTitle(_ step: AgentReply.Step) -> String {
+        switch step.tool {
+        case "finish": return "후보 선택"
+        case "check_weather": return "날씨 확인"
+        case "find_new_popups": return "팝업 검색"
+        case "plan_course": return "코스 계산"
+        case "search_places": return "장소 검색"
+        default: return "기타 도구"
+        }
+    }
+
+    private func resultTitle(_ step: AgentReply.Step) -> String {
+        switch step.result {
+        case "ok": return step.returnedError == true ? "자료 또는 응답 없음" : "완료"
+        case "blocked": return "허용되지 않은 도구 차단"
+        case "no_progress": return "같은 요청 반복 차단"
+        case "error": return "요청 오류"
+        default: return "완료되지 않음"
+        }
     }
 }

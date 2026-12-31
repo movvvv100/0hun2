@@ -25,6 +25,12 @@ struct TimeMapData: Decodable {
     let partial: Bool
     let extra: [Place]?
     let aiReady: Bool?
+    // 이전 서버 응답에도 호환된다. 없으면 지도에서 넘겨받은 후보부터만 집계한다.
+    var selectionCounts: SelectionCounts? = nil
+
+    struct SelectionCounts: Decodable {
+        let collected, scope, query, walkSearch: Int
+    }
 
     func available(_ minutes: Int) -> [Place] {
         places.filter { $0.required <= minutes }
@@ -108,6 +114,67 @@ struct TimeChoices {
             }
         }
         alternatives = options
+    }
+}
+
+/// 시간 지도와 동일한 자료·조건으로만 설명한다. 영업시간 미확인은 별도 속성이며 탈락 사유가 아니다.
+struct DecisionAnalysis {
+    typealias Place = TimeMapData.Place
+    struct Stage: Identifiable {
+        let id, title, explanation: String
+        let count: Int
+    }
+    struct Bin: Identifiable {
+        let id, title: String
+        var passed = 0
+        var excluded = 0
+        var total: Int { passed + excluded }
+    }
+
+    let stages: [Stage]
+    let bins: [Bin]
+    let walking: [Place]
+    let eligible: [Place]
+    let officialHours, otherHours, unknownHours: Int
+
+    init(data: TimeMapData, window: VisitWindow) {
+        let base = data.places + (data.extra ?? [])
+        walking = base.filter { $0.longestWalk <= (window.walkLimit ?? Int.max)
+            && $0.walk + $0.back <= (window.roundWalk ?? Int.max) }
+        let industry = walking.filter { $0.required <= window.minutes }
+        eligible = walking.filter { window.accepts($0, buffer: data.buffer) }
+        var steps: [Stage] = []
+        // 전체 서버 단계 집계가 없거나 일관되지 않는 경우에는 추정하지 않는다.
+        if let a = data.selectionCounts,
+           a.collected >= a.scope, a.scope >= a.query, a.query >= a.walkSearch,
+           a.walkSearch >= base.count {
+            steps += [
+                Stage(id: "collected", title: "수집한 장소", explanation: "이번 응답에 사용한 장소와 기간이 맞는 팝업을 ID 기준으로 집계했어요. 지역 내 모든 상점을 뜻하지 않아요.", count: a.collected),
+                Stage(id: "scope", title: "반경·업종 1차", explanation: "검색 반경과 미리 분류한 업종 조건을 통과한 자료예요.", count: a.scope),
+                Stage(id: "query", title: "검색 조건", explanation: "제외한 장소, 키워드, 카페 제외, 피하는 음식 등의 조건을 적용했어요.", count: a.query),
+                Stage(id: "walkSearch", title: "도보 탐색 범위", explanation: "왕복 한도와 대안 탐색용 편도 한도까지 적용했어요. 현재 선택한 도보 한도와는 달라요.", count: a.walkSearch)
+            ]
+        }
+        steps += [
+            Stage(id: "base", title: "지도 기초 후보", explanation: "도착 시각의 시간표·주문 마감, 목적 적합성, 방문 가능성, 업종 기준 등을 확인했어요. 영업시간을 모르는 후보도 포함해요.", count: base.count),
+            Stage(id: "walking", title: "현재 도보 한도", explanation: "지금 선택한 편도·왕복 도보 한도 안의 후보예요.", count: walking.count),
+            Stage(id: "industry", title: "시간 예산 충족", explanation: "왕복 이동, 기본 복귀 여유, 업종별 최소 체류를 충족했어요.", count: industry.count),
+            Stage(id: "eligible", title: "최소 체류 충족", explanation: "선택한 최소 체류시간까지 충족했어요. 실제 추천에 선택되지 않아도 방문 후보로 남아요.", count: eligible.count)
+        ]
+        stages = steps
+        var groups = ["0–4", "5–9", "10–14", "15–19", "20–29", "30–59", "60+"].enumerated().map {
+            Bin(id: String($0.offset), title: $0.element)
+        }
+        for p in walking {
+            let stay = p.stay(window.minutes, buffer: data.buffer)
+            let i = stay < 5 ? 0 : stay < 10 ? 1 : stay < 15 ? 2 : stay < 20 ? 3 : stay < 30 ? 4 : stay < 60 ? 5 : 6
+            if window.accepts(p, buffer: data.buffer) { groups[i].passed += 1 }
+            else { groups[i].excluded += 1 }
+        }
+        bins = groups
+        officialHours = eligible.filter { $0.hoursKnown && $0.hoursSource != nil && $0.hoursChecked != nil }.count
+        otherHours = eligible.filter(\.hoursKnown).count - officialHours
+        unknownHours = eligible.count - officialHours - otherHours
     }
 }
 
@@ -573,6 +640,7 @@ struct TimeMapView: View {
     @State private var deadline: Date
     @State private var adjusted = false
     @State private var editingTime = false
+    @State private var showingDecision = false
     @State private var showingLegend = false
     @State private var requested: VisitWindow?
     @State private var advice: MapAdvice?
@@ -627,11 +695,20 @@ struct TimeMapView: View {
                 let choice = places.first { $0.id == selectedID } ?? places.first
                 LiveCountdown(deadline: deadline, assumed: adjusted || input.original == nil,
                               tick: synchronize, count: places.count, longestStay: choices.longestStay)
-                MapAndDetails {
-                    map(choices, choice: choice, buffer: data.buffer)
-                } details: {
-                    controls(data, choices: choices, choice: choice)
-                        .padding(.horizontal, 16).padding(.vertical, 14)
+                ScrollViewReader { scroll in
+                    MapAndDetails {
+                        map(choices, choice: choice, buffer: data.buffer)
+                    } details: {
+                        controls(data, choices: choices, choice: choice)
+                            .padding(.horizontal, 16).padding(.vertical, 14)
+                    }
+                    .onChange(of: showingDecision) { _, open in
+                        if open {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                                scroll.scrollTo("decisionEntry", anchor: .top)
+                            }
+                        }
+                    }
                 }
             } else if failed {
                 Spacer()
@@ -801,6 +878,25 @@ struct TimeMapView: View {
                 Text("왕복 도보 \(round)분 이내").font(.caption).foregroundStyle(TimeTheme.muted)
             }
             HoursSummary(total: places.count, known: places.filter(\.hoursKnown).count)
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { showingDecision.toggle() }
+            } label: {
+                HStack {
+                    Image(systemName: "chart.bar.xaxis")
+                        .foregroundStyle(TimeTheme.accent)
+                    Text(showingDecision ? "추천 분석 접기" : "추천 분석")
+                        .font(.subheadline.bold())
+                    Spacer()
+                    Text(showingDecision ? "" : "선별 · 분포 · 비교")
+                        .font(.caption).foregroundStyle(TimeTheme.muted)
+                    Image(systemName: showingDecision ? "chevron.up" : "chevron.down")
+                }.padding(.horizontal, 13).frame(minHeight: 48)
+                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 15))
+            }.buttonStyle(.plain).accessibilityIdentifier("timeMap.decisionAnalysis").id("decisionEntry")
+            if showingDecision {
+                DecisionDetails(data: data, window: window, selected: choice?.id, advice: advice,
+                                stale: failed, select: select)
+            }
             if let p = choice, let index = places.firstIndex(where: { $0.id == p.id }) {
                 detail(p, index: index, places: places, buffer: data.buffer)
             } else {
@@ -1081,6 +1177,265 @@ struct TimeMapView: View {
                          }).id(p.id)
         }
         .timePanel()
+    }
+}
+
+/// 추천을 가로막지 않는 상세 분석. 시간 조정과 같은 지도 자료만 읽고 추가 검색/AI 호출을 하지 않는다.
+private struct DecisionDetails: View {
+    enum Mode: String, CaseIterable { case funnel = "선별", distribution = "분포", compare = "비교" }
+    let data: TimeMapData
+    let window: VisitWindow
+    let selected: String?
+    let advice: MapAdvice?
+    let stale: Bool
+    let select: (TimeMapData.Place) -> Void
+    @State private var mode: Mode = .funnel
+    @State private var chosenStage = "eligible"
+    @State private var compareIDs: [String] = []
+    @State private var query = ""
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let analysis = DecisionAnalysis(data: data, window: window)
+        return VStack(alignment: .leading, spacing: 13) {
+            Picker("추천 분석 보기", selection: $mode) {
+                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented)
+                .accessibilityIdentifier("decision.mode")
+            if data.partial || stale {
+                Label(stale ? "갱신 실패 · 이전 자료 기준" : "일부 수집 자료 기준", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(TimeTheme.amber)
+            }
+            switch mode {
+            case .funnel: funnel(analysis)
+            case .distribution: distribution(analysis)
+            case .compare: comparison(analysis)
+            }
+        }.timePanel()
+        .onAppear { resetCompare(analysis) }
+        .onChange(of: analysis.eligible.map(\.id)) { _, ids in
+            // 시간 감소로 제외된 곳은 비교 대상에서 함께 빠진다.
+            let valid = Set(ids)
+            compareIDs.removeAll { !valid.contains($0) }
+        }
+    }
+
+    private func funnel(_ a: DecisionAnalysis) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("조건을 통과한 장소").font(.headline)
+            Text("단계를 누르면 집계 기준이 보여요. 막대는 첫 단계와 같은 눈금을 사용해요.")
+                .font(.caption).foregroundStyle(TimeTheme.muted)
+            let peak = max(1, a.stages.first?.count ?? 0)
+            ForEach(Array(a.stages.enumerated()), id: \.element.id) { i, stage in
+                let active = chosenStage == stage.id
+                let lost = i > 0 ? a.stages[i - 1].count - stage.count : 0
+                Button {
+                    chosenStage = stage.id
+                } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(stage.title).font(.subheadline.weight(active ? .bold : .medium))
+                            Spacer(minLength: 4)
+                            if lost > 0 {
+                                Text("−\(lost.formatted())").font(.caption)
+                                    .foregroundStyle(TimeTheme.amber)
+                            }
+                            Text("\(stage.count.formatted())곳").font(.subheadline.bold()).monospacedDigit()
+                        }
+                        GeometryReader { g in
+                            RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.09))
+                                .overlay(alignment: .leading) {
+                                    RoundedRectangle(cornerRadius: 3)
+                                        .fill(active ? TimeTheme.accent : TimeTheme.accent.opacity(0.42))
+                                        .frame(width: g.size.width * CGFloat(stage.count) / CGFloat(peak))
+                                }
+                        }.frame(height: 7).accessibilityHidden(true)
+                    }.padding(8)
+                    .background(active ? Color.white.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(stage.title), \(stage.count)곳\(lost > 0 ? ", 이전보다 \(lost)곳 감소" : "")")
+                .accessibilityAddTraits(active ? .isSelected : [])
+                .accessibilityIdentifier("decision.stage.\(stage.id)")
+            }
+            if let current = a.stages.first(where: { $0.id == chosenStage }) ?? a.stages.last {
+                Text(current.explanation).font(.footnote).foregroundStyle(TimeTheme.muted)
+                if current.id == "eligible" && !a.eligible.isEmpty {
+                    ForEach(Array(a.eligible.prefix(3))) { place in
+                        Button { select(place) } label: {
+                            HStack {
+                                Text(place.name).lineLimit(1)
+                                Spacer()
+                                Text("\(place.stay(window.minutes, buffer: data.buffer))분").monospacedDigit()
+                                Image(systemName: "scope")
+                            }.font(.caption).foregroundStyle(TimeTheme.accent).frame(minHeight: 44)
+                        }.buttonStyle(.plain)
+                    }
+                    if a.eligible.count > 3 {
+                        Text("앞 3곳 미리보기 · 전체 후보는 지도에서 확인").font(.caption2).foregroundStyle(TimeTheme.muted)
+                    }
+                }
+            }
+            if let advice {
+                let matched = advice.matches(in: a.eligible)
+                Label("\(advice.by == "ai" ? "AI" : "규칙") 추천 중 현재 지도 조건에 맞는 곳 \(matched.count)곳",
+                      systemImage: "checkmark.circle")
+                    .font(.caption).foregroundStyle(TimeTheme.accent)
+            }
+            Divider()
+            evidence(a)
+        }
+    }
+
+    private func evidence(_ a: DecisionAnalysis) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("영업시간표 출처 · 체류 충족 \(a.eligible.count.formatted())곳").font(.subheadline.bold())
+            GeometryReader { g in
+                HStack(spacing: 0) {
+                    ForEach(Array([a.officialHours, a.otherHours, a.unknownHours].enumerated()), id: \.offset) { i, count in
+                        Rectangle().fill([TimeTheme.accent, Color.cyan.opacity(0.65), TimeTheme.amber.opacity(0.65)][i])
+                            .frame(width: g.size.width * CGFloat(count) / CGFloat(max(1, a.eligible.count)))
+                    }
+                }.background(Color.white.opacity(0.08)).clipShape(Capsule())
+            }.frame(height: 8).accessibilityHidden(true)
+            sourceLine("공식 안내·확인일 있음", a.officialHours, TimeTheme.accent)
+            sourceLine("기타 시간표", a.otherHours, .cyan)
+            sourceLine("미확인", a.unknownHours, TimeTheme.amber)
+            Text("미확인은 영업 중이라는 뜻이 아니에요. 시간표 역시 임시 휴무와 혼잡을 보장하지 않아요.")
+                .font(.caption).foregroundStyle(TimeTheme.muted)
+        }
+    }
+
+    private func sourceLine(_ title: String, _ value: Int, _ tint: Color) -> some View {
+        HStack {
+            Circle().fill(tint).frame(width: 8, height: 8).accessibilityHidden(true)
+            Text(title)
+            Spacer()
+            Text("\(value.formatted())곳").monospacedDigit().bold()
+        }.font(.caption)
+    }
+
+    private func distribution(_ a: DecisionAnalysis) -> some View {
+        let peak = max(1, a.bins.map(\.total).max() ?? 0)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("체류 가능 시간 분포").font(.headline)
+            Text("현재 도보 한도 안의 \(a.walking.count.formatted())곳 · 최대 체류시간(분)")
+                .font(.caption).foregroundStyle(TimeTheme.muted)
+            if a.walking.isEmpty {
+                Text("도보 조건에 맞는 자료가 없어요.").font(.footnote)
+            } else if typeSize.isAccessibilitySize {
+                ForEach(a.bins) { bin in
+                    Text("\(bin.title)분 · \(bin.total)곳, 조건 충족 \(bin.passed)곳").font(.footnote)
+                }
+            } else {
+                HStack(alignment: .bottom, spacing: 4) {
+                    ForEach(a.bins) { bin in
+                        VStack(spacing: 3) {
+                            Text(bin.total.formatted()).font(.caption2.bold()).monospacedDigit()
+                            GeometryReader { g in
+                                VStack(spacing: 0) {
+                                    Spacer(minLength: 0)
+                                    Rectangle().fill(Color.gray.opacity(0.6))
+                                        .frame(height: g.size.height * CGFloat(bin.excluded) / CGFloat(peak))
+                                    Rectangle().fill(TimeTheme.accent)
+                                        .frame(height: g.size.height * CGFloat(bin.passed) / CGFloat(peak))
+                                }.clipShape(RoundedRectangle(cornerRadius: 3))
+                            }.frame(height: 100)
+                            Text(bin.title).font(.caption2).minimumScaleFactor(0.7).lineLimit(1)
+                        }.frame(maxWidth: .infinity)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("\(bin.title)분, \(bin.total)곳, 조건 충족 \(bin.passed)곳")
+                    }
+                }
+            }
+            sourceLine("전체 시간 조건 충족", a.eligible.count, TimeTheme.accent)
+            sourceLine("시간 조건 미충족", a.walking.count - a.eligible.count, .gray)
+            Text("막대 위 숫자는 장소 수예요. 시간 설정을 바꾸면 함께 갱신됩니다. 업종별 최소 체류 및 영업 마감도 반영한 거리 기준 추정치예요.")
+                .font(.caption).foregroundStyle(TimeTheme.muted)
+        }
+    }
+
+    private func resetCompare(_ a: DecisionAnalysis) {
+        var ids = a.eligible.filter { $0.id == selected }.map(\.id)
+        for p in a.eligible where !ids.contains(p.id) && ids.count < 3 { ids.append(p.id) }
+        compareIDs = ids
+    }
+
+    private func comparison(_ a: DecisionAnalysis) -> some View {
+        let indexed = Dictionary(a.eligible.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let chosen = compareIDs.compactMap { indexed[$0] }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = a.eligible.filter {
+            term.isEmpty || $0.name.localizedCaseInsensitiveContains(term) || ($0.address ?? "").localizedCaseInsensitiveContains(term)
+        }
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("후보 최대 3곳 비교").font(.headline)
+            Text("총 \(window.minutes)분 · 모든 장소를 같은 거리 추정 눈금으로 비교해요. 개별 Apple 지도 경로는 장소 상세에서 확인해요.")
+                .font(.caption).foregroundStyle(TimeTheme.muted)
+            if chosen.isEmpty { Text("아래에서 비교할 장소를 선택하세요.").font(.footnote) }
+            ForEach(chosen) { p in
+                let stay = p.stay(window.minutes, buffer: data.buffer)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(p.name).font(.subheadline.bold())
+                        Spacer()
+                        Text("\(stay)분 체류").font(.caption.bold()).foregroundStyle(TimeTheme.accent)
+                        Button { compareIDs.removeAll { $0 == p.id } } label: {
+                            Image(systemName: "minus.circle").frame(width: 44, height: 44)
+                        }.accessibilityLabel("\(p.name) 비교에서 제거")
+                    }
+                    if let trip = Journey(legs: [(p.walk, stay)], back: p.back, budget: window.minutes, buffer: data.buffer) {
+                        GeometryReader { g in
+                            HStack(spacing: 0) {
+                                ForEach(trip.slices.indices, id: \.self) { i in
+                                    let part = trip.slices[i]
+                                    Rectangle().fill(part.part.color)
+                                        .frame(width: g.size.width * CGFloat(part.minutes) / CGFloat(trip.budget))
+                                }
+                            }.clipShape(Capsule())
+                        }.frame(height: 11).accessibilityHidden(true)
+                        Text("이동 \(trip.walk)분 · 체류 \(trip.stay)분 · 복귀 \(trip.back)분 · 여유 \(trip.reserve)분")
+                            .font(.caption).monospacedDigit()
+                    }
+                    Text(!p.hoursKnown ? "영업시간 미확인" : p.hoursSource != nil && p.hoursChecked != nil ? "공식 시간표 · \(p.hoursChecked ?? "") 확인" : "기타 영업시간표")
+                        .font(.caption).foregroundStyle(p.hoursKnown ? TimeTheme.muted : TimeTheme.amber)
+                    Button { select(p) } label: {
+                        Label("지도에서 선택", systemImage: "scope").font(.caption.bold()).frame(minHeight: 44)
+                    }.buttonStyle(.plain).foregroundStyle(TimeTheme.accent)
+                }.padding(10).background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            }
+            HStack {
+                Text("비교할 장소 · \(chosen.count)/3").font(.subheadline.bold())
+                Spacer()
+                Button("처음 3곳") { resetCompare(a) }.font(.caption.bold()).frame(minHeight: 44)
+            }
+            TextField("이름 또는 주소로 찾기", text: $query)
+                .textFieldStyle(.roundedBorder).font(.subheadline)
+                .accessibilityIdentifier("decision.compareSearch")
+            if matches.isEmpty { Text("검색 결과가 없어요.").font(.caption) }
+            ForEach(Array(matches.prefix(8))) { p in
+                let checked = compareIDs.contains(p.id)
+                Button {
+                    if checked { compareIDs.removeAll { $0 == p.id } }
+                    else if chosen.count < 3 { compareIDs.append(p.id) }
+                } label: {
+                    HStack {
+                        Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(checked ? TimeTheme.accent : TimeTheme.muted)
+                        Text(p.name).lineLimit(2)
+                        Spacer()
+                        Text("\(p.stay(window.minutes, buffer: data.buffer))분").monospacedDigit()
+                    }.font(.footnote).frame(minHeight: 44)
+                }.buttonStyle(.plain).disabled(!checked && chosen.count >= 3)
+                    .accessibilityAddTraits(checked ? .isSelected : [])
+            }
+            if matches.count > 8 {
+                Text("앞 8곳 표시 · 검색어로 전체 후보에서 찾을 수 있어요.").font(.caption).foregroundStyle(TimeTheme.muted)
+            }
+            Text("체류는 최대 가능 시간이며 실제 이용이나 영업 여부를 보장하지 않아요.")
+                .font(.caption).foregroundStyle(TimeTheme.muted)
+        }
     }
 }
 

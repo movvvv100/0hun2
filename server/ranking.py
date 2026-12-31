@@ -50,18 +50,28 @@ def minimum_stay(p, c):
     return max(floor, c.get("minimum_stay") or 0, (c["min_minutes"] or 0) // 2, need if need >= 60 else 25 if need >= 40 else 0)
 
 
-def rank(places, lat, lon, c, now, sky=None, home=None):
+def rank(places, lat, lon, c, now, sky=None, home=None, audit=None):
     """lat, lon은 지금 있는 곳, home은 돌아가야 하는 곳(없으면 지금 있는 곳).
     목적에 맞는 정도 60%, 가까움 40%. 시각, 날씨, 남은 시간, 예산에 따라 맞는 정도를 낮춘다(quality.py)."""
     found, words, excluded, kind, tastes = [], [public_places.plain(k) for k in c["keywords"]], set(c["exclude_place_ids"]), c["kind"], set(c["tastes"])
     unwanted = food.blocker(c.get("avoid"))
     high = (c["radius_m"] + 1) / 111_000
     wide = high / math.cos(math.radians(lat))
+    # 선택적 관측만 추가한다. 실제 필터를 다른 코드에서 재현하지 않는다.
+    # 같은 가게 ID는 단계마다 한 번만 센다. 기존 랭킹 정렬에는 영향이 없다.
+    def passed(stage, place):
+        if audit is not None:
+            audit.setdefault(stage, set()).add(place["id"])
+
     for p in places:
+        passed("collected", p)
         if abs(p["lat"] - lat) > high or abs(p["lon"] - lon) > wide or "fits" in p and not p["fits"][kind]:      # 대부분은 여기서 걸러진다
             continue
         d = round(public_places.meters(lat, lon, p["lat"], p["lon"]))
-        if d > c["radius_m"] or p["id"] in excluded or (c["excludes_cafe"] and p["kind"] == "cafe"):
+        if d > c["radius_m"]:
+            continue
+        passed("scope", p)
+        if p["id"] in excluded or (c["excludes_cafe"] and p["kind"] == "cafe"):
             continue
         if unwanted and unwanted(p):
             continue
@@ -69,12 +79,14 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
             text = public_places.plain(p["name"] + (p.get("category") or ""))
             if not any(w in text for w in words):
                 continue
+        passed("query", p)
         walk = walk_minutes(d)
         back = walk_minutes(public_places.meters(*home, p["lat"], p["lon"])) if home else walk
         if c.get("max_walk_minutes") and max(walk, back) > c["max_walk_minutes"]:
             continue
         if c.get("max_round_walk") and walk + back > c["max_round_walk"]:
             continue
+        passed("walk_search", p)
         # 도착 시각을 계산할 수 있는 추천 요청에서만 지점 시간표를 적용한다.
         p = hours.with_schedule(p)
         seen = hours.at_place(p, now, walk)

@@ -47,16 +47,19 @@ def preview(sent, now):
     # 편도 한도 밖의 후보는 별도로 보관한다. 사용자가 대안을 고르기 전에는 지도에 섞지 않는다.
     cap = c["max_walk_minutes"]
     broader = {**c, "max_walk_minutes": cap + 5} if cap else c
-    rows, extra, seen = [], [], set()
-    for p in ranking.rank(places, *start, broader, now, sky, home):
+    rows, extra, seen, audit = [], [], set(), {}
+    for p in ranking.rank(places, *start, broader, now, sky, home, audit=audit):
         if not ranking.can_walk_in(p) or p["id"] in seen:
             continue
         seen.add(p["id"])
         walk, back = p["walk_minutes"], p["back_minutes"]
         target = extra if cap and max(walk, back) > cap else rows
         target.append(_row(p, c, now))
+    # 행을 모두 보낸 기존 응답에 실제 필터 집계만 덧붙인다. 지도 핀 100개 제한과 무관하다.
     return {"places": rows, "extra": extra, "buffer": ranking.BUFFER,
-            "partial": public_places.is_partial(*start), "ai_ready": ask.ai_ready()}
+            "partial": public_places.is_partial(*start), "ai_ready": ask.ai_ready(),
+            "selection_counts": {key: len(audit.get(key, ())) for key in
+                                 ("collected", "scope", "query", "walk_search")}}
 
 
 def _row(p, conditions, at):

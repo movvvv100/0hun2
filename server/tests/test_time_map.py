@@ -54,6 +54,32 @@ class TimeMap(unittest.TestCase):
         far = next(p for p in time_map.preview({**self.req, "here": here}, AT)["places"] if p["id"] == "far")
         self.assertLess(far["walk"], far["back"])
 
+    def test_selection_counts_follow_real_rank_and_deduplicate(self):
+        self.rows.append(self.rows[0].copy())
+        self.rows.append({**self.rows[0], "id": "outside", "lat": REQ["lat"] + 0.01})
+        self.conditions.update(kind="work", max_walk_minutes=5)
+        result = time_map.preview(self.req, AT)
+        a = result["selection_counts"]
+        counts = [a[k] for k in ("collected", "scope", "query", "walk_search")]
+        counts.append(len(result["places"]) + len(result["extra"]))
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        self.assertEqual(a["collected"], len({p["id"] for p in self.rows}))
+        self.assertGreater(a["collected"], a["scope"])
+        self.assertGreater(a["scope"], a["query"])
+        self.assertEqual(len({p["id"] for p in result["places"] + result["extra"]}), counts[-1])
+        c = {**self.conditions, "max_minutes": 1440, "min_minutes": None,
+             "minimum_stay": None, "max_walk_minutes": 10}
+        ranked = ranking.rank(self.rows, REQ["lat"], REQ["lon"], c, AT)
+        audited = {}
+        self.assertEqual(ranked, ranking.rank(self.rows, REQ["lat"], REQ["lon"], c, AT, audit=audited))
+        self.assertEqual(a["walk_search"], len(audited["walk_search"]))
+
+    def test_empty_selection_counts(self):
+        self.rows.clear()
+        data = time_map.preview(self.req, AT)
+        self.assertEqual(data["selection_counts"], dict.fromkeys(("collected", "scope", "query", "walk_search"), 0))
+        self.assertFalse(data["places"])
+
     def test_bad_request(self):
         with self.assertRaises(ask.InvalidRequest):
             time_map.preview(REQ, AT)
@@ -196,6 +222,28 @@ precondition(closing.stay(180, buffer: map.buffer) == closing.stayCap)
 let limited = TimeChoices(map, VisitWindow(minutes: 30, minimum: 19, walkLimit: 5))
 precondition(limited.eligible.map { $0.id } == ["near"])
 precondition(limited.longestStay == 19)
+precondition(map.selectionCounts != nil)
+let analysis = DecisionAnalysis(data: map, window: VisitWindow(minutes: 30, minimum: 19, walkLimit: 5))
+precondition(analysis.eligible.map { $0.id } == limited.eligible.map { $0.id })
+precondition(analysis.stages.first?.id == "collected")
+precondition(analysis.stages.last?.count == limited.eligible.count)
+precondition(zip(analysis.stages, analysis.stages.dropFirst()).allSatisfy { $0.0.count >= $0.1.count })
+precondition(analysis.bins.reduce(0) { $0 + $1.total } == analysis.walking.count)
+precondition(analysis.bins.reduce(0) { $0 + $1.passed } == limited.eligible.count)
+precondition(analysis.officialHours + analysis.otherHours + analysis.unknownHours == limited.eligible.count)
+let oldMap = TimeMapData(places: map.places, buffer: map.buffer, partial: false, extra: map.extra, aiReady: false)
+let oldAnalysis = DecisionAnalysis(data: oldMap, window: VisitWindow(minutes: 30, minimum: 19, walkLimit: 5))
+precondition(oldAnalysis.stages.first?.id == "base")
+precondition(oldAnalysis.eligible.map { $0.id } == analysis.eligible.map { $0.id })
+for minutes in 0...60 {
+    for minimum in [0, 10, 15, 20, 30] {
+        let w = VisitWindow(minutes: minutes, minimum: minimum, walkLimit: 5)
+        let summary = DecisionAnalysis(data: map, window: w)
+        precondition(summary.eligible.map { $0.id } == TimeChoices(map, w).eligible.map { $0.id })
+        precondition(summary.bins.reduce(0) { $0 + $1.passed } == summary.eligible.count)
+        precondition(summary.bins.reduce(0) { $0 + $1.total } == summary.walking.count)
+    }
+}
 precondition(TimeChoices(map, VisitWindow(minutes: 18, minimum: 20)).longestStay == nil)
 let many = TimeMapData(places: Array(repeating: closing, count: 100) + [near],
                        buffer: map.buffer, partial: false, extra: nil, aiReady: false)
