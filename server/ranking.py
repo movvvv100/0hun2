@@ -20,7 +20,7 @@ PACE, BUFFER = 67, 7        # 1분에 걷는 거리(m), 돌아올 때 남겨 두
 
 
 def conditions(**changed):
-    return {"kind": "any", "min_minutes": None, "max_minutes": None, "budget_krw": None, "quiet": False,
+    return {"kind": "any", "min_minutes": None, "max_minutes": None, "max_walk_minutes": None, "minimum_stay": None, "max_round_walk": None, "budget_krw": None, "quiet": False,
             "excludes_cafe": False, "radius_m": 1000, "keywords": [], "exclude_place_ids": [], "course": None, "tastes": [], "avoid": [], **changed}
 
 
@@ -41,6 +41,13 @@ def fetch_weather(lat, lon, opener=None):
 
 def sky_of(lat, lon):
     return weather.now(lat, lon, fetch_weather)
+
+
+def minimum_stay(p, c):
+    """추천과 시간 지도에서 같은 최소 체류 기준을 쓴다."""
+    need = quality.need(p)
+    floor = 7 if c["kind"] == "meal" and quality.quick(p) else 10
+    return max(floor, c.get("minimum_stay") or 0, (c["min_minutes"] or 0) // 2, need if need >= 60 else 25 if need >= 40 else 0)
 
 
 def rank(places, lat, lon, c, now, sky=None, home=None):
@@ -64,8 +71,14 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
                 continue
         walk = walk_minutes(d)
         back = walk_minutes(public_places.meters(*home, p["lat"], p["lon"])) if home else walk
+        if c.get("max_walk_minutes") and max(walk, back) > c["max_walk_minutes"]:
+            continue
+        if c.get("max_round_walk") and walk + back > c["max_round_walk"]:
+            continue
         seen = hours.at_minute(p.get("hours"), now, walk)
         is_open = seen["open"] if seen else None
+        if c.get("minimum_stay") and seen and (not is_open or (seen["until"] is not None and seen["until"] < c["minimum_stay"])):
+            continue
         fits, doubt = quality.now_fits({**p, "open": is_open}, now + datetime.timedelta(minutes=walk), sky)
         fit = fits[kind]
         if not fit:
@@ -84,10 +97,10 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
             stay = c["max_minutes"] - walk - back - BUFFER
             if is_open and seen["until"] is not None:
                 stay = min(stay, seen["until"])
-            floor = 7 if quality.quick(p) and c["kind"] == "meal" else 10          # 버거·김밥은 포장해 나올 수 있다
-            if stay < max(floor, (c["min_minutes"] or 0) // 2) or (need >= 60 and stay < need) or (need >= 40 and stay < 25):     # 뷔페·고깃집에 11분은 없는 것과 같다
+            if stay < minimum_stay(p, c):
                 continue
-            fit -= 0.4 if stay < need and floor == 10 else 0.1 if stay < need else 0          # 포장되는 곳은 짧아도 괜찮다
+            if stay < need:
+                fit -= 0.1 if kind == "meal" and quality.quick(p) else 0.4
         score = 0.6 * fit + 0.4 * math.exp(-d / 600) - (1 if is_open is False else 0)
         found.append((-score, p["id"], {**p, "score": score, "distance": d, "walk_minutes": walk, "back_minutes": back, "stay_minutes": stay, "likely_closed": doubt, "wet": quality.is_wet(p, sky),
                                         "open": is_open, "hours_today": seen["today"] if seen else None}))

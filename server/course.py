@@ -21,10 +21,11 @@ def brief(p):
     return p["kind"] in ("park", "market", "book") or p.get("category") == "명소"
 
 
-def split_stay(kinds, room, stops=()):
+def split_stay(kinds, room, stops=(), minimum=0):
     """쓸 수 있는 시간(room)을 각 곳에 나눈다. 최소 시간이 안 되면 None"""
     each = [(15, 35) if k == "see" and i < len(stops) and brief(stops[i]) else STAY[k] for i, k in enumerate(kinds)]
-    low, usual = [a for a, _ in each], [b for _, b in each]
+    low = [max(a, minimum) for a, _ in each]
+    usual = [max(b, minimum) for _, b in each]
     if room is not None and "coffee" in kinds:          # 시간이 남으면 카페에서 20분까지 더 쉰다
         usual[kinds.index("coffee")] += min(20, max(0, room - sum(usual)))
     if room is None:
@@ -32,12 +33,12 @@ def split_stay(kinds, room, stops=()):
     extra = min(room, sum(usual)) - sum(low)
     if extra < 0:
         return None
-    share = extra / (sum(usual) - sum(low))
+    share = extra / max(1, sum(usual) - sum(low))
     return tuple(a + int(share * (b - a)) for a, b in zip(low, usual))
 
 
 def _side(places, lat, lon, c, kind, keywords, now, sky, home):
-    side = {**c, "kind": kind, "keywords": keywords, "min_minutes": None, "max_minutes": None}
+    side = {**c, "max_round_walk": None, "minimum_stay": None, "kind": kind, "keywords": keywords, "min_minutes": None, "max_minutes": None}
     top = [p for p in ranking.rank(places, lat, lon, side, now, sky, home)
            if p["open"] is not False and not events.CLOSED_TO_WALK_IN.search(p.get("booking") or "") and not p.get("wet")
            and quality.fits(p)[kind] >= 0.6 and quality.need(p) <= STAY[kind][1]]        # 영화처럼 오래 걸리는 것은 코스에 넣지 않는다
@@ -82,8 +83,13 @@ def plan(places, lat, lon, c, kinds, now, sky=None, home=None, limit=3, keep=())
         if len({p["id"] for p in combo}) < len(combo) or len({p["name"][:3] if p["kind"] != "popup" else p["name"] for p in combo}) < len(combo):         # 같은 체인 두 곳도 뺀다
             continue
         legs = [combo[0]["walk_minutes"]] + [walk_minutes(public_places.meters(a["lat"], a["lon"], b["lat"], b["lon"])) for a, b in zip(combo, combo[1:])]
+        if c.get("max_walk_minutes") and max(legs) > c["max_walk_minutes"]:
+            continue
         walking = sum(legs) + combo[-1]["back_minutes"]
-        stays = split_stay(kinds, None if c["max_minutes"] is None else c["max_minutes"] - walking - BUFFER, combo)
+        if c.get("max_round_walk") and walking > c["max_round_walk"]:
+            continue
+        room = None if c["max_minutes"] is None else c["max_minutes"] - walking - BUFFER
+        stays = split_stay(kinds, room, combo, c.get("minimum_stay") or 0)
         if stays is None:
             continue
         stops, arrive = [], 0

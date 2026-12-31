@@ -22,6 +22,13 @@ xcrun simctl spawn "$ID" launchctl list | grep -i localmate || echo "앱이 꺼�
 # 홈 화면의 아이콘과, 화면이 가장 작은 아이폰에서 같은 순서의 앞부분
 xcrun simctl terminate "$ID" com.localmate.app; sleep 2
 xcrun simctl io "$ID" screenshot --type=jpeg shots/90_home.jpg >/dev/null 2>&1
+# 별도 실행으로 기존 시연 순서와 독립적으로 시간 지도도 남긴다.
+xcrun simctl location "$ID" set 37.5572,126.9245
+xcrun simctl launch "$ID" com.localmate.app -demo 1 -timeMapDemo 1 -AppleLanguages "(ko)" -AppleLocale ko_KR
+for i in 1 2 3; do
+  sleep 7
+  xcrun simctl io "$ID" screenshot --type=jpeg "shots/time_map_$i.jpg" >/dev/null 2>&1
+done
 xcrun simctl shutdown "$ID"
 SMALL=$(xcrun simctl create small "iPhone SE (3rd generation)") || exit 0
 xcrun simctl boot "$SMALL"; xcrun simctl bootstatus "$SMALL" -b | tail -1

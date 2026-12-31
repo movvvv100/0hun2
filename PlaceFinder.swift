@@ -289,6 +289,8 @@ final class PlaceFinder: ObservableObject {
     }
 
     private static func isCandidate(_ place: FoundPlace, _ intent: VisitIntent, minimumStay: Int) -> Bool {
+        if let limit = intent.maxRoundWalk, 2 * place.walkMinutes > limit { return false }
+        if let limit = intent.maxWalkMinutes, place.walkMinutes > limit { return false }
         guard fit(place.kind, intent) > 0, place.matches(intent.keywords), hasTime(for: place, intent) else { return false }
         if let known = place.fits?[intent.kind.rawValue], known <= 0 { return false }
         return place.stayMinutes(within: intent.maxMinutes) >= minimumStay
@@ -321,7 +323,7 @@ final class PlaceFinder: ObservableObject {
 
     /// 200m, 500m, 1km 구간에서 골고루 골라, 넓게 찾을수록 새 장소가 더해지게 한다.
     static func choose(from raw: [FoundPlace], intent: VisitIntent) -> [FoundPlace] {
-        let minimumStay = max(10, (intent.minMinutes ?? 0) / 2)
+        let minimumStay = max(10, intent.minimumStay ?? 0, (intent.minMinutes ?? 0) / 2)
         let ranked = raw
             .filter { isCandidate($0, intent, minimumStay: minimumStay) }
             .map { (place: $0, score: score($0, intent)) }

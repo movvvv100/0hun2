@@ -26,6 +26,7 @@ struct CollectedPlacesView: View {
 
     @Environment(\.openURL) private var openURL
     @State private var limit = 6
+    @State private var timeMap: TimeMapInput?
     @Binding var isExpanded: Bool
 
     /// 접었을 때 목록 높이. 작은 아이폰에서는 지도가 보이도록 줄인다.
@@ -103,6 +104,22 @@ struct CollectedPlacesView: View {
         }
         .animation(.spring(response: 0.38, dampingFraction: 0.9), value: isExpanded)
         .shadow(color: .black.opacity(0.12), radius: 22, y: -8)
+        #if DEBUG
+        .onChange(of: agent.answerID) { _, _ in
+            if UserDefaults.standard.bool(forKey: "timeMapDemo") { openTimeMap() }
+        }
+        #endif
+        .fullScreenCover(item: $timeMap) { input in
+            TimeMapView(input: input) { value in
+                intent.minMinutes = nil
+                intent.maxMinutes = value
+            }
+        }
+    }
+
+    private func openTimeMap() {
+        timeMap = agent.timeMapInput(origin: originCoordinate, name: originName, intent: intent,
+                                     radius: radius, skipped: skippedIDs)
     }
 
     private var titleBar: some View {
@@ -112,6 +129,14 @@ struct CollectedPlacesView: View {
                 Text("\(originName) 출발 · \(radius)m 안 · \(intent.summary)").font(.system(size: 12)).foregroundStyle(muted).lineLimit(2)
             }
             Spacer()
+            if agent.going == nil && ServerConfig.base != nil {
+                Button(action: openTimeMap) {
+                    Label("시간 지도", systemImage: "map.fill").font(.caption.bold()).fixedSize()
+                        .padding(.horizontal, 10).frame(height: 34)
+                        .foregroundStyle(.mint).background(Color.mint.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain).disabled(agent.isAsking)
+            }
             Button(action: onClose) {
                 Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
                     .frame(width: 32, height: 32).background(Color.white.opacity(0.10), in: Circle())

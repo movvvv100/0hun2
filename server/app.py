@@ -24,6 +24,7 @@ import hours
 import public_places
 import quality
 import ranking
+import time_map
 
 
 def for_app(p, now, sky):
@@ -88,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        if path not in ("/v1/ask", "/v1/understand"):
+        if path not in ("/v1/ask", "/v1/understand", "/v1/time-map"):
             self.close_connection = True
             return self.reply(404, {"message_code": "NOT_FOUND"})
         started = time.monotonic()
@@ -102,6 +103,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(sent, dict):
                     raise ValueError
                 return self.reply(200, ask.understand(sent.get("text")))
+            if path == "/v1/time-map":
+                try:
+                    return self.reply(200, time_map.preview(sent, datetime.now(ranking.KST)))
+                except public_places.PlacesError as error:
+                    return self.reply(503, {"message_code": error.code})
             result = ask.ask(sent)
         except ValueError:      # JSON 오류와 ask.InvalidRequest
             return self.reply(422, {"message_code": "INVALID_REQUEST"})
