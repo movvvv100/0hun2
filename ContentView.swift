@@ -36,6 +36,7 @@ struct ContentView: View {
     @State private var lastAbsorbedAt = 0.0
     @State private var lastAbsorbedTint = Color.teal
     @State private var showPrompt = false
+    @State private var showQuickShop = false
     @State private var didAskLocation = false
     @State private var visitContext = ""
     @State private var locationPressTask: Task<Void, Never>?
@@ -129,6 +130,10 @@ struct ContentView: View {
             guard showResults else { return }
             isPanelExpanded = false       // 새로 고른 곳을 지도에서도 보게 한다
             focusMap()
+        }
+        .sheet(isPresented: $showQuickShop) {
+            QuickShopSheet(center: origin.coordinate, originName: origin.name, minutes: intent.hasTimeLimit ? intent.maxMinutes : nil)
+                .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $showPrompt) {
             VisitPromptSheet(context: $visitContext, intent: $intent, speech: speech, origin: origin) {
@@ -308,6 +313,13 @@ struct ContentView: View {
                 }
             }
             conditionRow
+            Button { showQuickShop = true } label: {
+                Label("근처 편의점 · 카페", systemImage: "basket.fill")
+                    .font(.subheadline.bold()).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
+            }
+            .disabled(isSearching)
             Button { exploreNearby() } label: {
                 Label("1km 주변 탐색", systemImage: "location.magnifyingglass")
                     .font(.system(size: 15, weight: .bold)).foregroundStyle(.black)
@@ -1186,5 +1198,107 @@ private struct VisitPromptSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(10)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// On-demand Apple Maps search. No business results are persisted or sent to the agent.
+private struct QuickShopSheet: View {
+    let center: CLLocationCoordinate2D
+    let originName: String
+    let minutes: Int?
+    @Environment(\.dismiss) private var dismiss
+    @State private var category = "편의점"
+    @State private var items: [Shop] = []
+    @State private var busy = false
+    @State private var failed = false
+    @State private var revision = 0
+
+    private struct Shop: Identifiable {
+        let id: String
+        let item: MKMapItem
+        let distance: Int
+        var walk: Int { max(1, Int(ceil(Double(distance) * 1.3 / 67))) }
+        var required: Int { walk * 2 + 5 + 7 }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Picker("장소 종류", selection: $category) {
+                        Text("편의점").tag("편의점")
+                        Text("카페").tag("카페")
+                    }.pickerStyle(.segmented)
+                    Text("\(originName) 기준 1km · \(minutes.map { "남은 시간 \($0)분" } ?? "시간 제한 없음")")
+                        .font(.subheadline)
+                    Text("왕복 거리 추정 + 구매 5분 + 여유 7분. 영업·재고·가격·실제 경로는 방문 전 확인하세요.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if busy {
+                    HStack { ProgressView(); Text("주변 장소를 찾고 있어요") }
+                } else if failed {
+                    Text("Apple 지도 검색에 실패했어요.")
+                    Button("다시 검색") { revision += 1 }
+                } else if items.isEmpty {
+                    Text("1km 이내 검색 결과가 없어요.").foregroundStyle(.secondary)
+                    Button("다시 검색") { revision += 1 }
+                } else {
+                    Section("가까운 순") {
+                        ForEach(items) { shop in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(shop.item.name ?? category).font(.headline)
+                                if let address = shop.item.placemark.title {
+                                    Text(address).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Text("직선 \(shop.distance)m · 편도 약 \(shop.walk)분")
+                                    .font(.subheadline)
+                                if let minutes {
+                                    Text(shop.required <= minutes ? "시간상 가능(추정) · \(shop.required)분 필요" : "시간 부족(추정) · \(shop.required)분 필요")
+                                        .font(.caption.bold()).foregroundStyle(shop.required <= minutes ? Color.teal : Color.orange)
+                                }
+                                Button("Apple 지도에서 길찾기") {
+                                    shop.item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeWalking])
+                                }.font(.subheadline)
+                            }.padding(.vertical, 4)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("간편 주변 검색")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("닫기") { dismiss() } } }
+            .task(id: "\(category)-\(revision)") { await search(category) }
+        }
+    }
+
+    @MainActor private func search(_ requested: String) async {
+        busy = true; failed = false; items = []
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = requested
+        request.region = MKCoordinateRegion(center: center, latitudinalMeters: 2000, longitudinalMeters: 2000)
+        request.resultTypes = .pointOfInterest
+        if requested == "카페" { request.pointOfInterestFilter = MKPointOfInterestFilter(including: [.cafe]) }
+        let searcher = MKLocalSearch(request: request)
+        do {
+            let response = try await searcher.start()
+            guard !Task.isCancelled, requested == category else { return }
+            let origin = CLLocation(latitude: center.latitude, longitude: center.longitude)
+            var seen = Set<String>()
+            items = response.mapItems.compactMap { item in
+                guard let name = item.name else { return nil }
+                if requested == "편의점" {
+                    let n = name.uppercased().replacingOccurrences(of: " ", with: "")
+                    guard n.contains("편의점") || n.hasPrefix("CU") || n.hasPrefix("GS25") || n.hasPrefix("세븐일레븐") || n.hasPrefix("7-ELEVEN") || n.hasPrefix("이마트24") || n.hasPrefix("EMART24") else { return nil }
+                }
+                let c = item.placemark.coordinate
+                let d = Int(origin.distance(from: CLLocation(latitude: c.latitude, longitude: c.longitude)))
+                let id = "\(name)-\(Int((c.latitude * 100000).rounded()))-\(Int((c.longitude * 100000).rounded()))"
+                guard d <= 1000, seen.insert(id).inserted else { return nil }
+                return Shop(id: id, item: item, distance: d)
+            }.sorted { $0.distance == $1.distance ? $0.id < $1.id : $0.distance < $1.distance }
+            busy = false
+        } catch {
+            guard !Task.isCancelled, requested == category else { return }
+            busy = false; failed = true
+        }
     }
 }
