@@ -542,7 +542,13 @@ private enum WalkingRoute {
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: from))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: to))
         request.transportType = .walking
-        let response = try await MKDirections(request: request).calculate()
+        let directions = MKDirections(request: request)
+        let response = try await withTaskCancellationHandler {
+            try await directions.calculate()
+        } onCancel: {
+            directions.cancel()
+        }
+        try Task.checkCancellation()
         guard let seconds = response.routes.first?.expectedTravelTime, seconds.isFinite, seconds > 0 else {
             throw URLError(.badServerResponse)
         }
@@ -991,7 +997,9 @@ struct TimeMapView: View {
                         for p in results where routes[p.id] == nil {
                             guard !Task.isCancelled else { return }
                             do {
-                                routes[p.id] = try await WalkingRoute.pair(p, from: input.start, to: input.home)
+                                let pair = try await WalkingRoute.pair(p, from: input.start, to: input.home)
+                                guard !Task.isCancelled else { return }
+                                routes[p.id] = pair
                                 routeFailures.remove(p.id)
                             } catch {
                                 guard !Task.isCancelled else { return }
