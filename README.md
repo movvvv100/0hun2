@@ -3,6 +3,14 @@
 낯선 동네에서 지금 상황에 맞는 곳을 찾아 주는 iPhone 앱.
 "기차 전까지 1~2시간 조용히 작업할 곳"처럼 적으면 시간·목적·분위기를 읽어 주변 장소를 모으고, 상황이 바뀌면 다시 추천한다.
 
+## 화면
+
+| 상황을 말로 적기 | 시간에 맞는 추천 | 상황이 바뀌면 다시 | 세 곳 코스 | 시간 지도 |
+|---|---|---|---|---|
+| <img src="docs/images/1-input.jpg" width="170" alt="상황 입력"> | <img src="docs/images/2-picks.jpg" width="170" alt="추천 카드"> | <img src="docs/images/3-changed.jpg" width="170" alt="다시 추천"> | <img src="docs/images/4-course.jpg" width="170" alt="코스"> | <img src="docs/images/5-time-map.jpg" width="170" alt="시간 지도"> |
+
+GitHub Actions의 iPhone 시뮬레이터에서 찍은 화면이다.
+
 ## 할 수 있는 것
 
 | 이렇게 말하면 | 이렇게 한다 |
