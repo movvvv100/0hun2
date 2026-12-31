@@ -864,7 +864,7 @@ def _answered(reply, r, places, at, c, now, sky, home):
     if topic == "back":
         left = c["max_minutes"]
         say = f"{(now + timedelta(minutes=left)):%H:%M}까지 돌아오면 돼요. 지금부터 {length(left)} 남았어요." if left else "돌아갈 시각을 아직 몰라요. ‘1시간 남았어’나 ‘5시까지’처럼 적어 주세요."
-    elif topic in ("until", "hours") and open_hours and not (p and p["until"]):
+    elif open_hours and (topic == "hours" or topic == "until" and not (p and p["until"])):
         say = open_hours
     elif not p:
         say = f"‘{name}’{josa(name, '은', '는')} 지금 출발점의 자료에서 찾을 수 없어요."

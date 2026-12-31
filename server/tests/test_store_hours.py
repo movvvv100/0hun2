@@ -56,6 +56,23 @@ class StoreHours(unittest.TestCase):
         self.assertIsNone(say({"name": "가게"}, DATE))
         self.assertIsNone(ask._hours_line("가게", None, None, DATE))
 
+    def test_closing_questions(self):
+        import rules
+        shown = [{"id": "a", "name": "첫 가게"}, {"id": "b", "name": "둘째 가게"}]
+        for text, want in (("주문 마감 몇 시야?", 0), ("라스트오더 언제야?", 0), ("두 번째 마감 몇 시야?", 1)):
+            self.assertEqual(rules.question(text, shown), ("hours", want), text)
+        self.assertIsNone(rules.question("과제 마감이 5시야 작업할 곳", shown))
+
+    def test_popup_hours(self):
+        """기간이 있는 팝업도 '몇 시에 닫아?'에는 시간으로, '언제까지 해?'에는 기간으로 답한다."""
+        import check_demo as demo
+        send = lambda text, before=None: ask.ask(demo.request(text, demo.HONGDAE, before, "fast"), now=DATE, sky_of=lambda *a: None)
+        r = send("홍대에서 데이트할래")
+        popup = next(i for i, p in enumerate(r["picks"]) if p["until"] and p["hours_today"])
+        nth = ("첫", "두", "세")[popup]
+        self.assertIn(r["picks"][popup]["hours_today"], send(f"{nth} 번째 몇 시에 닫아?", r)["note"])
+        self.assertIn(r["picks"][popup]["until"], send(f"{nth} 번째 언제까지 해?", r)["note"])
+
     def test_validity_and_holiday(self):
         checked = datetime.fromisoformat(self.shop["hours_checked"]).replace(hour=14)
         for days in (-1, 90):
