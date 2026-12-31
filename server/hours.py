@@ -98,9 +98,67 @@ def with_schedule(place):
             "hours_checked": row["checked"], "last_order": row["last_order"] or None}
 
 
+@functools.lru_cache(maxsize=1)
+def date_schedules():
+    """명시적으로 검토한 날짜별 예외. 일반 시간표를 공휴일에 복사하지 않는다."""
+    path = Path(__file__).parent / "data" / "date_hours.csv"
+    with path.open(encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    table = {}
+    for row in rows:
+        key = row["id"], row["date"]
+        if key in table:
+            raise ValueError("날짜별 시간표 중복")
+        datetime.date.fromisoformat(row["date"])
+        datetime.date.fromisoformat(row["checked"])
+        if not row["source"].startswith("https://"):
+            raise ValueError("날짜별 시간표 출처 누락")
+        if row["hours"] != "휴무":
+            pattern = re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-4]):([0-5]\d)", row["hours"])
+            if not pattern:
+                raise ValueError("날짜별 영업시간 형식 오류")
+            h,m,h2,m2=map(int,pattern.groups())
+            if not 60*h+m < 60*h2+m2 <= 1440:
+                raise ValueError("날짜별 영업시간 범위 오류")
+            if row["last_order"]:
+                cutoff = datetime.time.fromisoformat(row["last_order"])
+                if not 60*h+m < 60*cutoff.hour+cutoff.minute <= 60*h2+m2:
+                    raise ValueError("날짜별 주문 마감 범위 오류")
+        elif row["last_order"]:
+            raise ValueError("휴무에는 주문 마감이 있을 수 없음")
+        table[key] = row
+    return table
+
+
+def date_state(place, arrival):
+    row = date_schedules().get((place.get("id"), arrival.date().isoformat()))
+    if not row or row["address"] != place.get("address"):
+        return None
+    if "".join(row["name"].split()) != "".join((place.get("name") or "").split()):
+        return None
+    age=(arrival.date()-datetime.date.fromisoformat(row["checked"])).days
+    if not 0 <= age < 90:
+        return None
+    result={"open": False, "until": None, "today": row["hours"],
+            "hours_source": row["source"], "hours_checked": row["checked"], "last_order": row["last_order"] or None}
+    if row["hours"] == "휴무":
+        return result
+    lo,hi = [60*int(t.split(":")[0])+int(t.split(":")[1]) for t in row["hours"].split("-")]
+    now=arrival.hour*60+arrival.minute
+    if lo <= now < hi:
+        result.update(open=True, until=hi-now)
+        if row["last_order"]:
+            h,m=map(int,row["last_order"].split(":"))
+            result["order_in"]=60*h+m-now
+    return result
+
+
 def at_place(place, start, walk):
     """도착일 기준. 확인 전이거나 90일이 지난 공식 시간표는 미확인으로 되돌린다."""
     arrival = start + datetime.timedelta(minutes=walk)
+    exception = date_state(place, arrival)
+    if exception is not None:
+        return exception
     if place.get("hours_checked"):
         age = (arrival.date() - datetime.date.fromisoformat(place["hours_checked"])).days
         if not 0 <= age < 90:

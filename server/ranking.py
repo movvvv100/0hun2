@@ -78,6 +78,8 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
         # 도착 시각을 계산할 수 있는 추천 요청에서만 지점 시간표를 적용한다.
         p = hours.with_schedule(p)
         seen = hours.at_place(p, now, walk)
+        if seen and seen.get("hours_source"):
+            p = {**p, "hours_source": seen["hours_source"], "hours_checked": seen["hours_checked"], "last_order": seen["last_order"]}
         if seen and seen.get("order_in", 1) <= 0:
             continue
         is_open = seen["open"] if seen else None
