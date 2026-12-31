@@ -556,7 +556,7 @@ def _ask(req, model, search, now, sky_of):
     # 도보 시간과 복귀 여유를 AI가 전체 일정으로 덮어쓰지 않도록 한다.
     for key in ("max_walk_minutes", "max_round_walk", "minimum_stay"):
         state["c"][key] = read[key]
-    parsed_text = rules.digits(text)
+    parsed_text = rules.plain_stay(rules.digits(text))
     precise_time = any(re.search(pattern, parsed_text) for pattern in (rules.WALK, rules.ROUND_WALK, rules.STAY, rules.CLEAR_STAY, rules.DIGITAL, rules.EARLY))
     wants_course = read["course"] if not event else None
     if state["limit"]:

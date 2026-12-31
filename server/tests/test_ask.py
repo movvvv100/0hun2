@@ -218,6 +218,21 @@ class Ask(unittest.TestCase):
         self.assertEqual(a[:2], b[:2])
         self.assertNotEqual(a[2], b[2])
 
+    def test_stay_in_hours(self):
+        for text, stay in (("최소 1시간 반은 있을래", 90), ("적어도 두 시간 작업", 120), ("최소 30분은 있을래", 30)):
+            c = fast(text)["intent"]
+            self.assertEqual((c["minimum_stay"], c["max_minutes"]), (stay, None), text)
+        self.assertEqual(fast("5분은 너무 멀어", fast("커피 2시간"))["intent"]["max_minutes"], 120)
+
+    def test_time_map_survives_a_broken_model(self):
+        import time_map
+        now = datetime(2027, 1, 5, 14, 0, tzinfo=ask.KST)
+        c = {**ranking.conditions(kind="coffee"), "max_minutes": 60}
+        with mock.patch.object(time_map.ask, "ai_ready", lambda: True), mock.patch.object(time_map.ask, "ask", side_effect=KeyError("펑")), mock.patch("traceback.print_exc"):
+            r = time_map.recommend({**REQ, "mode": "ai"}, SHOPS, c, 10, now, None, (REQ["lat"], REQ["lon"]), None)
+        self.assertEqual(r["by"], "rules")
+        self.assertTrue(r["ids"])
+
     def test_diets(self):
         import food
         for text, want in (("글루텐프리", ["밀가루"]), ("채소만 먹어", ["고기", "해산물"]), ("할랄", ["돼지고기"]), ("비건 말고 고기", [])):

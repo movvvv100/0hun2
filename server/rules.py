@@ -128,9 +128,19 @@ def until_clock(text, now):
 SPAN = r"(\d{1,2})\s*시\s*(?:부터|에서)\s*(?:오후\s*|저녁\s*|밤\s*)?(\d{1,2})\s*시\s*(?:까지|$)"
 
 
+HOURS_SAID = {"한": 1, "두": 2, "세": 3, "네": 4}
+
+
+def plain_stay(text):
+    """"최소 1시간 반", "적어도 2시간"을 분으로 바꾼다. 최소 체류는 분으로만 읽는다. "5분은 너무 멀어"의 5분은 남은 시간이 아니다."""
+    text = re.sub(r"(최소(?:한)?|적어도|체류(?:\s*시간)?(?:은|는)?\s*(?:최소)?)\s*(\d+|한|두|세|네)\s*시간(?!\s*(?:남|늘|줄|전|뒤|후))\s*(?:(반)|(\d+)\s*분)?",
+                  lambda m: f"{m[1]} {int(HOURS_SAID.get(m[2], m[2])) * 60 + (30 if m[3] else int(m[4] or 0))}분", text)
+    return re.sub(r"\d+\s*분\s*(?:은|도|이나|이면)?\s*(?=(?:너무\s*|좀\s*)?(?:멀|걷기))", " ", text)
+
+
 def minutes(text, now):
     """(최소, 최대) 또는 None"""
-    text = re.sub(r"24\s*시간", " ", digits(text))          # "24시간 하는 데"는 남은 시간이 아니다
+    text = re.sub(r"24\s*시간", " ", plain_stay(digits(text)))          # "24시간 하는 데"는 남은 시간이 아니다
     text = re.sub(DIGITAL, r"\1시 \2분", text)
     t = re.sub(CLOCK, " ", text)
     for pattern in (ROUND_WALK, WALK, STAY):
@@ -298,7 +308,7 @@ def english(text):
 
 def understand(text, conditions, now=None):
     """apply보다 넓게 읽는다. 부정("라멘 말고"), 이미 한 일("밥은 먹었고"), 걷기 힘든 사정, '상관없다'는 말까지 본다."""
-    text = digits(text)
+    text = plain_stay(digits(text))
     passed = re.sub(r"(?:\d+\s*시간\s*)?(?:\d+\s*분|반)?\s*(?:이나\s*|이\s*|쯤\s*)?(?:지났|지나갔|흘렀)\S*", " ", text)
     late, text = passed != text, passed          # "벌써 30분 지났네": 지난 시간은 앱이 이미 빼고 있다
     rest = re.sub(BEFORE, " ", re.sub(TIRED_OF, " ", re.sub(DONE, " ", text)))

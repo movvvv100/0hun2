@@ -1,4 +1,5 @@
 """한 곳에 들렀다 돌아오는 시간 지도. 후보를 한 번 계산하고 슬라이더는 기기에서 움직인다."""
+import traceback
 from datetime import timedelta
 
 import ask
@@ -108,7 +109,13 @@ def recommend(sent, places, conditions, minimum, now, sky, start, home):
     if sent.get("mode") == "ai" and ask.ai_ready():
         candidates = [p for p in places if p["id"] in eligible]
         request = {**sent, "before": conditions, "fixed_kind": conditions["kind"], "shown": []}
-        reply = ask.ask(request, search=lambda *_: candidates, now=now, sky_of=lambda *_: sky)
+        try:
+            reply = ask.ask(request, search=lambda *_: candidates, now=now, sky_of=lambda *_: sky)
+        except ask.InvalidRequest:
+            raise
+        except Exception:           # AI와 주고받다 생긴 오류로 지도까지 멈추지 않는다. 조건 기준으로 답한다
+            traceback.print_exc()
+            reply = {"by": "rules"}
         if reply["by"] == "ai" and not reply.get("course"):
             ids = [p["id"] for p in reply["picks"] if p["id"] in eligible]
             if ids:
