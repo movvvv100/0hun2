@@ -1,5 +1,7 @@
 """공식 안내를 다른 지점에 적용하거나 이전 시간표를 현재 정보처럼 보이지 않게 한다."""
+import csv
 from datetime import datetime, timedelta
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -21,10 +23,21 @@ class StoreHours(unittest.TestCase):
         self.shop = hours.with_schedule(self.place)
 
     def test_schedule_provenance(self):
-        self.assertGreaterEqual(len(self.rows), 8)
+        with (Path(hours.__file__).parent / "data" / "store_hours.csv").open(encoding="utf-8") as f:
+            records = list(csv.DictReader(f))
+        self.assertGreaterEqual(len(self.rows), 22)
+        self.assertEqual(len(self.rows), len(records), "중복 매장 ID")
         for row in self.rows.values():
+            self.assertTrue(all(row[k].strip() for k in ("name", "address", "id")))
+            datetime.fromisoformat(row["checked"])
             self.assertTrue(row["source"].startswith("https://"))
             self.assertIsNotNone(hours.parse(row["hours"]))
+            if row["last_order"]:
+                cutoff = datetime.strptime(row["last_order"], "%H:%M")
+                minute = cutoff.hour * 60 + cutoff.minute
+                for spans in hours.parse(row["hours"]).values():
+                    if spans:
+                        self.assertTrue(any(start < minute <= end for start, end in spans))
         self.assertEqual(self.shop["hours_checked"], self.onion["checked"])
         self.assertEqual(self.shop["hours_source"], self.onion["source"])
         compact = {**self.place, "name": self.place["name"].replace(" ", "")}
@@ -38,9 +51,25 @@ class StoreHours(unittest.TestCase):
         for days in (-1, 90):
             self.assertIsNone(hours.at_place(self.shop, checked + timedelta(days=days), 0))
         self.assertIsNone(hours.at_place(self.shop, DATE.replace(day=1), 1))
+        for day in range(6, 10):
+            self.assertIsNone(hours.at_place(self.shop, DATE.replace(month=2, day=day), 0))
+        self.assertTrue(hours.at_place(self.shop, DATE.replace(month=2, day=10), 0)["open"])
         self.assertTrue(hours.at_place(self.shop, DATE, 1)["open"])
         self.assertFalse(hours.at_place(self.shop, DATE.replace(day=9, hour=9), 1)["open"])
         self.assertTrue(hours.at_place(self.shop, DATE.replace(hour=9), 1)["open"])
+
+    def test_same_building_and_weekend(self):
+        shop = hours.with_schedule({**self.place, "id": "MA0106202201A2364654",
+                                    "address": "서울특별시 용산구 한강대로23길 55",
+                                    "name": "스타벅스 용산아이파크몰"})
+        self.assertEqual(hours.at_place(shop, DATE, 0)["today"], "08:30-22:00")
+        other = {"name": "스타벅스 용산아이파크몰1F", "id": "MA0106202411A2476484", "address": shop["address"]}
+        self.assertNotIn("hours", hours.with_schedule(other))
+        weekday = self.rows["MA0106202201A0153234"]
+        self.assertFalse(hours.at_place(weekday, DATE.replace(day=9), 0)["open"])
+        midnight = self.rows["MA0106202201A0153100"]
+        self.assertEqual(hours.at_place(midnight, DATE.replace(hour=23, minute=59), 0)["until"], 1)
+        self.assertFalse(hours.at_place(midnight, DATE.replace(hour=23, minute=59), 1)["open"])
 
     def test_pick_shows_only_valid_schedule(self):
         def pick(at):

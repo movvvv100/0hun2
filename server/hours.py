@@ -101,6 +101,10 @@ def at_place(place, start, walk):
         age = (arrival.date() - datetime.date.fromisoformat(place["hours_checked"])).days
         if not 0 <= age < 90:
             return None
+        # 이번 시간표의 유효기간에 해당하는 설 연휴와 대체공휴일.
+        # https://astro.kasi.re.kr/life/post/calendarData?year=2027
+        if (arrival.year, arrival.month) == (2027, 2) and 6 <= arrival.day <= 9:
+            return None
     result = state(place.get("hours"), arrival)
     if result and result["open"] and place.get("last_order"):
         h, m = map(int, place["last_order"].split(":"))
