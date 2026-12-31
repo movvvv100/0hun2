@@ -119,6 +119,8 @@ def shop(pid, name, branch, code, label, lat, lon, address):
         lat, lon, name = float(lat), float(lon), " ".join(re.sub(r"\(주\)|㈜|주식회사|\(유\)|유한회사", " ", name).split())
     except (TypeError, ValueError, AttributeError):
         return None
+    if not math.isfinite(lat) or not math.isfinite(lon) or not (32 <= lat <= 39 and 124 <= lon <= 132):
+        return None
     if not kind or not name or not pid or re.search("업소명|상호명?\\s*없음|상호\\s*미정|^무명$", name):
         return None
     branch = (branch or "").strip()
@@ -347,7 +349,8 @@ def _with_osm(places, lat, lon, radius):
     names = [(plain(r["name"]), r) for r in near]
     out, used = [], set()
     for p in places:
-        mine, text, matched = plain(p["name"]), "", False
+        mine, matched = plain(p["name"]), False
+        exact_hours = set()
         for theirs, r in names:
             if abs(p["lat"] - r["lat"]) > 0.0009 or abs(p["lon"] - r["lon"]) > 0.0012:      # 이름을 견주기 전에 먼 곳부터 거른다
                 continue
@@ -355,8 +358,9 @@ def _with_osm(places, lat, lon, radius):
             if same and meters(p["lat"], p["lon"], r["lat"], r["lon"]) <= 80:
                 used.add(r["id"])
                 matched = True
-                text = r["hours"] or text
-        out.append({**p, "hours": text or None, "on_osm": matched})
+                if mine == theirs and r["hours"]:
+                    exact_hours.add(r["hours"])
+        out.append({**p, "hours": next(iter(exact_hours)) if len(exact_hours) == 1 else None, "on_osm": matched})
     for r in near:
         if r["kind"] != "hours" and r["id"] not in used:
             out.append({"id": f"osm-{r['id']}", "name": r["name"], "kind": r["kind"], "category": r["category"], "lat": r["lat"], "lon": r["lon"],

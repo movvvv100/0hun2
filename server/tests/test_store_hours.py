@@ -44,7 +44,7 @@ class StoreHours(unittest.TestCase):
         self.assertEqual(hours.with_schedule(compact)["hours"], self.shop["hours"])
         for key in ("name", "address", "id"):
             self.assertNotIn("hours", hours.with_schedule({**self.place, key: "다른 지점"}))
-        self.assertEqual(hours.with_schedule({**self.place, "hours": "24/7"})["hours"], "24/7")
+        self.assertEqual(hours.with_schedule({**self.place, "hours": "24/7"})["hours"], self.shop["hours"])
 
     def test_validity_and_holiday(self):
         checked = datetime.fromisoformat(self.shop["hours_checked"]).replace(hour=14)

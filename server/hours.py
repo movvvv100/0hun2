@@ -90,7 +90,7 @@ def store_schedules():
 
 def with_schedule(place):
     row = store_schedules().get(place.get("id"))
-    if not row or place.get("hours") or place.get("address") != row["address"]:
+    if not row or place.get("address") != row["address"]:
         return place
     if "".join((place.get("name") or "").split()) != "".join(row["name"].split()):
         return place

@@ -106,6 +106,9 @@ def rank(places, lat, lon, c, now, sky=None, home=None):
             if stay < need:
                 fit -= 0.1 if kind == "meal" and quality.quick(p) else 0.4
         score = 0.6 * fit + 0.4 * math.exp(-d / 600) - (1 if is_open is False else 0)
+        # 시간 제한이 있을 때 검증 가능한 도착 시각을 근소하게 우선한다.
+        if c["max_minutes"] and is_open is True:
+            score += 0.08
         found.append((-score, p["id"], {**p, "score": score, "distance": d, "walk_minutes": walk, "back_minutes": back, "stay_minutes": stay, "likely_closed": doubt, "wet": quality.is_wet(p, sky),
                                         "open": is_open, "hours_today": seen["today"] if seen else None}))
     found.sort(key=lambda x: x[:2])

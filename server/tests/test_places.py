@@ -159,9 +159,9 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual(got, [None, None, "restaurant", "restaurant", "bakery", "restaurant"])
 
     def test_company_words_are_removed_from_names(self):
-        self.assertEqual(pp.shop("1", "(주)모퉁이  커피", "역점", "I21201", "카페", 1, 2, "")["name"], "모퉁이 커피 역점")
-        self.assertIsNone(pp.shop("1", "업소명없음", "", "I21201", "카페", 1, 2, ""))
-        self.assertIsNone(pp.shop("1", "주식회사", "", "I21201", "카페", 1, 2, ""))
+        self.assertEqual(pp.shop("1", "(주)모퉁이  커피", "역점", "I21201", "카페", LAT, LON, "")["name"], "모퉁이 커피 역점")
+        self.assertIsNone(pp.shop("1", "업소명없음", "", "I21201", "카페", LAT, LON, ""))
+        self.assertIsNone(pp.shop("1", "주식회사", "", "I21201", "카페", LAT, LON, ""))
 
     def test_errors_are_named_and_never_show_the_key(self):
         def http(code, reason, body):
@@ -182,7 +182,7 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual(pp.search(LAT, LON, 1000, "meal", lambda u: reply([], code="03")), [])
 
     def test_osm_adds_places_and_hours(self):
-        rows = [{"id": "n1", "name": "카페1 본점", "kind": "hours", "category": "", "lat": LAT, "lon": LON, "hours": "Mo-Su 09:00-18:00"},
+        rows = [{"id": "n1", "name": "카페1", "kind": "hours", "category": "", "lat": LAT, "lon": LON, "hours": "Mo-Su 09:00-18:00"},
                 {"id": "n2", "name": "성수미술관", "kind": "culture", "category": "갤러리", "lat": LAT + 0.001, "lon": LON, "hours": ""}]
         with mock.patch.object(pp, "_osm", ([r["lat"] for r in rows], rows)):
             got = pp.search(LAT, LON, 1000, "any", only_food([item(1), item(2)]))
