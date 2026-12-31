@@ -21,6 +21,7 @@ import course
 import events
 import food
 import gemini
+import hours
 import local_ai
 import muse
 import public_places
@@ -828,6 +829,22 @@ def josa(word, closed, opened):
     return closed if 0 <= last < 11172 and last % 28 else opened
 
 
+def _hours_line(name, place, ranked, now):
+    """'오늘 영업시간은 09:00-22:00이에요. 주문은 21:30까지예요.' 이미 닫아서 추천에서 빠진 곳도 시간표는 알려 준다. 모르면 None"""
+    if not place:
+        return None
+    place = hours.with_schedule(place)
+    seen = hours.at_place(place, now, 0)
+    today = seen["today"] if seen else (ranked or {}).get("hours_today")
+    if not today:
+        return None
+    if today.endswith("휴무"):
+        return f"‘{name}’{josa(name, '은', '는')} 오늘 {today}예요."
+    order = f" 주문은 {place['last_order']}까지예요." if place.get("last_order") else ""
+    shut = " 지금은 닫혀 있어요." if seen and not seen["open"] else ""
+    return f"‘{name}’의 오늘 영업시간은 {today}이에요.{order}{shut}"
+
+
 def _answered(reply, r, places, at, c, now, sky, home):
     """화면에 있는 곳에 대한 질문에 자료로 답한다. 자료에 없으면 없다고 한다. 화면에 있던 목록은 AI가 고른 것일 수 있어서, 다시 고른 것이 아니라 그 곳을 직접 찾아 답한다."""
     topic, i = r["question"]
@@ -842,18 +859,21 @@ def _answered(reply, r, places, at, c, now, sky, home):
         tries = ({**free, "kind": kind, "max_minutes": limit} for limit in (c["max_minutes"], None) for kind in KIND_OF.get(p["kind"], "any").split() + ["any"])
         p = next((found[0] for t in tries if (found := ranking.rank([p], *at, t, now, sky, home))), None)
         p = {**p, "until": events.until_text(p)} if p else None
+    open_hours = _hours_line(asked["name"], by_id.get(asked["id"]), p, now)
     name, unknown = asked["name"], "자료에 없어요. 카드의 ‘지도’에서 확인할 수 있어요."
     if topic == "back":
         left = c["max_minutes"]
         say = f"{(now + timedelta(minutes=left)):%H:%M}까지 돌아오면 돼요. 지금부터 {length(left)} 남았어요." if left else "돌아갈 시각을 아직 몰라요. ‘1시간 남았어’나 ‘5시까지’처럼 적어 주세요."
+    elif topic in ("until", "hours") and open_hours and not (p and p["until"]):
+        say = open_hours
     elif not p:
         say = f"‘{name}’{josa(name, '은', '는')} 지금 출발점의 자료에서 찾을 수 없어요."
     elif topic == "until":
-        say = f"‘{name}’{josa(name, '은', '는')} {p['until']} 해요." if p["until"] else f"‘{name}’{josa(name, '은', '는')} 기간이 정해진 곳이 아니에요."
+        say = f"‘{name}’{josa(name, '은', '는')} {p['until']} 해요." if p["until"] else f"‘{name}’의 영업시간은 {unknown}"
     elif topic == "booking":
         say = f"‘{name}’: {p['booking']}" if p.get("booking") else f"‘{name}’에 예약이 필요한지는 {unknown}"
     elif topic == "hours":
-        say = f"‘{name}’의 오늘 영업시간은 {p['hours_today']}이에요." if p["hours_today"] else f"‘{name}’의 영업시간은 {unknown}"
+        say = f"‘{name}’의 영업시간은 {unknown}"
     elif topic == "inside":
         rough = {"sky": "비"}
         say = f"‘{name}’{josa(name, '은', '는')} {'바깥이에요' if quality.is_wet(p, rough) else '업종으로 보면 실내예요'}."

@@ -46,6 +46,16 @@ class StoreHours(unittest.TestCase):
             self.assertNotIn("hours", hours.with_schedule({**self.place, key: "다른 지점"}))
         self.assertEqual(hours.with_schedule({**self.place, "hours": "24/7"})["hours"], "24/7")
 
+    def test_until_when_is_answered_with_hours(self):
+        """앱 입력칸의 예시 문장이다. 이미 닫아서 추천에서 빠진 곳도 시간표는 알려 준다."""
+        say = lambda place, at: ask._hours_line(place["name"], place, None, at)
+        self.assertIn("08:00-22:00이에요. 주문은 21:30까지예요.", say(self.place, DATE))
+        self.assertNotIn("닫혀", say(self.place, DATE))
+        self.assertIn("지금은 닫혀 있어요", say(self.place, DATE.replace(hour=23)))
+        self.assertIn("오늘 휴무예요", say({"name": "가게", "hours": "Mo 09:00-18:00"}, DATE))
+        self.assertIsNone(say({"name": "가게"}, DATE))
+        self.assertIsNone(ask._hours_line("가게", None, None, DATE))
+
     def test_validity_and_holiday(self):
         checked = datetime.fromisoformat(self.shop["hours_checked"]).replace(hour=14)
         for days in (-1, 90):

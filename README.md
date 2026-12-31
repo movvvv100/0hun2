@@ -53,7 +53,7 @@
 
 ## 아직 안 되는 것
 
-- 영업시간은 OpenStreetMap에 적힌 일부 가게만 안다. 나머지는 업종이 보통 닫는 시각으로 짐작해 뒤로 보낸다(팀이 정한 어림값).
+- 영업시간은 OpenStreetMap에 적힌 가게와 공식 안내를 확인한 62곳(2026-12-31 확인, 90일 뒤에는 쓰지 않음)만 안다. 나머지는 업종이 보통 닫는 시각으로 짐작해 뒤로 보낸다(팀이 정한 어림값).
 - 가격과 실제로 조용한지는 모른다. 예산은 넘기 쉬운 업종을 뒤로 보내는 데만 쓴다.
 - AI Agent(Gemini)는 `server/.env`에 `GEMINI_API_KEY`가 있을 때만 켜진다. Ollama는 `AI_PROVIDER=ollama`로 켠다. 둘 다 없거나 실패하면 정해진 규칙으로 고른다.
 - 도보 시간은 직선거리로 추정한다.
@@ -68,6 +68,7 @@
 
 - 가게: 소상공인시장진흥공단 상가(상권)정보, 공공데이터포털
 - 공원·전시·영업시간: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright)
+- 지점별 영업시간: 브랜드·시설의 공식 안내. 곳마다 `server/data/store_hours.csv`에 출처 주소와 확인일이 있다. 다시 모으는 방법은 `docs/store-hours.md`
 - 날씨: [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0)
 - 팝업·굿즈: 주최사 공지와 팝업 안내 글을 직접 확인해 정리. 곳마다 `server/data/events.csv`에 출처 주소가 있다
 - 지도와 길찾기: Apple 지도
