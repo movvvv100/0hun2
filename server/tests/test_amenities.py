@@ -6,7 +6,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import amenities, ask
+import amenities, ask, quality
 from test_ask import fast
 
 
@@ -34,6 +34,8 @@ class Amenities(unittest.TestCase):
                 place = dict(zip(data["fields"], row))
                 if place["id"] in amenities.registry():
                     self.assertTrue(amenities.facts(place, self.day), place)
+                    curated = {**place, "name": quality.tidy_name(quality.tidy_name(place["name"]))}
+                    self.assertTrue(amenities.facts(curated, self.day), curated)
                     matched.add(place["id"])
         self.assertEqual(matched, set(amenities.registry()))
 
