@@ -20,7 +20,7 @@ class WalkRehearsal(unittest.TestCase):
         self.assertIn('if let preview { openRehearsal(pair, preview) }', source)
         self.assertIn('WalkRehearsalView(session: session, chooseAlternative: chooseAlternative)', source)
         self.assertIn('VisitAssessment(place: activePreview.place', stage)
-        self.assertIn('실제 경로 · 가상 무대', stage)
+        self.assertIn('Apple 도보 안내선', stage)
         self.assertIn('WalkRehearsal.swift', project)
         self.assertIn('outwardMarkers = a.markers()', stage)
         self.assertIn('accessibilityIdentifier("rehearsal.camera")', stage)
@@ -51,9 +51,13 @@ class WalkRehearsal(unittest.TestCase):
         self.assertIn('switchPreview(option.id)', stage)
         self.assertIn('accessibilityIdentifier("rehearsal.routeSwitch")', stage)
         self.assertIn('accessibilityIdentifier("rehearsal.lookControls")', stage)
-        self.assertIn('가상 건물 모형', stage)
-        self.assertIn('가상 골목 배경', stage)
-        self.assertIn('가상 건물은 실제 도로·건물·횡단보도·장애물·혼잡도를 재현하지 않아요.', stage)
+        self.assertIn('참고 자료 없음 · 경로만', stage)
+        self.assertIn('OSM 도로선 참고 · 폭 미확인', stage)
+        self.assertNotIn('drawBackdrop(', stage)
+        self.assertIn('도로 폭·층·출입 가능·공사·혼잡은 미확인', stage)
+        self.assertIn('stroke([path.points]', stage)
+        self.assertIn('RehearsalCamera.wide', stage)
+        self.assertIn('RehearsalStreetGeometry.occludes(volume.ring', stage)
 
     def test_geometry_bundle_reproducible_and_attributed(self):
         sys.path.insert(0, str(ROOT / "server"))
@@ -72,13 +76,34 @@ class WalkRehearsal(unittest.TestCase):
         self.assertTrue(all(len(b["ring"]) >= 3 for b in bundle["buildings"]))
         project = (ROOT / "LOCALMATE.xcodeproj/project.pbxproj").read_text()
         self.assertIn("A10000000000000000000064", project)
-        self.assertIn("A10000000000000000000065, A10000000000000000000060", project)
+        self.assertIn("A10000000000000000000065, A10000000000000000000067", project)
         stage = (ROOT / "WalkRehearsal.swift").read_text()
         self.assertIn("if route.outwardGeometry.hasData { drawStreet", stage)
         self.assertIn("if building.outlineOnly", stage)
         self.assertIn("!scenario.unavailable.contains($0.id)", stage)
         self.assertIn("assessment.fits, !simulatedClosed", stage)
         self.assertIn("rehearsal.scenarioCard", stage)
+
+    def test_street_lines_reproducible_ground_reference_only(self):
+        sys.path.insert(0, str(ROOT / "server"))
+        from build_rehearsal_lines import build, RAW, OUTPUT, ground_reference
+        raw = json.loads(RAW.read_text(encoding="utf-8"))
+        bundle = json.loads(OUTPUT.read_text(encoding="utf-8"))
+        self.assertEqual(bundle, json.loads(json.dumps(build(raw))))
+        self.assertEqual(len(raw["elements"]), 215)
+        self.assertEqual(len(bundle["lines"]), 181)
+        self.assertEqual(sum(line["reference"] == "path" for line in bundle["lines"]), 73)
+        self.assertIn("ODbL 1.0", bundle["attribution"])
+        self.assertEqual(bundle["timestamp"], raw["osm3s"]["timestamp_osm_base"])
+        self.assertLess(OUTPUT.stat().st_size, 50_000)
+        source = {"w" + str(row["id"]): row for row in raw["elements"]}
+        for line in bundle["lines"]:
+            self.assertTrue(ground_reference(source[line["id"]]["tags"]))
+            self.assertEqual(line["points"], [[p["lat"],p["lon"]] for p in source[line["id"]]["geometry"]])
+        for tags in ({"bridge":"yes"}, {"tunnel":"yes"}, {"layer":"1"}, {"level":"0;1"}, {"indoor":"yes"}):
+            self.assertFalse(ground_reference(tags))
+        project = (ROOT / "LOCALMATE.xcodeproj/project.pbxproj").read_text()
+        self.assertIn("A10000000000000000000067, A10000000000000000000060", project)
 
     @unittest.skipUnless(shutil.which("swift"), "Swift required")
     def test_progress_follows_distance_not_vertex_count(self):
@@ -106,6 +131,11 @@ let dense = RehearsalPath((0...500).map { .init(x: Double($0), z: 0) })!
 precondition(dense.displayPoints.count <= 321)
 precondition(dense.displayPoints.first == dense.points.first)
 precondition(dense.displayPoints.last == dense.points.last)
+let cornerDense = RehearsalPath((0...400).map { RehearsalPoint(x: Double($0), z: $0 % 2 == 0 ? 0 : 5) })!
+precondition(cornerDense.displayPoints == cornerDense.points)
+let comfortable = cornerDense.comfortFacing(at: 0.5)
+precondition(comfortable.from.distance(to: comfortable.to) > 0)
+
 let reverse = RehearsalPath([c, b, a])!
 precondition(reverse.location(at: 0) == c && reverse.location(at: 1) == a)
 let corner = RehearsalPath([.init(x: 0, z: 0), .init(x: 0, z: -30), .init(x: 30, z: -30)])!
@@ -250,6 +280,17 @@ precondition(abs(result.features[0].along - 60) < 0.00001 && result.features[0].
 let interior = RehearsalPath([.init(x:23,z:0),.init(x:27,z:0)])!
 precondition(RehearsalStreetGeometry.proximity(overlappingBuilding.ring,closed:true,to:interior)!.gap == 0)
 precondition(!RehearsalStreetGeometry.select(buildings:[distantBuilding],features:[farCrossing],timestamp:"", on:corridorPath).hasData)
+let closeLine = RehearsalStreetGeometry.Line(id:"road",reference:"road",points:[.init(x:0,z:20),.init(x:120,z:20)])
+let remoteLine = RehearsalStreetGeometry.Line(id:"remote",reference:"path",points:[.init(x:0,z:70),.init(x:120,z:70)])
+let lineSelection = RehearsalStreetGeometry.select(buildings:[],features:[],timestamp:"",on:corridorPath,lines:[closeLine,remoteLine],lineTimestamp:"2027-01-01")
+precondition(lineSelection.hasData && lineSelection.lines.map(\.id) == ["road"])
+precondition(lineSelection.lines[0].points == closeLine.points)
+precondition(RehearsalStreetGeometry.occludes(overlappingBuilding.ring,from:.init(x:0,z:0),to:.init(x:40,z:0)))
+precondition(!RehearsalStreetGeometry.occludes(overlappingBuilding.ring,from:.init(x:0,z:12),to:.init(x:40,z:12)))
+precondition(RehearsalStreetGeometry.occludes(overlappingBuilding.ring,from:.init(x:25,z:0),to:.init(x:40,z:0)))
+let lineCatalog = RehearsalLineCatalog.load(try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[4])))!
+precondition(lineCatalog.lines.count == 181)
+
 precondition(RehearsalScenario.lost.stop(markers: corner.markers()) == 0.5)
 precondition(RehearsalScenario.closed.stop(markers: corner.markers()) == 1)
 var practice = RehearsalScenarioState()
@@ -279,6 +320,7 @@ precondition(practice.unavailable.isEmpty && !practice.triggered)
             script.write_text(source)
             result = subprocess.run(["swift", "-module-cache-path", tmp, str(script),
                                      str(ROOT / "contracts/yongsan_shops.json"), str(ROOT / "contracts/yongsan_rehearsal_osm.json"),
-                                     str(ROOT / "contracts/yongsan_rehearsal_geometry.json")],
+                                     str(ROOT / "contracts/yongsan_rehearsal_geometry.json"),
+                                     str(ROOT / "contracts/yongsan_rehearsal_lines.json")],
                                     text=True, capture_output=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stderr)

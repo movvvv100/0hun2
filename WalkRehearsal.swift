@@ -143,10 +143,25 @@ struct RehearsalPath {
         return marks.last { $0.meters < min(1, progress) * length - 0.001 } ?? marks.first
     }
 
-    /// Bound geometry complexity; the original route remains intact for interpolation.
+    /// Remove only redundant collinear vertices from the overview; never cut a corner to meet a visual cap.
     var displayPoints: [RehearsalPoint] {
-        if points.count <= 320 { return points }
-        return (0...320).map { location(at: Double($0) / 320) }
+        guard points.count > 320 else { return points }
+        var result: [RehearsalPoint] = [points[0]]
+        for i in 1..<(points.count - 1) {
+            let a = result.last!, b = points[i], c = points[i + 1]
+            let ab = a.distance(to: b), bc = b.distance(to: c)
+            if abs(ab + bc - a.distance(to: c)) > 1e-8 { result.append(b) }
+        }
+        result.append(points[points.count - 1])
+        return result
+    }
+
+    /// Longer lookahead softens the camera heading, but never changes the avatar position.
+    func comfortFacing(at fraction: Double) -> (from: RehearsalPoint, to: RehearsalPoint) {
+        let f = fraction.isFinite ? min(1, max(0, fraction)) : 0
+        let step = min(0.2, 8 / length)
+        let a = location(at: max(0, f - step)), b = location(at: min(1, f + step))
+        return a.distance(to: b) > 0.001 ? (a, b) : facing(at: f)
     }
 }
 
@@ -369,7 +384,23 @@ struct RehearsalGeometryCatalog: Decodable {
     }
 }
 
+/// Separate OSM highway-way centerlines. Reference only; no walkability, width or level assurance.
+struct RehearsalLineCatalog: Decodable {
+    struct Row: Decodable { let id, kind, reference: String; let points: [[Double]] }
+    let timestamp: String
+    let lines: [Row]
+    static func load(_ data: Data) -> Self? {
+        guard let value = try? JSONDecoder().decode(Self.self, from: data),
+              !value.timestamp.isEmpty else { return nil }
+        return value
+    }
+}
+
 struct RehearsalStreetGeometry {
+    struct Line {
+        let id, reference: String
+        let points: [RehearsalPoint]
+    }
     struct Building: Identifiable {
         let id: String
         let ring: [RehearsalPoint]
@@ -393,7 +424,16 @@ struct RehearsalStreetGeometry {
     var buildings: [Building] = []
     var features: [Feature] = []
     var timestamp = ""
-    var hasData: Bool { !buildings.isEmpty || !features.isEmpty }
+    var lines: [Line] = []
+    var lineTimestamp = ""
+    var hasData: Bool { !buildings.isEmpty || !features.isEmpty || !lines.isEmpty }
+
+    /// Hide the volume, not its true footprint, when it blocks the camera-to-route view.
+    static func occludes(_ ring: [RehearsalPoint], from camera: RehearsalPoint, to focus: RehearsalPoint) -> Bool {
+        guard camera.distance(to: focus) > 0.001 else { return contains(camera, in: ring) }
+        return contains(camera, in: ring) || contains(focus, in: ring) ||
+            edges(ring, closed: true).contains { intersection(camera, focus, $0.0, $0.1) != nil }
+    }
 
     static func edges(_ ring: [RehearsalPoint], closed: Bool) -> [(RehearsalPoint, RehearsalPoint)] {
         guard ring.count >= 2 else { return [] }
@@ -464,7 +504,7 @@ struct RehearsalStreetGeometry {
     }
 
     static func select(buildings: [Building], features: [Feature], timestamp: String,
-                       on path: RehearsalPath) -> Self {
+                       on path: RehearsalPath, lines: [Line] = [], lineTimestamp: String = "") -> Self {
         let minX = path.points.map(\.x).min()!, maxX = path.points.map(\.x).max()!
         let minZ = path.points.map(\.z).min()!, maxZ = path.points.map(\.z).max()!
         func overlaps(_ points: [RehearsalPoint], margin: Double) -> Bool {
@@ -486,9 +526,15 @@ struct RehearsalStreetGeometry {
             feature.along = near.along; feature.offset = near.gap
             return feature
         }.sorted { $0.offset == $1.offset ? $0.id < $1.id : $0.offset < $1.offset }
+        let nearbyLines = lines.compactMap { line -> (Line, Double)? in
+            guard line.points.count >= 2, ["road", "path"].contains(line.reference),
+                  overlaps(line.points, margin: 45),
+                  let near = proximity(line.points, closed: false, to: path), near.gap <= 45 else { return nil }
+            return (line, near.gap)
+        }.sorted { $0.1 == $1.1 ? $0.0.id < $1.0.id : $0.1 < $1.1 }
         return Self(buildings: ranked.prefix(60).map(\.0),
                     features: Array(found.prefix(15)).sorted { $0.along == $1.along ? $0.id < $1.id : $0.along < $1.along },
-                    timestamp: timestamp)
+                    timestamp: timestamp, lines: nearbyLines.prefix(80).map(\.0), lineTimestamp: lineTimestamp)
     }
 }
 
@@ -548,6 +594,12 @@ struct RehearsalRoute {
     let outwardLandmarks, returnLandmarks: [RehearsalLandmark]
     let outwardGeometry, returnGeometry: RehearsalStreetGeometry
 
+    private static let lineCatalog: RehearsalLineCatalog? = {
+        guard let url = Bundle.main.url(forResource: "yongsan_rehearsal_lines", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return RehearsalLineCatalog.load(data)
+    }()
+
     private static let streetCatalog: RehearsalGeometryCatalog? = {
         guard let url = Bundle.main.url(forResource: "yongsan_rehearsal_geometry", withExtension: "json"),
               let data = try? Data(contentsOf: url) else { return nil }
@@ -603,9 +655,15 @@ struct RehearsalRoute {
             guard points.count == record.points.count, !points.isEmpty, ["crossing", "steps", "entrance"].contains(record.kind) else { return nil }
             return .init(id: record.id, kind: record.kind, label: record.label, points: points)
         }
+        let lines = (Self.lineCatalog?.lines ?? []).compactMap { item -> RehearsalStreetGeometry.Line? in
+            let points = item.points.compactMap(project)
+            guard points.count == item.points.count, points.count >= 2, ["road", "path"].contains(item.reference) else { return nil }
+            return .init(id: item.id, reference: item.reference, points: points)
+        }
         let stamp = Self.streetCatalog?.timestamp ?? ""
-        outwardGeometry = RehearsalStreetGeometry.select(buildings: buildings, features: features, timestamp: stamp, on: a)
-        returnGeometry = RehearsalStreetGeometry.select(buildings: buildings, features: features, timestamp: stamp, on: b)
+        let lineStamp = Self.lineCatalog?.timestamp ?? ""
+        outwardGeometry = RehearsalStreetGeometry.select(buildings: buildings, features: features, timestamp: stamp, on: a, lines: lines, lineTimestamp: lineStamp)
+        returnGeometry = RehearsalStreetGeometry.select(buildings: buildings, features: features, timestamp: stamp, on: b, lines: lines, lineTimestamp: lineStamp)
     }
 }
 
@@ -645,6 +703,7 @@ private enum RehearsalIncident: String, CaseIterable {
 }
 
 private enum RehearsalCamera: String, CaseIterable {
+    case wide = "넓게 보기"
     case follow = "따라 걷기"
     case eyes = "눈높이"
 }
@@ -661,10 +720,11 @@ struct WalkRehearsalView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var leg = RehearsalLeg.outbound
-    @State private var camera = RehearsalCamera.follow
+    @State private var camera = RehearsalCamera.wide
     @State private var lighting = RehearsalLighting.day
-    @State private var showLandmarks = true
+    @State private var showLandmarks = false
     @State private var showBackdrop = true
+    @State private var viewSettingsOpen = false
     @State private var look = RehearsalLook()
     @State private var dragOrigin: RehearsalLook?
     @State private var previewID: String?
@@ -799,15 +859,14 @@ struct WalkRehearsalView: View {
                                 }.onEnded { _ in dragOrigin = nil })
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
-                            Label("3D 동선 리허설", systemImage: "figure.walk")
+                            Label("Apple 도보 안내선", systemImage: "figure.walk")
                                 .font(.caption.bold())
-                            Text("실제 경로 · 가상 무대").font(.caption2)
-                            Text(showBackdrop ? (streetGeometry.hasData ? "OSM 윤곽 기반 모형" : "가상 건물 모형") : "배경 모형 끔").font(.caption2)
-                            Text("\(lighting.rawValue) 분위기 가정").font(.caption2)
+                            Text(!showBackdrop ? "배경 숨김 · 경로만" : !streetGeometry.lines.isEmpty ? "OSM 도로선 참고 · 폭 미확인" : streetGeometry.hasData ? "OSM 참고 윤곽 · 도로선 없음" : "참고 자료 없음 · 경로만")
+                                .font(.caption2)
                         }.padding(9).background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 10))
                             .padding(12).allowsHitTesting(false)
                     }
-                    .frame(height: min(540, max(290, geometry.size.height * 0.50)))
+                    .frame(height: min(620, max(320, geometry.size.height * 0.56)))
                     .clipShape(RoundedRectangle(cornerRadius: 22))
                     .overlay(alignment: .bottomLeading) {
                         HStack(spacing: 5) {
@@ -823,22 +882,10 @@ struct WalkRehearsalView: View {
                     }
                     .id("rehearsalScene")
                     if scenario.open { scenarioCard }
-                    scenarioControls
-                    lookControls
                     Picker("시점", selection: $camera) {
                         ForEach(RehearsalCamera.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented).accessibilityIdentifier("rehearsal.camera")
                     .onChange(of: camera) { _, _ in look = RehearsalLook(); dragOrigin = nil }
-                    HStack(spacing: 8) {
-                        Text("분위기 가정").font(.caption.bold()).foregroundStyle(.secondary)
-                        Picker("분위기 가정", selection: $lighting) {
-                            ForEach(RehearsalLighting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }.pickerStyle(.segmented).accessibilityIdentifier("rehearsal.lighting")
-                    }
-                    HStack {
-                        Toggle(streetGeometry.hasData ? "OSM 거리 모형" : "가상 골목 배경", isOn: $showBackdrop).font(.caption.bold())
-                        Text(streetGeometry.hasData ? "형상·참고 위치" : "실제 건물 아님").font(.caption2).foregroundStyle(.secondary)
-                    }
                     Picker("동선", selection: $leg) {
                         ForEach(RehearsalLeg.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented)
@@ -888,6 +935,23 @@ struct WalkRehearsalView: View {
                     Text("\(leg.rawValue) 예상 \(travelMinutes)분 · 압축 재생 · 중간 상황 점검")
                         .font(.caption).foregroundStyle(.secondary)
                     routeOverview
+                    scenarioControls
+                    DisclosureGroup("시야·배경 설정", isExpanded: $viewSettingsOpen) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            lookControls
+                            HStack(spacing: 8) {
+                                Text("분위기 가정").font(.caption.bold()).foregroundStyle(.secondary)
+                                Picker("분위기 가정", selection: $lighting) {
+                                    ForEach(RehearsalLighting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                                }.pickerStyle(.segmented).accessibilityIdentifier("rehearsal.lighting")
+                            }
+                            HStack {
+                                Toggle("OSM 거리 모형", isOn: $showBackdrop).font(.caption.bold()).disabled(!streetGeometry.hasData)
+                                Text(streetGeometry.hasData ? "형상·참고 위치" : "자료 없음").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.top, 8)
+                    }.font(.subheadline.bold())
                     if showBackdrop, streetGeometry.hasData { streetGeometryPanel }
                     landmarkPanel
                     HStack {
@@ -942,7 +1006,7 @@ struct WalkRehearsalView: View {
                     if showPlanB || simulatedClosed || delays.active || !assessment.fits || previewID != nil {
                         alternativePanel
                     }
-                    Text("리허설 시작 시점 시간 예산 \(session.window.minutes)분 기준 · 굽이·참고 좌표는 경로 형상에서 계산해요. 가상 건물은 실제 도로·건물·횡단보도·장애물·혼잡도를 재현하지 않아요. OSM 자료가 있는 곳도 참조 윤곽·표지만 보여줘요. 지연은 선택한 가정이며 실제 예측이 아닙니다.\(activePreview.place.hoursKnown ? "" : " 영업시간 미확인 장소입니다.")")
+                    Text("리허설 시작 시점 시간 예산 \(session.window.minutes)분 기준 · 굽이·참고 좌표는 경로 형상에서 계산해요. Apple 도보 좌표와 OSM 참고 선형을 별도로 표시해요. 도로 폭·층·출입 가능·공사·혼잡은 미확인입니다. OSM 자료가 없는 곳은 경로만 표시합니다. 지연은 선택한 가정이며 실제 예측이 아닙니다.\(activePreview.place.hoursKnown ? "" : " 영업시간 미확인 장소입니다.")")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(16)
@@ -1020,7 +1084,7 @@ struct WalkRehearsalView: View {
             HStack {
                 Label("거리 참고 모형", systemImage: "building.2.fill").font(.subheadline.bold())
                 Spacer()
-                Text("\(data.buildings.count)개 윤곽 · \(data.features.count)개 표지").font(.caption2).foregroundStyle(.secondary)
+                Text("\(data.lines.count)개 도로선 · \(data.buildings.count)개 윤곽").font(.caption2).foregroundStyle(.secondary)
             }
             if let feature = upcoming {
                 HStack {
@@ -1041,7 +1105,12 @@ struct WalkRehearsalView: View {
                 Label("층수×3m", systemImage: "square.fill").foregroundStyle(Color(red: 0.66, green: 0.65, blue: 0.55))
                 Label("미상 6m", systemImage: "square.fill").foregroundStyle(Color(red: 0.42, green: 0.49, blue: 0.55))
             }.font(.caption2.bold())
-            Text("경로와 겹치는 건물은 바닥 윤곽만 표시").font(.caption2).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Label("Apple 경로", systemImage: "minus").foregroundStyle(accent)
+                Label("OSM 참고 선형", systemImage: "minus").foregroundStyle(.gray)
+            }.font(.caption2.bold())
+            Text("가리는 건물은 바닥 윤곽만 표시 · 선 굵기는 실제 도로 폭이 아님").font(.caption2).foregroundStyle(.secondary)
+            if !data.lineTimestamp.isEmpty { Text("도로선 OSM \(data.lineTimestamp.prefix(10))").font(.caption2).foregroundStyle(.secondary) }
             Text("횡단·계단·출입구는 참고 위치뿐이며 이용 가능 여부, 신호, 층·실내 동선은 미확인입니다. 파일럿 일부 범위만 표시.").font(.caption2).foregroundStyle(.secondary)
             if let url = URL(string: "https://www.openstreetmap.org/copyright") {
                 Link("© OpenStreetMap 기여자 · ODbL 1.0 · \(data.timestamp.prefix(10))", destination: url).font(.caption2)
@@ -1484,6 +1553,12 @@ private struct RehearsalScene: UIViewRepresentable {
         private let returnPOI = SCNNode()
         private let outwardBackdrop = SCNNode()
         private let returnBackdrop = SCNNode()
+        private struct Volume {
+            let node: SCNNode
+            let ring: [RehearsalPoint]
+            let leg: RehearsalLeg
+        }
+        private var volumes: [Volume] = []
         private struct FrameState: Equatable {
             let leg: RehearsalLeg
             let progress: Double
@@ -1530,10 +1605,8 @@ private struct RehearsalScene: UIViewRepresentable {
             drawLandmarks(route.returnLandmarks, into: returnPOI)
             scene.rootNode.addChildNode(outwardPOI)
             scene.rootNode.addChildNode(returnPOI)
-            if route.outwardGeometry.hasData { drawStreet(route.outwardGeometry, in: outwardBackdrop) }
-            else { drawBackdrop(route.outbound, references: route.outwardLandmarks.map(\.point), in: outwardBackdrop) }
-            if route.returnGeometry.hasData { drawStreet(route.returnGeometry, in: returnBackdrop) }
-            else { drawBackdrop(route.inbound, references: route.returnLandmarks.map(\.point), in: returnBackdrop) }
+            if route.outwardGeometry.hasData { drawStreet(route.outwardGeometry, leg: .outbound, in: outwardBackdrop) }
+            if route.returnGeometry.hasData { drawStreet(route.returnGeometry, leg: .inbound, in: returnBackdrop) }
             scene.rootNode.addChildNode(outwardBackdrop)
             scene.rootNode.addChildNode(returnBackdrop)
             let body = SCNCapsule(capRadius: 0.33, height: 1.05)
@@ -1556,7 +1629,7 @@ private struct RehearsalScene: UIViewRepresentable {
                 feet.append(node)
             }
             scene.rootNode.addChildNode(avatar)
-            update(leg: .outbound, progress: 0, mode: .follow, lighting: .day, showLandmarks: true,
+            update(leg: .outbound, progress: 0, mode: .wide, lighting: .day, showLandmarks: false,
                    showBackdrop: true, look: RehearsalLook())
         }
 
@@ -1567,77 +1640,59 @@ private struct RehearsalScene: UIViewRepresentable {
             geometry.materials = [m]
         }
 
+        /// Compact strip mesh with every original segment. Width is a symbolic stroke, not road width.
+        private func stroke(_ strips: [[RehearsalPoint]], width: Double, y: Double, color: UIColor) -> SCNNode {
+            var vertices: [SCNVector3] = []
+            var indices: [Int32] = []
+            for points in strips {
+                for (a, b) in zip(points, points.dropFirst()) {
+                    let length = a.distance(to: b)
+                    guard length > 0.001 else { continue }
+                    let nx = -(b.z - a.z) / length * width / 2
+                    let nz = (b.x - a.x) / length * width / 2
+                    let base = Int32(vertices.count)
+                    vertices += [SCNVector3(Float(a.x + nx), Float(y), Float(a.z + nz)),
+                                 SCNVector3(Float(a.x - nx), Float(y), Float(a.z - nz)),
+                                 SCNVector3(Float(b.x + nx), Float(y), Float(b.z + nz)),
+                                 SCNVector3(Float(b.x - nx), Float(y), Float(b.z - nz))]
+                    indices += [base, base + 1, base + 2, base + 2, base + 1, base + 3]
+                }
+            }
+            guard !vertices.isEmpty else { return SCNNode() }
+            let geometry = SCNGeometry(sources: [SCNGeometrySource(vertices: vertices)],
+                                       elements: [SCNGeometryElement(indices: indices, primitiveType: .triangles)])
+            let material = SCNMaterial()
+            material.diffuse.contents = color
+            material.lightingModel = .constant
+            material.isDoubleSided = true
+            geometry.materials = [material]
+            return SCNNode(geometry: geometry)
+        }
+
         private func draw(_ path: RehearsalPath, markers: [RehearsalPath.Marker], into group: SCNNode, tint: UIColor) {
-            let points = path.displayPoints
-            for (a, b) in zip(points, points.dropFirst()) {
-                let distance = a.distance(to: b)
-                guard distance > 0 else { continue }
-                let trail = SCNBox(width: 2.4, height: 0.08, length: CGFloat(distance + 0.10), chamferRadius: 0.02)
-                material(trail, tint.withAlphaComponent(0.38))
-                let node = SCNNode(geometry: trail)
-                node.position = SCNVector3(Float((a.x + b.x) / 2), 0.045, Float((a.z + b.z) / 2))
-                node.eulerAngles.y = Float(atan2(b.x - a.x, b.z - a.z))
-                group.addChildNode(node)
-                let strip = SCNBox(width: 0.18, height: 0.035, length: CGFloat(distance + 0.10), chamferRadius: 0.01)
-                material(strip, tint)
-                let stripe = SCNNode(geometry: strip)
-                stripe.position.y = 0.06
-                node.addChildNode(stripe)
+            // The bright line always uses the full Apple polyline, including short bends.
+            group.addChildNode(stroke([path.points], width: 1.6, y: 0.075, color: tint.withAlphaComponent(0.55)))
+            group.addChildNode(stroke([path.points], width: 0.55, y: 0.095, color: tint))
+            let count = min(55, max(1, Int(path.length / 12)))
+            var arrows: [[RehearsalPoint]] = []
+            for i in 1...count {
+                let fraction = Double(i) / Double(count + 1), p = path.location(at: fraction)
+                let direction = path.facing(at: fraction)
+                let dx = direction.to.x - direction.from.x, dz = direction.to.z - direction.from.z
+                let length = max(0.0001, hypot(dx, dz)), x = dx / length, z = dz / length
+                arrows.append([.init(x: p.x - x * 0.65 - z * 0.55, z: p.z - z * 0.65 + x * 0.55),
+                               .init(x: p.x + x * 0.35, z: p.z + z * 0.35),
+                               .init(x: p.x - x * 0.65 + z * 0.55, z: p.z - z * 0.65 - x * 0.55)])
             }
-            // Offset abstract path guide lights from the center; never pose them as actual street furniture.
-            let count = min(75, max(1, Int(path.length / 9)))
-            for i in 0...count {
-                let f = Double(i) / Double(count)
-                let p = path.location(at: f)
-                let facing = path.facing(at: f)
-                let dx = facing.to.x - facing.from.x, dz = facing.to.z - facing.from.z
-                let length = max(0.0001, hypot(dx, dz))
-                for side in [-1.0, 1.0] {
-                    let shape = SCNCylinder(radius: 0.085, height: 0.65)
-                    material(shape, tint)
-                    let post = SCNNode(geometry: shape)
-                    post.position = SCNVector3(Float(p.x - side * dz / length * 1.45), 0.325,
-                                               Float(p.z + side * dx / length * 1.45))
-                    group.addChildNode(post)
-                }
-            }
-            for (index, marker) in markers.enumerated() {
+            group.addChildNode(stroke(arrows, width: 0.19, y: 0.12, color: .white))
+            // Flat endpoint symbols, no fictional gates or roadside posts.
+            for marker in markers where marker.kind == .start || marker.kind == .end {
                 let p = path.location(at: marker.fraction)
-                let facing = path.facing(at: marker.fraction)
-                let gate = SCNNode()
-                gate.position = SCNVector3(Float(p.x), 0, Float(p.z))
-                gate.eulerAngles.y = Float(atan2(facing.to.x - facing.from.x, facing.to.z - facing.from.z))
-                let edge = marker.kind == .start || marker.kind == .end
-                let color = edge ? UIColor.white : tint
-                for side: Float in [-1.65, 1.65] {
-                    let post = SCNBox(width: 0.19, height: 2.8, length: 0.19, chamferRadius: 0.04)
-                    material(post, color)
-                    let node = SCNNode(geometry: post)
-                    node.position = SCNVector3(side, 1.4, 0)
-                    gate.addChildNode(node)
-                }
-                let bar = SCNBox(width: 3.45, height: 0.15, length: 0.22, chamferRadius: 0.04)
-                material(bar, color)
-                let header = SCNNode(geometry: bar); header.position.y = 2.8
-                gate.addChildNode(header)
-                let badge = SCNPlane(width: 0.75, height: 0.75)
-                let image = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128)).image { ctx in
-                    color.setFill()
-                    ctx.cgContext.fillEllipse(in: CGRect(x: 4, y: 4, width: 120, height: 120))
-                    let label = marker.kind == .start ? "S" : marker.kind == .end ? "F" : String(index)
-                    let font = UIFont.monospacedDigitSystemFont(ofSize: 57, weight: .heavy)
-                    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.black]
-                    let textSize = (label as NSString).size(withAttributes: attrs)
-                    (label as NSString).draw(at: CGPoint(x: (128 - textSize.width) / 2,
-                                                        y: (128 - textSize.height) / 2), withAttributes: attrs)
-                }
-                let m = SCNMaterial(); m.diffuse.contents = image; m.isDoubleSided = true
-                m.lightingModel = .constant
-                badge.materials = [m]
-                let sign = SCNNode(geometry: badge); sign.position.y = 3.25
-                sign.constraints = [SCNBillboardConstraint()]
-                gate.addChildNode(sign)
-                group.addChildNode(gate)
+                let disc = SCNCylinder(radius: 0.85, height: 0.055)
+                material(disc, marker.kind == .start ? .white : tint)
+                let node = SCNNode(geometry: disc)
+                node.position = SCNVector3(Float(p.x), 0.12, Float(p.z))
+                group.addChildNode(node)
             }
         }
 
@@ -1676,24 +1731,19 @@ private struct RehearsalScene: UIViewRepresentable {
             }
         }
 
-        private func drawStreet(_ data: RehearsalStreetGeometry, in group: SCNNode) {
+        private func drawStreet(_ data: RehearsalStreetGeometry, leg: RehearsalLeg, in group: SCNNode) {
             let staticGroup = SCNNode()
+            // Separate muted OSM centerlines, never a replacement for the Apple route.
+            let roads = data.lines.filter { $0.reference == "road" }.map(\.points)
+            let ways = data.lines.filter { $0.reference == "path" }.map(\.points)
+            staticGroup.addChildNode(stroke(roads, width: 0.7, y: 0.027, color: UIColor(white: 0.65, alpha: 0.65)))
+            staticGroup.addChildNode(stroke(ways, width: 0.38, y: 0.035, color: UIColor(red: 0.47, green: 0.65, blue: 0.69, alpha: 0.72)))
             for building in data.buildings {
                 let ring = building.ring
-                // A route through or very close to an outline is not an outdoor access guarantee.
-                if building.outlineOnly {
-                    for (a, b) in RehearsalStreetGeometry.edges(ring, closed: true) {
-                        let length = a.distance(to: b)
-                        guard length > 0.01 else { continue }
-                        let edge = SCNBox(width: 0.20, height: 0.04, length: CGFloat(length), chamferRadius: 0)
-                        material(edge, UIColor(red: 0.52, green: 0.75, blue: 0.82, alpha: 0.65))
-                        let line = SCNNode(geometry: edge)
-                        line.position = SCNVector3(Float((a.x + b.x) / 2), 0.025, Float((a.z + b.z) / 2))
-                        line.eulerAngles.y = Float(atan2(b.x - a.x, b.z - a.z))
-                        staticGroup.addChildNode(line)
-                    }
-                    continue
-                }
+                // Every footprint stays visible even if its volume is hidden for camera comfort.
+                staticGroup.addChildNode(stroke([ring + [ring[0]]], width: 0.20, y: 0.052,
+                                                color: UIColor(red: 0.52, green: 0.75, blue: 0.82, alpha: 0.65)))
+                if building.outlineOnly { continue }
                 // True footprint coordinates on the ground; neutral extrusions are not building facades.
                 let x = ring.map(\.x).reduce(0, +) / Double(ring.count)
                 let z = ring.map(\.z).reduce(0, +) / Double(ring.count)
@@ -1713,7 +1763,8 @@ private struct RehearsalScene: UIViewRepresentable {
                 let node = SCNNode(geometry: form)
                 node.eulerAngles.x = -.pi / 2
                 node.position = SCNVector3(Float(x), Float(building.height / 2), Float(z))
-                staticGroup.addChildNode(node)
+                group.addChildNode(node)
+                volumes.append(Volume(node: node, ring: ring, leg: leg))
             }
             group.addChildNode(staticGroup.flattenedClone())
             // Tagged features are abstract markers, never traffic control or a step count.
@@ -1730,70 +1781,15 @@ private struct RehearsalScene: UIViewRepresentable {
                         group.addChildNode(line)
                     }
                 }
+                // Small ground reference dot; the nearby feature panel names the next feature.
                 let p = feature.points[feature.points.count / 2]
-                let marker = SCNNode()
-                marker.position = SCNVector3(Float(p.x), 0, Float(p.z))
                 let tint: UIColor = feature.kind == "steps" ? .systemPurple : feature.kind == "entrance" ? .systemBlue : .systemPink
-                let stem = SCNCylinder(radius: 0.10, height: 2.1)
-                material(stem, tint)
-                let pole = SCNNode(geometry: stem); pole.position.y = 1.05
-                marker.addChildNode(pole)
-                let plane = SCNPlane(width: 3.8, height: 1.05)
-                let image = UIGraphicsImageRenderer(size: CGSize(width: 450, height: 124)).image { _ in
-                    UIColor(red: 0.05, green: 0.09, blue: 0.14, alpha: 1).setFill()
-                    UIBezierPath(roundedRect: CGRect(x: 2, y: 2, width: 446, height: 120), cornerRadius: 17).fill()
-                    tint.setFill()
-                    UIBezierPath(roundedRect: CGRect(x: 12, y: 12, width: 12, height: 100), cornerRadius: 6).fill()
-                    let style = NSMutableParagraphStyle(); style.lineBreakMode = .byTruncatingTail
-                    (feature.label as NSString).draw(in: CGRect(x: 38, y: 18, width: 400, height: 45),
-                        withAttributes: [.font: UIFont.systemFont(ofSize: 32, weight: .bold), .foregroundColor: UIColor.white, .paragraphStyle: style])
-                    ("OSM 참고 위치" as NSString).draw(in: CGRect(x: 38, y: 73, width: 390, height: 36),
-                        withAttributes: [.font: UIFont.systemFont(ofSize: 24), .foregroundColor: tint])
-                }
-                let mat = SCNMaterial(); mat.diffuse.contents = image; mat.lightingModel = .constant
-                mat.isDoubleSided = true; plane.materials = [mat]
-                let sign = SCNNode(geometry: plane); sign.position.y = 2.8
-                sign.constraints = [SCNBillboardConstraint()]
-                marker.addChildNode(sign)
-                group.addChildNode(marker)
+                let dot = SCNCylinder(radius: 0.38, height: 0.06)
+                material(dot, tint)
+                let node = SCNNode(geometry: dot)
+                node.position = SCNVector3(Float(p.x), 0.13, Float(p.z))
+                group.addChildNode(node)
             }
-        }
-
-        private func drawBackdrop(_ path: RehearsalPath, references: [RehearsalPoint], in group: SCNNode) {
-            let palette: [UIColor] = [
-                UIColor(red: 0.52, green: 0.64, blue: 0.66, alpha: 1),
-                UIColor(red: 0.75, green: 0.69, blue: 0.58, alpha: 1),
-                UIColor(red: 0.57, green: 0.59, blue: 0.72, alpha: 1),
-                UIColor(red: 0.68, green: 0.58, blue: 0.52, alpha: 1),
-                UIColor(red: 0.48, green: 0.62, blue: 0.58, alpha: 1)
-            ]
-            let staticGroup = SCNNode()
-            for block in RehearsalBackdrop.blocks(on: path, references: references) {
-                let shell = SCNNode()
-                shell.position = SCNVector3(Float(block.center.x), 0, Float(block.center.z))
-                shell.eulerAngles.y = Float(block.rotation)
-                let body = SCNBox(width: CGFloat(block.width), height: CGFloat(block.height),
-                                  length: CGFloat(block.depth), chamferRadius: 0.06)
-                material(body, palette[block.palette])
-                let base = SCNNode(geometry: body); base.position.y = Float(block.height / 2)
-                shell.addChildNode(base)
-                let roof = SCNBox(width: CGFloat(block.width + 0.22), height: 0.16,
-                                  length: CGFloat(block.depth + 0.22), chamferRadius: 0.04)
-                material(roof, UIColor(red: 0.23, green: 0.33, blue: 0.37, alpha: 1))
-                let top = SCNNode(geometry: roof); top.position.y = Float(block.height)
-                shell.addChildNode(top)
-                // Abstract horizontal facade bands; deliberately no business signs or realistic entrances.
-                for fraction in [0.35, 0.68] {
-                    let band = SCNBox(width: CGFloat(block.width + 0.04), height: 0.42,
-                                      length: CGFloat(block.depth + 0.04), chamferRadius: 0.02)
-                    material(band, UIColor(red: 0.32, green: 0.46, blue: 0.51, alpha: 1))
-                    let stripe = SCNNode(geometry: band); stripe.position.y = Float(block.height * fraction)
-                    shell.addChildNode(stripe)
-                }
-                staticGroup.addChildNode(shell)
-            }
-            // Only static decorative geometry is flattened; route gates and billboards remain separate.
-            group.addChildNode(staticGroup.flattenedClone())
         }
 
         private func applyLighting(_ value: RehearsalLighting) {
@@ -1853,15 +1849,23 @@ private struct RehearsalScene: UIViewRepresentable {
                 foot.position.z = Float(phase * 0.16 - 0.06)
                 foot.position.y = Float(0.14 + max(0, phase) * 0.09)
             }
-            let gaze = look.direction(for: .init(x: x, z: z))
-            if mode == .eyes {
-                camera.position = SCNVector3(Float(p.x), 1.65, Float(p.z))
-                camera.look(at: SCNVector3(Float(p.x + gaze.x * 9), Float(1.55 + look.slope * 9),
-                                         Float(p.z + gaze.z * 9)))
-            } else {
-                camera.position = SCNVector3(Float(p.x - gaze.x * 7), 4.2, Float(p.z - gaze.z * 7))
-                camera.look(at: SCNVector3(Float(p.x + gaze.x * 9), Float(1.25 + look.slope * 16),
-                                         Float(p.z + gaze.z * 9)))
+            let reference = mode == .wide ? path.comfortFacing(at: progress) : facing
+            let fx = reference.to.x - reference.from.x, fz = reference.to.z - reference.from.z
+            let magnitude = max(0.0001, hypot(fx, fz))
+            let gaze = look.direction(for: .init(x: fx / magnitude, z: fz / magnitude))
+            let back: Double = mode == .wide ? 18 : mode == .follow ? 10 : 0
+            let height: Double = mode == .wide ? min(19, max(8, 13 - look.slope * 12)) : mode == .follow ? 6 : 1.65
+            let ahead: Double = mode == .wide ? 10 : 9
+            let targetHeight = mode == .wide ? 1.2 : max(0.5, 1.55 + look.slope * (back + ahead))
+            let eye = RehearsalPoint(x: p.x - gaze.x * back, z: p.z - gaze.z * back)
+            let target = RehearsalPoint(x: p.x + gaze.x * ahead, z: p.z + gaze.z * ahead)
+            camera.camera?.fieldOfView = mode == .wide ? 62 : 68
+            camera.position = SCNVector3(Float(eye.x), Float(height), Float(eye.z))
+            camera.look(at: SCNVector3(Float(target.x), Float(targetHeight), Float(target.z)))
+            for volume in volumes where volume.leg == leg {
+                // A building is still shown by its footprint when the viewing ray would cross it.
+                volume.node.isHidden = RehearsalStreetGeometry.occludes(volume.ring, from: eye, to: p) ||
+                    RehearsalStreetGeometry.occludes(volume.ring, from: eye, to: target)
             }
             SCNTransaction.commit()
         }
