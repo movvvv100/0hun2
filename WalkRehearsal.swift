@@ -32,7 +32,13 @@ struct RehearsalPath {
 
     func location(at fraction: Double) -> RehearsalPoint {
         let target = length * (fraction.isFinite ? min(1, max(0, fraction)) : 0)
-        guard let end = cumulative.firstIndex(where: { $0 >= target }), end > 0 else { return points[0] }
+        if target <= 0 { return points[0] }
+        var low = 1, high = cumulative.count - 1
+        while low < high {
+            let middle = (low + high) / 2
+            if cumulative[middle] < target { low = middle + 1 } else { high = middle }
+        }
+        let end = low
         let start = end - 1
         return points[start].interpolated(to: points[end], at: (target - cumulative[start]) / (cumulative[end] - cumulative[start]))
     }
@@ -52,6 +58,91 @@ struct RehearsalPath {
         return (points[points.count - 2], points[points.count - 1])
     }
 
+    enum MarkerKind: String {
+        case start, left, right, turnaround, passing, end
+        var title: String {
+            switch self {
+            case .start: return "출발"
+            case .left: return "왼쪽 굽이"
+            case .right: return "오른쪽 굽이"
+            case .turnaround: return "큰 방향 전환"
+            case .passing: return "진행 지점"
+            case .end: return "도착"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .start: return "location.fill"
+            case .left: return "arrow.turn.up.left"
+            case .right: return "arrow.turn.up.right"
+            case .turnaround: return "arrow.uturn.down"
+            case .passing: return "location.circle"
+            case .end: return "flag.checkered"
+            }
+        }
+    }
+
+    struct Marker: Identifiable, Equatable {
+        let meters: Double
+        let fraction: Double
+        let kind: MarkerKind
+        var id: Double { meters }
+    }
+
+    /// Geometric bends, not MapKit turn-by-turn instructions or verified physical objects.
+    /// Smooth over short GPS vertices, cluster neighboring turns, and retain a bounded set.
+    func markers() -> [Marker] {
+        var bends: [(meters: Double, angle: Double)] = []
+        let sample = 7.0
+        if length > 2 * sample {
+            for i in points.indices.dropFirst().dropLast() {
+                let d = cumulative[i]
+                guard d >= sample, length - d >= sample else { continue }
+                let a = location(at: (d - sample) / length)
+                let b = points[i]
+                let c = location(at: (d + sample) / length)
+                let ux = b.x - a.x, uz = b.z - a.z
+                let vx = c.x - b.x, vz = c.z - b.z
+                guard hypot(ux, uz) > 1, hypot(vx, vz) > 1 else { continue }
+                // In the projected east/south plane, a positive angle is a right turn.
+                let angle = atan2(ux * vz - uz * vx, ux * vx + uz * vz) * 180 / .pi
+                if abs(angle) >= 38 { bends.append((d, angle)) }
+            }
+        }
+        bends.sort {
+            if abs($0.angle) == abs($1.angle) { return $0.meters < $1.meters }
+            return abs($0.angle) > abs($1.angle)
+        }
+        var marks: [Marker] = []
+        for bend in bends where marks.count < 12 {
+            guard !marks.contains(where: { abs($0.meters - bend.meters) < 16 }) else { continue }
+            marks.append(Marker(meters: bend.meters, fraction: bend.meters / length,
+                                kind: abs(bend.angle) >= 145 ? .turnaround : bend.angle > 0 ? .right : .left))
+        }
+        // Add a few distance checkpoints to otherwise featureless sections.
+        if length >= 50 {
+            for fraction in [0.25, 0.5, 0.75] where marks.count < 15 {
+                let meters = fraction * length
+                if !marks.contains(where: { abs($0.meters - meters) < 16 }) {
+                    marks.append(Marker(meters: meters, fraction: fraction, kind: .passing))
+                }
+            }
+        }
+        marks.append(Marker(meters: 0, fraction: 0, kind: .start))
+        marks.append(Marker(meters: length, fraction: 1, kind: .end))
+        return marks.sorted { $0.meters < $1.meters }
+    }
+
+    func nextMarker(at progress: Double, in marks: [Marker]) -> Marker? {
+        guard progress.isFinite, progress < 1 else { return nil }
+        return marks.first { $0.meters > max(0, progress) * length + 0.001 } ?? marks.last
+    }
+
+    func previousMarker(at progress: Double, in marks: [Marker]) -> Marker? {
+        guard progress.isFinite, progress > 0 else { return nil }
+        return marks.last { $0.meters < min(1, progress) * length - 0.001 } ?? marks.first
+    }
+
     /// Bound geometry complexity; the original route remains intact for interpolation.
     var displayPoints: [RehearsalPoint] {
         if points.count <= 320 { return points }
@@ -67,6 +158,7 @@ import UIKit
 
 struct RehearsalRoute {
     let outbound, inbound: RehearsalPath
+    let outwardMarkers, returnMarkers: [RehearsalPath.Marker]
 
     init?(outbound: MKPolyline, inbound: MKPolyline) {
         guard outbound.pointCount >= 2, inbound.pointCount >= 2 else { return nil }
@@ -82,6 +174,8 @@ struct RehearsalRoute {
         guard let a = path(outbound), let b = path(inbound) else { return nil }
         self.outbound = a
         self.inbound = b
+        outwardMarkers = a.markers()
+        returnMarkers = b.markers()
     }
 }
 
@@ -92,6 +186,10 @@ struct RehearsalSession: Identifiable {
     let place: TimeMapData.Place
     let window: VisitWindow
     let buffer: Int
+    var initialDelays = DelayAssumptions()
+    var candidates: [TimeMapData.Place] = []
+    var confirmedPairs: [String: WalkPair] = [:]
+    var partial = false
 }
 
 private enum RehearsalLeg: String, CaseIterable {
@@ -100,41 +198,70 @@ private enum RehearsalLeg: String, CaseIterable {
 }
 
 private enum RehearsalIncident: String, CaseIterable {
-    case none = "평소"
-    case slow = "천천히 걷기"
+    case slow = "느린 걸음"
     case detour = "길 찾기 +3분"
     case queue = "대기 +5분"
+    case rain = "비 대비 +3분"
 
-    var assumptions: DelayAssumptions {
-        var value = DelayAssumptions()
+    var key: WritableKeyPath<DelayAssumptions, Bool> {
         switch self {
-        case .none: break
-        case .slow: value.slow = true
-        case .detour: value.detour = true
-        case .queue: value.order = true
+        case .slow: return \.slow
+        case .detour: return \.detour
+        case .queue: return \.order
+        case .rain: return \.rain
         }
-        return value
     }
+}
+
+private enum RehearsalCamera: String, CaseIterable {
+    case follow = "따라 걷기"
+    case eyes = "눈높이"
 }
 
 struct WalkRehearsalView: View {
     let session: RehearsalSession
+    var chooseAlternative: ((String, DelayAssumptions) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var leg = RehearsalLeg.outbound
-    @State private var incident = RehearsalIncident.none
+    @State private var camera = RehearsalCamera.follow
+    @State private var delays: DelayAssumptions
     @State private var progress = 0.0
     @State private var playing = false
     @State private var checkpointShown = false
     @State private var checkpointOpen = false
 
+    init(session: RehearsalSession, chooseAlternative: ((String, DelayAssumptions) -> Void)? = nil) {
+        self.session = session
+        self.chooseAlternative = chooseAlternative
+        _delays = State(initialValue: session.initialDelays)
+    }
+
     private var accent: Color { Color(red: 0.42, green: 0.89, blue: 0.81) }
     private var assessment: VisitAssessment {
         VisitAssessment(place: session.place, window: session.window, buffer: session.buffer,
-                        route: session.pair, delays: incident.assumptions)
+                        route: session.pair, delays: delays)
+    }
+    private var baseline: VisitAssessment {
+        VisitAssessment(place: session.place, window: session.window, buffer: session.buffer,
+                        route: session.pair, delays: DelayAssumptions())
     }
     private var route: RehearsalPath { leg == .outbound ? session.route.outbound : session.route.inbound }
+    private var markers: [RehearsalPath.Marker] {
+        leg == .outbound ? session.route.outwardMarkers : session.route.returnMarkers
+    }
+    private var nextMarker: RehearsalPath.Marker? { route.nextMarker(at: progress, in: markers) }
+    private var priorMarker: RehearsalPath.Marker? { route.previousMarker(at: progress, in: markers) }
+    private var situationPoint: Double {
+        session.route.outwardMarkers.filter { $0.fraction >= 0.25 && $0.fraction <= 0.75 }
+            .min { abs($0.fraction - 0.5) < abs($1.fraction - 0.5) }?.fraction ?? 0.5
+    }
     private var travelMinutes: Int { leg == .outbound ? assessment.out : assessment.back }
+    private var planB: [RehearsalAlternative] {
+        RehearsalAlternative.options(current: session.place.id, candidates: session.candidates,
+                                     window: session.window, buffer: session.buffer,
+                                     routes: session.confirmedPairs, delays: delays)
+    }
     private var explanation: String {
         if assessment.missesOrder { return "주문 마감 조건에 맞지 않아요." }
         if assessment.exceedsWalk || assessment.exceedsRoundWalk { return "선택한 도보 한도를 넘어요." }
@@ -158,7 +285,7 @@ struct WalkRehearsalView: View {
                         }.accessibilityLabel("리허설 닫기")
                     }
                     ZStack(alignment: .topLeading) {
-                        RehearsalScene(route: session.route, leg: leg, progress: progress)
+                        RehearsalScene(route: session.route, leg: leg, progress: progress, cameraMode: camera)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             Label("3D 동선 리허설", systemImage: "figure.walk")
@@ -180,6 +307,10 @@ struct WalkRehearsalView: View {
                         }.font(.caption.bold()).padding(12).background(.black.opacity(0.78))
                             .clipShape(RoundedRectangle(cornerRadius: 10)).padding(9)
                     }
+                    Picker("시점", selection: $camera) {
+                        ForEach(RehearsalCamera.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.pickerStyle(.segmented).accessibilityIdentifier("rehearsal.camera")
+                    routeOverview
                     Picker("동선", selection: $leg) {
                         ForEach(RehearsalLeg.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented)
@@ -198,16 +329,24 @@ struct WalkRehearsalView: View {
                         }
                         .disabled(reduceMotion)
                         .accessibilityLabel(playing ? "일시 정지" : "동선 재생")
-                        Slider(value: $progress, in: 0...1, onEditingChanged: { if $0 { playing = false } })
+                        Button {
+                            playing = false; checkpointOpen = false
+                            progress = priorMarker?.fraction ?? 0
+                        } label: {
+                            Image(systemName: "backward.end.fill").frame(width: 44, height: 44)
+                        }.disabled(priorMarker == nil).accessibilityLabel("이전 진행 지점")
+                        Slider(value: $progress, in: 0...1, onEditingChanged: {
+                            if $0 { playing = false; checkpointOpen = false }
+                        })
                             .tint(accent)
                             .accessibilityLabel("경로 진행 위치")
                             .accessibilityValue("\(Int(progress * 100))퍼센트")
                         Button {
-                            playing = false
-                            progress = min(1, progress + 0.25)
+                            playing = false; checkpointOpen = false
+                            progress = nextMarker?.fraction ?? 1
                         } label: {
                             Image(systemName: "forward.end.fill").frame(width: 44, height: 44)
-                        }.accessibilityLabel("다음 구간")
+                        }.disabled(nextMarker == nil).accessibilityLabel("다음 진행 지점")
                     }
                     Text("\(leg.rawValue) 예상 \(travelMinutes)분 · 압축 재생 · 중간 상황 점검")
                         .font(.caption).foregroundStyle(.secondary)
@@ -215,14 +354,15 @@ struct WalkRehearsalView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("상황 점검 · 가상 상황", systemImage: "exclamationmark.bubble")
                                 .font(.subheadline.bold()).foregroundStyle(.orange)
-                            Text("길 찾기에 3분 더 걸린다면? 복귀 시간을 먼저 확인해 보세요.")
+                            Text(delays.detour ? "길 찾기 3분 지연을 이미 포함했어요. 복귀 시간을 확인해 보세요." :
+                                 "길 찾기에 3분 더 걸린다면? 복귀 시간을 먼저 확인해 보세요.")
                                 .font(.caption)
                             HStack {
-                                Button("3분 지연 가정") {
-                                    incident = .detour
+                                Button(delays.detour ? "가정 확인" : "3분 지연 가정") {
+                                    delays.detour = true
                                     checkpointOpen = false
                                 }.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
-                                Button("가정 없이 계속") {
+                                Button("현재 가정으로 계속") {
                                     checkpointOpen = false
                                     playing = !reduceMotion
                                 }.buttonStyle(.bordered)
@@ -230,10 +370,20 @@ struct WalkRehearsalView: View {
                         }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
                             .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
                     }
-                    Text("만약 늦어진다면?").font(.headline)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) { incidentButtons }
-                        VStack(spacing: 6) { incidentButtons }
+                    HStack {
+                        Text("지연 가정").font(.headline)
+                        Spacer()
+                        if delays.active {
+                            Button("초기화") { delays = DelayAssumptions() }
+                                .font(.caption.bold()).tint(accent).frame(minHeight: 44)
+                        }
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 6)], spacing: 6) {
+                        incidentButtons
+                    }
+                    if delays.active {
+                        Text("선택한 지연 가정을 합산했어요. 실제 발생을 예측하지 않아요.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     HStack(spacing: 8) {
                         stat("가는 길", assessment.out, .cyan)
@@ -242,15 +392,15 @@ struct WalkRehearsalView: View {
                         stat("복귀 여유", session.buffer, .secondary)
                     }
                     budgetBar
+                    if delays.active {
+                        stayComparison
+                    }
                     Label(explanation, systemImage: assessment.fits ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.subheadline.bold()).foregroundStyle(assessment.fits ? accent : .orange)
-                    if !assessment.fits {
-                        Text("실제 출발 전 시간 지도에서 더 가까운 후보를 확인하세요. 리허설은 추천 조건을 바꾸지 않아요.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Button("시간 지도로 돌아가기") { dismiss() }
-                            .frame(minHeight: 44).buttonStyle(.bordered)
+                    if delays.active || !assessment.fits {
+                        alternativePanel
                     }
-                    Text("리허설 시작 시점 시간 예산 \(session.window.minutes)분 기준 · 건물·보행 장애물·혼잡도는 재현하지 않아요. 지연은 선택한 가정이며 실제 예측이 아닙니다.\(session.place.hoursKnown ? "" : " 영업시간 미확인 장소입니다.")")
+                    Text("리허설 시작 시점 시간 예산 \(session.window.minutes)분 기준 · 굽이는 경로 형상에서 계산한 참고 지점이에요. 실제 도로·건물·횡단보도·장애물·혼잡도는 재현하지 않아요. 지연은 선택한 가정이며 실제 예측이 아닙니다.\(session.place.hoursKnown ? "" : " 영업시간 미확인 장소입니다.")")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .padding(16)
@@ -263,8 +413,9 @@ struct WalkRehearsalView: View {
             while !Task.isCancelled && progress < 1 {
                 try? await Task.sleep(for: .milliseconds(50))
                 guard !Task.isCancelled else { return }
+                let previous = progress
                 progress = min(1, progress + 1.0 / 240)
-                if leg == .outbound && progress >= 0.5 && !checkpointShown {
+                if leg == .outbound && previous < situationPoint && progress >= situationPoint && !checkpointShown {
                     checkpointShown = true
                     checkpointOpen = true
                     break
@@ -273,6 +424,109 @@ struct WalkRehearsalView: View {
             playing = false
         }
         .onChange(of: reduceMotion) { _, value in if value { playing = false } }
+    }
+
+    private var routeOverview: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                Image(systemName: nextMarker?.kind.symbol ?? "flag.checkered")
+                    .font(.title3.bold()).foregroundStyle(accent).frame(width: 34, height: 34)
+                    .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(nextMarker?.kind.title ?? (leg == .outbound ? "장소 도착" : "복귀 지점 도착"))
+                        .font(.subheadline.bold())
+                    if let marker = nextMarker {
+                        Text("약 \(max(0, Int((marker.meters - progress * route.length).rounded())))m 후 · 경로 형상 기준")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    } else { Text("이번 구간 완료").font(.caption2).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                Text("\(Int(progress * 100))%").font(.title3.monospacedDigit().bold()).foregroundStyle(accent)
+            }
+            RouteOverview(path: route, markers: markers, progress: progress, accent: accent)
+                .frame(height: 82)
+                .accessibilityHidden(true)
+            HStack {
+                Label("출발", systemImage: "location.fill")
+                Spacer()
+                Text("방향 전환 \(markers.filter { [.left, .right, .turnaround].contains($0.kind) }.count)곳 표시")
+                Spacer()
+                Label("도착", systemImage: "flag.checkered")
+            }.font(.caption2).foregroundStyle(.secondary)
+        }.padding(12).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var alternativePanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("출발 전 플랜 B", systemImage: "arrow.triangle.branch").font(.headline)
+            Text("출발점과 복귀점이 같은 기존 후보를 지연 가정으로 다시 계산했어요. 현재 걷는 위치에서의 길 찾기는 아니에요.")
+                .font(.caption).foregroundStyle(.secondary)
+            if session.partial {
+                Text("일부 또는 이전 수집 자료를 기준으로 비교해요.").font(.caption).foregroundStyle(.orange)
+            }
+            if chooseAlternative == nil && session.candidates.isEmpty {
+                Text("리허설을 닫고 출발 지연 화면의 플랜 B를 확인해 주세요.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if planB.isEmpty {
+                Text("이 자료에는 같은 조건을 충족하는 대안이 없어요.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(planB) { option in
+                Button {
+                    if let chooseAlternative {
+                        chooseAlternative(option.id, delays)
+                        dismiss()
+                    }
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(option.place.name).font(.subheadline.bold())
+                            Text("\(option.confirmed ? "Apple 왕복 경로 조회" : "거리 추정 · 경로 미확인") · \(option.place.hoursKnown ? "영업시간 자료 있음" : "영업시간 미확인")")
+                                .font(.caption2).foregroundStyle(.secondary)
+                            Text("왕복 \(option.assessment.out + option.assessment.back)분 · 체류 \(option.assessment.usable)분 · 최소 조건 여유 \(option.assessment.margin)분")
+                                .font(.caption).foregroundStyle(accent).monospacedDigit()
+                        }
+                        Spacer()
+                        if chooseAlternative != nil { Image(systemName: "chevron.right").foregroundStyle(accent) }
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                }.buttonStyle(.plain).disabled(chooseAlternative == nil)
+            }
+            Button(chooseAlternative == nil ? "리허설 닫기" : "시간 지도로 돌아가기") { dismiss() }
+                .frame(minHeight: 44).buttonStyle(.bordered)
+        }.padding(12).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var stayComparison: some View {
+        let maxMinutes = max(1, max(baseline.usable, max(assessment.usable, assessment.needed)))
+        let rows: [(String, Int, Color)] = [("기본", baseline.usable, .white.opacity(0.55)),
+                                          ("가정 후", assessment.usable, assessment.fits ? accent : .orange)]
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("체류 시간 변화").font(.subheadline.bold())
+                Spacer()
+                Text("\(baseline.usable) → \(assessment.usable)분")
+                    .font(.subheadline.bold().monospacedDigit())
+                    .foregroundStyle(assessment.fits ? accent : .orange)
+            }
+            ForEach(rows.indices, id: \.self) { index in
+                HStack(spacing: 7) {
+                    Text(rows[index].0).font(.caption2).frame(width: 43, alignment: .leading)
+                    GeometryReader { size in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.08))
+                            Capsule().fill(rows[index].2)
+                                .frame(width: size.size.width * Double(rows[index].1) / Double(maxMinutes))
+                            Rectangle().fill(.white).frame(width: 2)
+                                .offset(x: max(0, size.size.width * Double(assessment.needed) / Double(maxMinutes) - 2))
+                        }
+                    }.frame(height: 11)
+                    Text("\(rows[index].1)분").font(.caption2.monospacedDigit()).frame(minWidth: 36, alignment: .trailing)
+                }
+            }
+            Text("흰 선: 최소 체류 \(assessment.needed)분").font(.caption2).foregroundStyle(.secondary)
+        }.padding(10).background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityElement(children: .combine)
     }
 
     private var budgetBar: some View {
@@ -307,14 +561,14 @@ struct WalkRehearsalView: View {
 
     private var incidentButtons: some View {
         ForEach(RehearsalIncident.allCases, id: \.self) { item in
-            Button { incident = item } label: {
-                Text(item.rawValue).font(.caption.bold())
-                    .frame(maxWidth: .infinity, minHeight: 44)
+            Button { delays[keyPath: item.key].toggle() } label: {
+                Label(item.rawValue, systemImage: delays[keyPath: item.key] ? "checkmark.circle.fill" : "circle")
+                    .font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 44)
                     .padding(.horizontal, 4)
-                    .background(item == incident ? accent.opacity(0.22) : Color.white.opacity(0.08),
+                    .background(delays[keyPath: item.key] ? accent.opacity(0.22) : Color.white.opacity(0.08),
                                 in: RoundedRectangle(cornerRadius: 10))
-                    .foregroundStyle(item == incident ? accent : .white)
-            }.buttonStyle(.plain).accessibilityAddTraits(item == incident ? .isSelected : [])
+                    .foregroundStyle(delays[keyPath: item.key] ? accent : .white)
+            }.buttonStyle(.plain).accessibilityAddTraits(delays[keyPath: item.key] ? .isSelected : [])
         }
     }
 
@@ -326,11 +580,64 @@ struct WalkRehearsalView: View {
     }
 }
 
+private struct RouteOverview: View {
+    let path: RehearsalPath
+    let markers: [RehearsalPath.Marker]
+    let progress: Double
+    let accent: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let points = path.displayPoints
+            let minX = path.points.map(\.x).min() ?? 0, maxX = path.points.map(\.x).max() ?? 0
+            let minZ = path.points.map(\.z).min() ?? 0, maxZ = path.points.map(\.z).max() ?? 0
+            let scale = min(max(1, size.width - 24) / max(1, maxX - minX),
+                            max(1, size.height - 24) / max(1, maxZ - minZ))
+            func project(_ p: RehearsalPoint) -> CGPoint {
+                CGPoint(x: size.width / 2 + (p.x - (minX + maxX) / 2) * scale,
+                        y: size.height / 2 + (p.z - (minZ + maxZ) / 2) * scale)
+            }
+            func dot(_ point: CGPoint, _ radius: Double, _ color: Color) {
+                context.fill(Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius,
+                                                    width: radius * 2, height: radius * 2)), with: .color(color))
+            }
+            var trace = Path()
+            trace.addLines(points.map(project))
+            context.stroke(trace, with: .color(accent.opacity(0.35)),
+                           style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            var walked = Path()
+            let currentDistance = path.length * progress
+            let passed: [CGPoint]
+            if path.points.count <= 320 {
+                passed = path.points.indices.prefix { path.cumulative[$0] < currentDistance }.map { project(path.points[$0]) }
+            } else {
+                let count = max(1, Int(progress * 320))
+                passed = (0...count).map { project(path.location(at: progress * Double($0) / Double(count))) }
+            }
+            if let first = passed.first {
+                walked.move(to: first)
+                for point in passed.dropFirst() { walked.addLine(to: point) }
+                walked.addLine(to: project(path.location(at: progress)))
+                context.stroke(walked, with: .color(accent), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            }
+            for marker in markers {
+                let point = project(path.location(at: marker.fraction))
+                dot(point, marker.kind == .start || marker.kind == .end ? 4 : 2.5,
+                    marker.fraction <= progress ? accent : .white.opacity(0.72))
+            }
+            let current = project(path.location(at: progress))
+            dot(current, 7, .white)
+            dot(current, 4, accent)
+        }.background(.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 9))
+    }
+}
+
 /// A small, original three-dimensional route stage; not an imitation of a street or a map.
 private struct RehearsalScene: UIViewRepresentable {
     let route: RehearsalRoute
     let leg: RehearsalLeg
     let progress: Double
+    let cameraMode: RehearsalCamera
 
     func makeCoordinator() -> Stage { Stage(route: route) }
     func makeUIView(context: Context) -> SCNView {
@@ -344,7 +651,7 @@ private struct RehearsalScene: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: SCNView, context: Context) {
-        context.coordinator.update(leg: leg, progress: progress)
+        context.coordinator.update(leg: leg, progress: progress, mode: cameraMode)
     }
 
     final class Stage {
@@ -354,6 +661,7 @@ private struct RehearsalScene: UIViewRepresentable {
         private let route: RehearsalRoute
         private let outward = SCNNode()
         private let returning = SCNNode()
+        private var feet: [SCNNode] = []
 
         init(route: RehearsalRoute) {
             self.route = route
@@ -381,8 +689,8 @@ private struct RehearsalScene: UIViewRepresentable {
             sun.eulerAngles = SCNVector3(-0.8, 0.5, 0)
             scene.rootNode.addChildNode(sun)
 
-            draw(route.outbound, into: outward, tint: UIColor.systemTeal)
-            draw(route.inbound, into: returning, tint: UIColor.systemOrange)
+            draw(route.outbound, markers: route.outwardMarkers, into: outward, tint: UIColor.systemTeal)
+            draw(route.inbound, markers: route.returnMarkers, into: returning, tint: UIColor.systemOrange)
             scene.rootNode.addChildNode(outward)
             scene.rootNode.addChildNode(returning)
             let body = SCNCapsule(capRadius: 0.33, height: 1.05)
@@ -402,9 +710,10 @@ private struct RehearsalScene: UIViewRepresentable {
                 material(foot, .white)
                 let node = SCNNode(geometry: foot); node.position = SCNVector3(x, 0.14, -0.06)
                 avatar.addChildNode(node)
+                feet.append(node)
             }
             scene.rootNode.addChildNode(avatar)
-            update(leg: .outbound, progress: 0)
+            update(leg: .outbound, progress: 0, mode: .follow)
         }
 
         private func material(_ geometry: SCNGeometry, _ color: UIColor) {
@@ -414,33 +723,81 @@ private struct RehearsalScene: UIViewRepresentable {
             geometry.materials = [m]
         }
 
-        private func draw(_ path: RehearsalPath, into group: SCNNode, tint: UIColor) {
+        private func draw(_ path: RehearsalPath, markers: [RehearsalPath.Marker], into group: SCNNode, tint: UIColor) {
             let points = path.displayPoints
             for (a, b) in zip(points, points.dropFirst()) {
                 let distance = a.distance(to: b)
                 guard distance > 0 else { continue }
-                let strip = SCNBox(width: 1.25, height: 0.09, length: CGFloat(distance + 0.08), chamferRadius: 0.03)
-                material(strip, tint)
-                let node = SCNNode(geometry: strip)
-                node.position = SCNVector3(Float((a.x + b.x) / 2), 0.055, Float((a.z + b.z) / 2))
+                let trail = SCNBox(width: 2.4, height: 0.08, length: CGFloat(distance + 0.10), chamferRadius: 0.02)
+                material(trail, tint.withAlphaComponent(0.38))
+                let node = SCNNode(geometry: trail)
+                node.position = SCNVector3(Float((a.x + b.x) / 2), 0.045, Float((a.z + b.z) / 2))
                 node.eulerAngles.y = Float(atan2(b.x - a.x, b.z - a.z))
                 group.addChildNode(node)
+                let strip = SCNBox(width: 0.18, height: 0.035, length: CGFloat(distance + 0.10), chamferRadius: 0.01)
+                material(strip, tint)
+                let stripe = SCNNode(geometry: strip)
+                stripe.position.y = 0.06
+                node.addChildNode(stripe)
             }
-            // Abstract guide posts only, not actual physical objects or buildings.
-            let count = min(100, max(2, Int(path.length / 12)))
+            // Offset abstract path guide lights from the center; never pose them as actual street furniture.
+            let count = min(75, max(1, Int(path.length / 9)))
             for i in 0...count {
                 let f = Double(i) / Double(count)
                 let p = path.location(at: f)
-                let edge = i == 0 || i == count
-                let shape = SCNCylinder(radius: edge ? 0.48 : 0.13, height: edge ? 3.4 : 1.0)
-                material(shape, edge ? .white : tint)
-                let post = SCNNode(geometry: shape)
-                post.position = SCNVector3(Float(p.x), edge ? 1.7 : 0.5, Float(p.z))
-                group.addChildNode(post)
+                let facing = path.facing(at: f)
+                let dx = facing.to.x - facing.from.x, dz = facing.to.z - facing.from.z
+                let length = max(0.0001, hypot(dx, dz))
+                for side in [-1.0, 1.0] {
+                    let shape = SCNCylinder(radius: 0.085, height: 0.65)
+                    material(shape, tint)
+                    let post = SCNNode(geometry: shape)
+                    post.position = SCNVector3(Float(p.x - side * dz / length * 1.45), 0.325,
+                                               Float(p.z + side * dx / length * 1.45))
+                    group.addChildNode(post)
+                }
+            }
+            for (index, marker) in markers.enumerated() {
+                let p = path.location(at: marker.fraction)
+                let facing = path.facing(at: marker.fraction)
+                let gate = SCNNode()
+                gate.position = SCNVector3(Float(p.x), 0, Float(p.z))
+                gate.eulerAngles.y = Float(atan2(facing.to.x - facing.from.x, facing.to.z - facing.from.z))
+                let edge = marker.kind == .start || marker.kind == .end
+                let color = edge ? UIColor.white : tint
+                for side: Float in [-1.65, 1.65] {
+                    let post = SCNBox(width: 0.19, height: 2.8, length: 0.19, chamferRadius: 0.04)
+                    material(post, color)
+                    let node = SCNNode(geometry: post)
+                    node.position = SCNVector3(side, 1.4, 0)
+                    gate.addChildNode(node)
+                }
+                let bar = SCNBox(width: 3.45, height: 0.15, length: 0.22, chamferRadius: 0.04)
+                material(bar, color)
+                let header = SCNNode(geometry: bar); header.position.y = 2.8
+                gate.addChildNode(header)
+                let badge = SCNPlane(width: 0.75, height: 0.75)
+                let image = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128)).image { ctx in
+                    color.setFill()
+                    ctx.cgContext.fillEllipse(in: CGRect(x: 4, y: 4, width: 120, height: 120))
+                    let label = marker.kind == .start ? "S" : marker.kind == .end ? "F" : String(index)
+                    let font = UIFont.monospacedDigitSystemFont(ofSize: 57, weight: .heavy)
+                    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: UIColor.black]
+                    let textSize = (label as NSString).size(withAttributes: attrs)
+                    (label as NSString).draw(at: CGPoint(x: (128 - textSize.width) / 2,
+                                                        y: (128 - textSize.height) / 2), withAttributes: attrs)
+                }
+                let m = SCNMaterial(); m.diffuse.contents = image; m.isDoubleSided = true
+                m.lightingModel = .constant
+                badge.materials = [m]
+                let sign = SCNNode(geometry: badge); sign.position.y = 3.25
+                sign.constraints = [SCNBillboardConstraint()]
+                gate.addChildNode(sign)
+                group.addChildNode(gate)
             }
         }
 
-        func update(leg: RehearsalLeg, progress: Double) {
+        func update(leg: RehearsalLeg, progress: Double, mode: RehearsalCamera) {
             let path = leg == .outbound ? route.outbound : route.inbound
             outward.isHidden = leg != .outbound
             returning.isHidden = leg != .inbound
@@ -453,8 +810,20 @@ private struct RehearsalScene: UIViewRepresentable {
             SCNTransaction.animationDuration = 0
             avatar.position = SCNVector3(Float(p.x), 0, Float(p.z))
             avatar.eulerAngles.y = Float(atan2(-x, -z))
-            camera.position = SCNVector3(Float(p.x - x * 7), 4.2, Float(p.z - z * 7))
-            camera.look(at: SCNVector3(Float(p.x + x * 9), 1.25, Float(p.z + z * 9)))
+            avatar.isHidden = mode == .eyes
+            let stride = sin(path.length * progress * 2 * .pi / 1.4)
+            for (index, foot) in feet.enumerated() {
+                let phase = index == 0 ? stride : -stride
+                foot.position.z = Float(phase * 0.16 - 0.06)
+                foot.position.y = Float(0.14 + max(0, phase) * 0.09)
+            }
+            if mode == .eyes {
+                camera.position = SCNVector3(Float(p.x), 1.65, Float(p.z))
+                camera.look(at: SCNVector3(Float(p.x + x * 9), 1.55, Float(p.z + z * 9)))
+            } else {
+                camera.position = SCNVector3(Float(p.x - x * 7), 4.2, Float(p.z - z * 7))
+                camera.look(at: SCNVector3(Float(p.x + x * 9), 1.25, Float(p.z + z * 9)))
+            }
             SCNTransaction.commit()
         }
     }

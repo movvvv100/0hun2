@@ -16,14 +16,22 @@ class WalkRehearsal(unittest.TestCase):
         self.assertIn('accessibilityIdentifier("timeMap.walkRehearsal")', source)
         self.assertIn('RehearsalRoute(outbound: out.polyline, inbound: back.polyline)', source)
         self.assertIn('if let preview { openRehearsal(pair, preview) }', source)
-        self.assertIn('WalkRehearsalView(session: session)', source)
+        self.assertIn('WalkRehearsalView(session: session, chooseAlternative: chooseAlternative)', source)
         self.assertIn('VisitAssessment(place: session.place', stage)
         self.assertIn('실제 경로 · 가상 무대', stage)
         self.assertIn('WalkRehearsal.swift', project)
+        self.assertIn('outwardMarkers = a.markers()', stage)
+        self.assertIn('accessibilityIdentifier("rehearsal.camera")', stage)
+        self.assertIn('RehearsalAlternative.options(current: session.place.id', stage)
+        self.assertIn('chooseAlternative(option.id, delays)', stage)
+        self.assertIn('TimeChoices(data, window).eligible.first(where: { $0.id == id })', source)
+        self.assertIn('transferredDelays: rehearsalHandoff?.id == p.id', source)
+        self.assertIn('출발점과 복귀점이 같은 기존 후보', stage)
 
     @unittest.skipUnless(shutil.which("swift"), "Swift required")
     def test_progress_follows_distance_not_vertex_count(self):
         source = (ROOT / "WalkRehearsal.swift").read_text()
+        source += "\n" + (ROOT / "TimeVisuals.swift").read_text()
         source += """
 let a = RehearsalPoint(x: 0, z: 0)
 let b = RehearsalPoint(x: 5, z: 0)
@@ -48,6 +56,57 @@ precondition(dense.displayPoints.first == dense.points.first)
 precondition(dense.displayPoints.last == dense.points.last)
 let reverse = RehearsalPath([c, b, a])!
 precondition(reverse.location(at: 0) == c && reverse.location(at: 1) == a)
+let corner = RehearsalPath([.init(x: 0, z: 0), .init(x: 0, z: -30), .init(x: 30, z: -30)])!
+let marks = corner.markers()
+precondition(marks.first?.kind == .start && marks.last?.kind == .end)
+let right = marks.first { $0.kind == .right }!
+precondition(right.meters == 30 && right.fraction == 0.5)
+precondition(corner.nextMarker(at: 0, in: marks) != nil)
+precondition(corner.previousMarker(at: 0, in: marks) == nil)
+precondition(corner.nextMarker(at: 1, in: marks) == nil)
+precondition(corner.nextMarker(at: 0.99999999, in: marks)?.kind == .end)
+precondition(corner.previousMarker(at: 0.00000001, in: marks)?.kind == .start)
+precondition(corner.previousMarker(at: 1, in: marks)?.kind != .end)
+let leftward = RehearsalPath(Array(corner.points.reversed()))!
+precondition(leftward.markers().contains { $0.kind == .left })
+let turnAround = RehearsalPath([.init(x: 0, z: 0), .init(x: 0, z: 30), .init(x: 0, z: 0)])!
+precondition(turnAround.markers().contains { $0.kind == .turnaround })
+let straight = dense.markers()
+precondition(straight.allSatisfy { $0.kind == .start || $0.kind == .passing || $0.kind == .end })
+precondition(straight.count == 5 && straight.map(\.meters) == straight.map(\.meters).sorted())
+let noisy = RehearsalPath((0...500).map { .init(x: Double($0), z: $0 % 2 == 0 ? 0 : 0.15) })!
+precondition(noisy.markers().allSatisfy { $0.kind == .start || $0.kind == .passing || $0.kind == .end })
+let zigzag = RehearsalPath((0...100).map { .init(x: Double($0) * 9, z: $0 % 2 == 0 ? 0 : 30) })!
+precondition(zigzag.markers().count <= 17)
+precondition(RehearsalPath([a, .init(x: 1, z: 0)])!.markers().count == 2)
+
+func place(_ id: String, walk: Int = 3, back: Int = 3, known: Bool = true,
+           close: Int? = nil, order: Int? = nil, minimum: Int = 8, cap: Int = 100) -> TimeMapData.Place {
+    TimeMapData.Place(id: id, name: id, lat: 0, lon: 0, walk: walk, back: back,
+                      required: walk + back + 5 + minimum, stayCap: cap, hoursKnown: known,
+                      closesIn: close, orderClosesIn: order)
+}
+let candidates = [place("current"), place("closer"), place("verified"), place("unknown", known: false),
+                  place("orderClosed", order: 7), place("closed", close: 8),
+                  place("ineligible", walk: 10, back: 10), place("badRoute"), place("closer")]
+let window = VisitWindow(minutes: 30, minimum: 8, walkLimit: 8, roundWalk: 15)
+var assumptions = DelayAssumptions()
+assumptions.order = true
+assumptions.detour = true
+let confirmed = ["verified": WalkPair(out: 3, back: 4), "badRoute": WalkPair(out: 20, back: 20)]
+let options = RehearsalAlternative.options(current: "current", candidates: candidates, window: window,
+                                           buffer: 5, routes: confirmed, delays: assumptions)
+precondition(options.map(\.id) == ["verified", "closer", "unknown"])
+precondition(options[0].confirmed && !options[1].confirmed)
+precondition(options[0].assessment.out == 6 && options[0].assessment.waiting == 5)
+precondition(options[0].assessment.usable == 10 && options[0].assessment.margin == 2)
+precondition(options.allSatisfy { $0.assessment.fits })
+assumptions.slow = true
+assumptions.rain = true
+precondition(RehearsalAlternative.options(current: "current", candidates: candidates, window: window,
+                                          buffer: 5, routes: confirmed, delays: assumptions).isEmpty)
+precondition(RehearsalAlternative.options(current: "current", candidates: candidates, window: window,
+                                          buffer: 5, routes: confirmed, delays: DelayAssumptions(), limit: 0).isEmpty)
 """
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "RehearsalCheck.swift"

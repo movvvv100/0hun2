@@ -335,6 +335,39 @@ struct VisitAssessment {
     }
 }
 
+/// Pre-departure alternatives only: candidates and route times from the existing time map.
+struct RehearsalAlternative: Identifiable {
+    let place: TimeMapData.Place
+    let assessment: VisitAssessment
+    let confirmed: Bool
+    var id: String { place.id }
+
+    static func options(current: String, candidates: [TimeMapData.Place], window: VisitWindow,
+                        buffer: Int, routes: [String: WalkPair], delays: DelayAssumptions,
+                        limit: Int = 3) -> [Self] {
+        var seen: Set<String> = [current]
+        var result: [Self] = []
+        for place in candidates {
+            guard seen.insert(place.id).inserted, window.accepts(place, buffer: buffer) else { continue }
+            let route = routes[place.id]
+            let check = VisitAssessment(place: place, window: window, buffer: buffer,
+                                        route: route, delays: delays)
+            guard check.fits else { continue }
+            result.append(Self(place: place, assessment: check, confirmed: route != nil))
+        }
+        result.sort { a, b in
+            if a.confirmed != b.confirmed { return a.confirmed }
+            if a.place.hoursKnown != b.place.hoursKnown { return a.place.hoursKnown }
+            if a.assessment.margin != b.assessment.margin { return a.assessment.margin > b.assessment.margin }
+            let aWalk = a.assessment.out + a.assessment.back
+            let bWalk = b.assessment.out + b.assessment.back
+            if aWalk != bWalk { return aWalk < bWalk }
+            return a.id < b.id
+        }
+        return Array(result.prefix(max(0, limit)))
+    }
+}
+
 /// 한 곳과 여러 곳에 같은 눈금을 쓴다. 남는 시간을 체류 시간으로 부풀리지 않는다.
 struct Journey {
     enum Part: Int { case walk, stay, back, reserve }
@@ -654,6 +687,8 @@ struct TimeMapView: View {
     @State private var checkingList = false
     @State private var adviceFailed = false
     @State private var selectedID: String?
+    @State private var rehearsalHandoff: (id: String, delays: DelayAssumptions)?
+    @State private var rehearsalNotice: String?
     @State private var camera: MapCameraPosition
 
     init(input: TimeMapInput, memory: VisitMemoryStore, openMemory: Bool = false, apply: @escaping (Int) -> Void) {
@@ -781,14 +816,40 @@ struct TimeMapView: View {
            let p = (data.places + (data.extra ?? [])).first(where: { $0.id == id }),
            !next.accepts(p, buffer: data.buffer) {
             selectedID = nil
+            rehearsalHandoff = nil
+            rehearsalNotice = nil
             camera = .region(Self.region(input))
         }
     }
 
     private func select(_ place: TimeMapData.Place) {
+        if selectedID != place.id {
+            rehearsalHandoff = nil
+            rehearsalNotice = nil
+        }
         selectedID = place.id
         camera = .region(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon),
                                             latitudinalMeters: 700, longitudinalMeters: 700))
+    }
+
+    /// Revalidate against current map data, not the rehearsal's earlier snapshot.
+    private func chooseRehearsalAlternative(_ id: String, delays: DelayAssumptions) {
+        let live = min(window.minutes, ReturnClock(deadline: deadline).minutes(at: Date()))
+        guard live > 0, live == window.minutes else {
+            synchronize(live)
+            rehearsalNotice = "복귀까지 남은 시간이 달라졌어요. 갱신되는 시간 지도에서 후보를 다시 확인하세요."
+            return
+        }
+        guard let data,
+              let target = TimeChoices(data, window).eligible.first(where: { $0.id == id }),
+              VisitAssessment(place: target, window: window, buffer: data.buffer,
+                              route: routes[id], delays: delays).fits else {
+            rehearsalNotice = "시간 또는 후보 자료가 달라져 플랜 B를 적용하지 못했어요. 현재 조건을 다시 확인하세요."
+            return
+        }
+        select(target)
+        rehearsalHandoff = (id, delays)
+        rehearsalNotice = "플랜 B를 선택했어요. 지연 가정은 이 장소의 상세 카드에만 적용됩니다."
     }
 
     private func recommend(_ target: VisitWindow) async {
@@ -905,6 +966,10 @@ struct TimeMapView: View {
                                 stale: failed, select: select)
             }
             memoryMatches(places, data: data)
+            if let rehearsalNotice {
+                Text(rehearsalNotice).font(.caption).foregroundStyle(TimeTheme.amber)
+                    .accessibilityIdentifier("timeMap.rehearsalNotice")
+            }
             if let p = choice, let index = places.firstIndex(where: { $0.id == p.id }) {
                 detail(p, index: index, places: places, buffer: data.buffer)
             } else {
@@ -1234,7 +1299,10 @@ struct TimeMapView: View {
                              routes[p.id] = pair
                              rehearsalRoutes[p.id] = rehearsal
                              routeFailures.remove(p.id)
-                         }).id(p.id)
+                         }, rehearsalCandidates: places, confirmedPairs: routes,
+                         rehearsalPartial: data?.partial == true || failed,
+                         transferredDelays: rehearsalHandoff?.id == p.id ? rehearsalHandoff?.delays : nil,
+                         chooseAlternative: chooseRehearsalAlternative).id(p.id)
         }
         .timePanel()
     }
@@ -1510,11 +1578,17 @@ private struct TripEvidence: View {
     var sharedRoute: WalkPair? = nil
     var sharedRehearsal: RehearsalRoute? = nil
     var onRoute: ((WalkPair, RehearsalRoute?) -> Void)? = nil
+    var rehearsalCandidates: [TimeMapData.Place] = []
+    var confirmedPairs: [String: WalkPair] = [:]
+    var rehearsalPartial = false
+    var transferredDelays: DelayAssumptions? = nil
+    var chooseAlternative: ((String, DelayAssumptions) -> Void)? = nil
     @State private var localRoute: WalkPair?
     @State private var localRehearsal: RehearsalRoute?
     @State private var rehearsalSession: RehearsalSession?
     @State private var wantsRehearsal = false
     @State private var rehearsalUnavailable = false
+    @State private var hasAppliedTransfer = false
     private var route: WalkPair? { sharedRoute ?? localRoute }
     @State private var checking = false
     @State private var failed = false
@@ -1620,7 +1694,19 @@ private struct TripEvidence: View {
             if checking { await verifyRoutes() }
         }
         .fullScreenCover(item: $rehearsalSession) { session in
-            WalkRehearsalView(session: session)
+            WalkRehearsalView(session: session, chooseAlternative: chooseAlternative)
+        }
+        .onAppear {
+            if !hasAppliedTransfer, let transferredDelays {
+                delays = transferredDelays
+                hasAppliedTransfer = true
+            }
+        }
+        .onChange(of: transferredDelays) { _, value in
+            if let value {
+                delays = value
+                hasAppliedTransfer = true
+            }
         }
         .onChange(of: checking) { _, value in
             if !value { wantsRehearsal = false }
@@ -1628,7 +1714,9 @@ private struct TripEvidence: View {
     }
 
     private func openRehearsal(_ pair: WalkPair, _ preview: RehearsalRoute) {
-        rehearsalSession = RehearsalSession(route: preview, pair: pair, place: place, window: window, buffer: buffer)
+        rehearsalSession = RehearsalSession(route: preview, pair: pair, place: place, window: window, buffer: buffer,
+                                           initialDelays: delays, candidates: rehearsalCandidates,
+                                           confirmedPairs: confirmedPairs, partial: rehearsalPartial)
     }
 
     private var routeDetails: some View {
