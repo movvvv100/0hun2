@@ -1,0 +1,254 @@
+{
+  "attribution": "(c) OpenStreetMap contributors, ODbL 1.0, 2026-12-28T10:44:08Z",
+  "license_url": "https://www.openstreetmap.org/copyright",
+  "records": [
+    {
+      "id": "n13805210181",
+      "name": "극장 용",
+      "kind": "culture",
+      "category": "공연장",
+      "lat": 37.52422,
+      "lon": 126.97869
+    },
+    {
+      "id": "n13805210182",
+      "name": "대원콘텐츠라이브",
+      "kind": "culture",
+      "category": "공연장",
+      "lat": 37.52959,
+      "lon": 126.96399
+    },
+    {
+      "id": "n13805210185",
+      "name": "노들섬 라이브하우스",
+      "kind": "culture",
+      "category": "공연장",
+      "lat": 37.51812,
+      "lon": 126.95802
+    },
+    {
+      "id": "n13805210186",
+      "name": "코리아 임프라브 씨어터",
+      "kind": "culture",
+      "category": "공연장",
+      "lat": 37.53154,
+      "lon": 126.97186
+    },
+    {
+      "id": "n368633890",
+      "name": "랜드시네마극장",
+      "kind": "culture",
+      "category": "영화관",
+      "lat": 37.53278,
+      "lon": 126.95964
+    },
+    {
+      "id": "n368635314",
+      "name": "문화극장",
+      "kind": "culture",
+      "category": "영화관",
+      "lat": 37.53638,
+      "lon": 126.97694
+    },
+    {
+      "id": "n368652624",
+      "name": "용문동 사과나무 도서관",
+      "kind": "library",
+      "category": "도서관",
+      "lat": 37.53727,
+      "lon": 126.96062
+    },
+    {
+      "id": "n368726707",
+      "name": "바로크미술관",
+      "kind": "culture",
+      "category": "문화공간",
+      "lat": 37.53323,
+      "lon": 126.97207
+    },
+    {
+      "id": "n368727699",
+      "name": "코뿔소화랑",
+      "kind": "culture",
+      "category": "문화공간",
+      "lat": 37.53631,
+      "lon": 126.97456
+    },
+    {
+      "id": "n368727722",
+      "name": "동고화랑",
+      "kind": "culture",
+      "category": "문화공간",
+      "lat": 37.52174,
+      "lon": 126.96429
+    },
+    {
+      "id": "n368727729",
+      "name": "신라표구화랑",
+      "kind": "culture",
+      "category": "문화공간",
+      "lat": 37.53446,
+      "lon": 126.97331
+    },
+    {
+      "id": "n368727827",
+      "name": "보리화랑",
+      "kind": "culture",
+      "category": "문화공간",
+      "lat": 37.53613,
+      "lon": 126.97477
+    },
+    {
+      "id": "n368727853",
+      "name": "케이엠갤러리",
+      "kind": "culture",
+      "category": "문화공간",
+      "lat": 37.53268,
+      "lon": 126.97157
+    },
+    {
+      "id": "n368874321",
+      "name": "한국SGI용산문화회관",
+      "kind": "culture",
+      "category": "문화공간",
+      "lat": 37.53752,
+      "lon": 126.96923
+    },
+    {
+      "id": "n5708865020",
+      "name": "국립중앙박물관 극장용",
+      "kind": "culture",
+      "category": "공연장",
+      "lat": 37.52419,
+      "lon": 126.97913
+    },
+    {
+      "id": "n5795516754",
+      "name": "CGV",
+      "kind": "culture",
+      "category": "영화관",
+      "lat": 37.53068,
+      "lon": 126.96551
+    },
+    {
+      "id": "n5795593453",
+      "name": "콤콤오락실",
+      "kind": "culture",
+      "category": "명소",
+      "lat": 37.53962,
+      "lon": 126.96927
+    },
+    {
+      "id": "n6570473587",
+      "name": "아모레퍼시픽 미술관",
+      "kind": "culture",
+      "category": "갤러리",
+      "lat": 37.52918,
+      "lon": 126.96845
+    },
+    {
+      "id": "r21287931",
+      "name": "민주인권기념관",
+      "kind": "culture",
+      "category": "박물관",
+      "lat": 37.54065,
+      "lon": 126.97179
+    },
+    {
+      "id": "w229891123",
+      "name": "전쟁기념관",
+      "kind": "culture",
+      "category": "박물관",
+      "lat": 37.5363,
+      "lon": 126.97705
+    },
+    {
+      "id": "w270343281",
+      "name": "노들섬",
+      "kind": "culture",
+      "category": "공연장",
+      "lat": 37.5176,
+      "lon": 126.9587
+    },
+    {
+      "id": "w416763235",
+      "name": "이촌한강공원",
+      "kind": "park",
+      "category": "공원",
+      "lat": 37.51859,
+      "lon": 126.9738
+    },
+    {
+      "id": "w464224865",
+      "name": "신계역사공원",
+      "kind": "park",
+      "category": "공원",
+      "lat": 37.53546,
+      "lon": 126.9664
+    },
+    {
+      "id": "w464426395",
+      "name": "성촌공원",
+      "kind": "park",
+      "category": "공원",
+      "lat": 37.53067,
+      "lon": 126.95356
+    },
+    {
+      "id": "w468618464",
+      "name": "경의선숲길공원",
+      "kind": "park",
+      "category": "공원",
+      "lat": 37.54036,
+      "lon": 126.95735
+    },
+    {
+      "id": "w469966398",
+      "name": "심원정터",
+      "kind": "park",
+      "category": "공원",
+      "lat": 37.53348,
+      "lon": 126.95186
+    },
+    {
+      "id": "w558534153",
+      "name": "화단",
+      "kind": "park",
+      "category": "공원",
+      "lat": 37.54293,
+      "lon": 126.9661
+    },
+    {
+      "id": "w576272957",
+      "name": "화단",
+      "kind": "park",
+      "category": "공원",
+      "lat": 37.54283,
+      "lon": 126.96577
+    },
+    {
+      "id": "w630517010",
+      "name": "목월공원",
+      "kind": "park",
+      "category": "공원",
+      "lat": 37.53245,
+      "lon": 126.9549
+    },
+    {
+      "id": "w813097034",
+      "name": "노들섬 라이브하우스",
+      "kind": "culture",
+      "category": "공연장",
+      "lat": 37.51815,
+      "lon": 126.95801
+    },
+    {
+      "id": "w854222054",
+      "name": "용산역사박물관",
+      "kind": "culture",
+      "category": "박물관",
+      "lat": 37.52515,
+      "lon": 126.96584
+    }
+  ]
+}

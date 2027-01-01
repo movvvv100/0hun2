@@ -150,6 +150,128 @@ struct RehearsalPath {
     }
 }
 
+/// Data provenance stays with each record. A location is a reference, never a verified entrance.
+struct RehearsalLandmarkRecord: Equatable {
+    enum Source: String { case shops, osm
+        var label: String {
+            switch self {
+            case .shops: return "소상공인시장진흥공단 · 2026.09"
+            case .osm: return "© OpenStreetMap 기여자 · 2026.12.28"
+            }
+        }
+    }
+    let name, category: String
+    let lat, lon: Double
+    let address: String?
+    let source: Source
+
+    var groupKey: String {
+        "\(Int((lat * 100_000).rounded())):\(Int((lon * 100_000).rounded()))"
+    }
+    var inPilot: Bool {
+        hypot((lat - 37.5299) * 111_000, (lon - 126.9648) * 111_000 * cos(37.5299 * .pi / 180)) <= 1500
+    }
+}
+
+enum RehearsalLandmarkCatalog {
+    static func shops(_ data: Data) -> [RehearsalLandmarkRecord] {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let rows = root["shops"] as? [[Any]] else { return [] }
+        let categories = ["restaurant": "식당", "cafe": "카페", "bakery": "빵·디저트", "study": "스터디카페"]
+        return rows.compactMap { row in
+            guard row.count == 5, let name = row[0] as? String, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let kind = row[1] as? String, let category = categories[kind],
+                  let lat = row[2] as? Double, let lon = row[3] as? Double,
+                  lat.isFinite, lon.isFinite, abs(lat) <= 90, abs(lon) <= 180,
+                  let address = row[4] as? String else { return nil }
+            let record = RehearsalLandmarkRecord(name: name, category: category, lat: lat, lon: lon,
+                                                address: address, source: .shops)
+            return record.inPilot ? record : nil
+        }
+    }
+    static func osm(_ data: Data) -> [RehearsalLandmarkRecord] {
+        struct Root: Decodable {
+            struct Row: Decodable { let id, name, kind, category: String; let lat, lon: Double }
+            let records: [Row]
+        }
+        guard let root = try? JSONDecoder().decode(Root.self, from: data) else { return [] }
+        return root.records.compactMap { row in
+            guard ["culture", "park", "library", "market", "book"].contains(row.kind),
+                  !row.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  row.lat.isFinite, row.lon.isFinite, abs(row.lat) <= 90, abs(row.lon) <= 180 else { return nil }
+            let record = RehearsalLandmarkRecord(name: row.name, category: row.category,
+                                                lat: row.lat, lon: row.lon, address: nil, source: .osm)
+            return record.inPilot ? record : nil
+        }
+    }
+}
+
+struct RehearsalLandmark: Identifiable {
+    let id: String
+    let records: [RehearsalLandmarkRecord]
+    let point: RehearsalPoint
+    let along, offset: Double
+    var name: String { records.first?.name ?? "" }
+    var civic: Bool { records.first?.source == .osm }
+
+    /// Orthogonal projection onto the actual polyline, not nearest vertex.
+    static func nearest(_ point: RehearsalPoint, on path: RehearsalPath) -> (along: Double, offset: Double)? {
+        guard point.x.isFinite, point.z.isFinite else { return nil }
+        var best = Double.infinity, along = 0.0
+        for i in 1..<path.points.count {
+            let a = path.points[i - 1], b = path.points[i]
+            let dx = b.x - a.x, dz = b.z - a.z
+            let length = path.cumulative[i] - path.cumulative[i - 1]
+            guard length > 0 else { continue }
+            let t = min(1, max(0, ((point.x - a.x) * dx + (point.z - a.z) * dz) / (length * length)))
+            let distance = point.distance(to: a.interpolated(to: b, at: t))
+            if distance < best {
+                best = distance
+                along = path.cumulative[i - 1] + t * length
+            }
+        }
+        return best.isFinite ? (along, best) : nil
+    }
+
+    /// Only display coordinates near this leg; group coincident entries, then thin crowded signs.
+    static func select(_ projected: [(record: RehearsalLandmarkRecord, point: RehearsalPoint)],
+                       on path: RehearsalPath, corridor: Double = 30, limit: Int = 12) -> [Self] {
+        guard corridor.isFinite, corridor > 0, limit > 0 else { return [] }
+        let minX = (path.points.map(\.x).min() ?? 0) - corridor
+        let maxX = (path.points.map(\.x).max() ?? 0) + corridor
+        let minZ = (path.points.map(\.z).min() ?? 0) - corridor
+        let maxZ = (path.points.map(\.z).max() ?? 0) + corridor
+        let near = projected.filter { $0.point.x >= minX && $0.point.x <= maxX && $0.point.z >= minZ && $0.point.z <= maxZ }
+        var groups: [Self] = []
+        for (key, items) in Dictionary(grouping: near, by: { $0.record.groupKey }) {
+            let ordered = items.sorted {
+                if $0.record.source != $1.record.source { return $0.record.source == .osm }
+                if $0.record.name != $1.record.name { return $0.record.name < $1.record.name }
+                return $0.record.category < $1.record.category
+            }
+            guard let lead = ordered.first, let projection = nearest(lead.point, on: path), projection.offset <= corridor else { continue }
+            var seen = Set<String>()
+            let records = ordered.map(\.record).filter {
+                seen.insert($0.source.rawValue + ":" + $0.name + ":" + ($0.address ?? "")).inserted
+            }
+            groups.append(Self(id: key, records: records, point: lead.point,
+                               along: projection.along, offset: projection.offset))
+        }
+        groups.sort {
+            if $0.civic != $1.civic { return $0.civic }
+            if $0.offset != $1.offset { return $0.offset < $1.offset }
+            return $0.id < $1.id
+        }
+        var chosen: [Self] = []
+        for group in groups where chosen.count < limit {
+            if !chosen.contains(where: { abs($0.along - group.along) < 18 || $0.point.distance(to: group.point) < 8 }) {
+                chosen.append(group)
+            }
+        }
+        return chosen.sorted { $0.along < $1.along }
+    }
+}
+
 #if canImport(SwiftUI) && canImport(MapKit) && os(iOS)
 import SwiftUI
 import MapKit
@@ -159,6 +281,16 @@ import UIKit
 struct RehearsalRoute {
     let outbound, inbound: RehearsalPath
     let outwardMarkers, returnMarkers: [RehearsalPath.Marker]
+    let outwardLandmarks, returnLandmarks: [RehearsalLandmark]
+
+    private static let catalog: [RehearsalLandmarkRecord] = {
+        func load(_ name: String) -> Data? {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "json") else { return nil }
+            return try? Data(contentsOf: url)
+        }
+        return (load("yongsan_shops").map(RehearsalLandmarkCatalog.shops) ?? []) +
+               (load("yongsan_rehearsal_osm").map(RehearsalLandmarkCatalog.osm) ?? [])
+    }()
 
     init?(outbound: MKPolyline, inbound: MKPolyline) {
         guard outbound.pointCount >= 2, inbound.pointCount >= 2 else { return nil }
@@ -176,6 +308,12 @@ struct RehearsalRoute {
         self.inbound = b
         outwardMarkers = a.markers()
         returnMarkers = b.markers()
+        let projected = Self.catalog.map { record -> (record: RehearsalLandmarkRecord, point: RehearsalPoint) in
+            let p = MKMapPoint(CLLocationCoordinate2D(latitude: record.lat, longitude: record.lon))
+            return (record, RehearsalPoint(x: (p.x - origin.x) / scale, z: (p.y - origin.y) / scale))
+        }
+        outwardLandmarks = RehearsalLandmark.select(projected, on: a)
+        returnLandmarks = RehearsalLandmark.select(projected, on: b)
     }
 }
 
@@ -189,6 +327,7 @@ struct RehearsalSession: Identifiable {
     var initialDelays = DelayAssumptions()
     var candidates: [TimeMapData.Place] = []
     var confirmedPairs: [String: WalkPair] = [:]
+    var alternativeRoutes: [String: RehearsalRoute] = [:]
     var partial = false
 }
 
@@ -218,6 +357,12 @@ private enum RehearsalCamera: String, CaseIterable {
     case eyes = "눈높이"
 }
 
+private enum RehearsalLighting: String, CaseIterable {
+    case day = "낮"
+    case dusk = "저녁"
+    case night = "밤"
+}
+
 struct WalkRehearsalView: View {
     let session: RehearsalSession
     var chooseAlternative: ((String, DelayAssumptions) -> Void)? = nil
@@ -225,6 +370,9 @@ struct WalkRehearsalView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var leg = RehearsalLeg.outbound
     @State private var camera = RehearsalCamera.follow
+    @State private var lighting = RehearsalLighting.day
+    @State private var showLandmarks = true
+    @State private var landmarkDetails = false
     @State private var delays: DelayAssumptions
     @State private var progress = 0.0
     @State private var playing = false
@@ -249,6 +397,13 @@ struct WalkRehearsalView: View {
     private var route: RehearsalPath { leg == .outbound ? session.route.outbound : session.route.inbound }
     private var markers: [RehearsalPath.Marker] {
         leg == .outbound ? session.route.outwardMarkers : session.route.returnMarkers
+    }
+    private var landmarks: [RehearsalLandmark] {
+        leg == .outbound ? session.route.outwardLandmarks : session.route.returnLandmarks
+    }
+    private var nearbyLandmark: RehearsalLandmark? {
+        let d = progress * route.length
+        return landmarks.first(where: { $0.along >= d - 5 }) ?? landmarks.last
     }
     private var nextMarker: RehearsalPath.Marker? { route.nextMarker(at: progress, in: markers) }
     private var priorMarker: RehearsalPath.Marker? { route.previousMarker(at: progress, in: markers) }
@@ -285,12 +440,14 @@ struct WalkRehearsalView: View {
                         }.accessibilityLabel("리허설 닫기")
                     }
                     ZStack(alignment: .topLeading) {
-                        RehearsalScene(route: session.route, leg: leg, progress: progress, cameraMode: camera)
+                        RehearsalScene(route: session.route, leg: leg, progress: progress, cameraMode: camera,
+                                       lighting: lighting, showLandmarks: showLandmarks)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 4) {
                             Label("3D 동선 리허설", systemImage: "figure.walk")
                                 .font(.caption.bold())
                             Text("실제 경로 · 가상 무대").font(.caption2)
+                            Text("\(lighting.rawValue) 분위기 가정").font(.caption2)
                         }.padding(9).background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 10))
                             .padding(12)
                     }
@@ -310,12 +467,19 @@ struct WalkRehearsalView: View {
                     Picker("시점", selection: $camera) {
                         ForEach(RehearsalCamera.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented).accessibilityIdentifier("rehearsal.camera")
+                    HStack(spacing: 8) {
+                        Text("분위기 가정").font(.caption.bold()).foregroundStyle(.secondary)
+                        Picker("분위기 가정", selection: $lighting) {
+                            ForEach(RehearsalLighting.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented).accessibilityIdentifier("rehearsal.lighting")
+                    }
                     routeOverview
+                    landmarkPanel
                     Picker("동선", selection: $leg) {
                         ForEach(RehearsalLeg.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented)
                     .onChange(of: leg) { _, _ in
-                        playing = false; progress = 0; checkpointShown = false; checkpointOpen = false
+                        playing = false; progress = 0; checkpointShown = false; checkpointOpen = false; landmarkDetails = false
                     }
                     HStack(spacing: 12) {
                         Button {
@@ -426,6 +590,69 @@ struct WalkRehearsalView: View {
         .onChange(of: reduceMotion) { _, value in if value { playing = false } }
     }
 
+    private var landmarkPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("주변 참고 장소", systemImage: "mappin.and.ellipse").font(.subheadline.bold())
+                Spacer()
+                Toggle("표시", isOn: $showLandmarks).labelsHidden()
+                    .accessibilityLabel("3D 주변 장소 표시")
+            }
+            if landmarks.isEmpty {
+                Text("이 구간과 겹치는 용산 파일럿 좌표 자료가 없어요. 장소가 없다는 뜻은 아니에요.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if showLandmarks, let landmark = nearbyLandmark {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: landmark.civic ? "building.columns.fill" : "mappin.circle.fill")
+                        .font(.title3).foregroundStyle(.yellow)
+                        .frame(width: 34, height: 34).background(.yellow.opacity(0.13), in: RoundedRectangle(cornerRadius: 9))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(landmark.name).font(.subheadline.bold()).lineLimit(2)
+                        Text("경로 옆 약 \(Int(landmark.offset.rounded()))m · 좌표 기준")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if landmark.records.count > 1 {
+                            Text("같은 부근 좌표 \(landmark.records.count)개 기록 · 출입구 미확인")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Text(landmark.records[0].source.label).font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Menu {
+                        ForEach(landmarks) { item in
+                            Button(item.name) {
+                                playing = false; checkpointOpen = false
+                                progress = min(1, max(0, item.along / route.length))
+                            }
+                        }
+                    } label: {
+                        Label("\(landmarks.count)곳", systemImage: "chevron.down").font(.caption.bold())
+                            .frame(minWidth: 44, minHeight: 44)
+                    }.accessibilityLabel("참고 장소 가까운 경로 지점으로 이동")
+                }
+                DisclosureGroup("좌표 자료 상세", isExpanded: $landmarkDetails) {
+                    ForEach(Array(landmark.records.prefix(5).enumerated()), id: \.offset) { _, record in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(record.name) · \(record.category)").font(.caption.bold())
+                            if let address = record.address, !address.isEmpty {
+                                Text(address).font(.caption2).foregroundStyle(.secondary)
+                            }
+                            Text(record.source.label).font(.caption2).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 3)
+                    }
+                    if landmark.records.count > 5 {
+                        Text("외 \(landmark.records.count - 5)개 기록").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }.onChange(of: landmark.id) { _, _ in landmarkDetails = false }
+                Text("용산 1.5km 파일럿 · 경로 30m 이내 참고 좌표 · 영업·층·출입 가능 미확인")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+            if showLandmarks, landmarks.contains(where: { $0.records.contains(where: { $0.source == .osm }) }),
+               let url = URL(string: "https://www.openstreetmap.org/copyright") {
+                Link("© OpenStreetMap 기여자 · ODbL 1.0", destination: url).font(.caption2)
+            }
+        }.padding(10).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+    }
+
     private var routeOverview: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
@@ -443,7 +670,8 @@ struct WalkRehearsalView: View {
                 Spacer()
                 Text("\(Int(progress * 100))%").font(.title3.monospacedDigit().bold()).foregroundStyle(accent)
             }
-            RouteOverview(path: route, markers: markers, progress: progress, accent: accent)
+            RouteOverview(path: route, markers: markers, progress: progress, accent: accent,
+                          landmarks: showLandmarks ? landmarks : [])
                 .frame(height: 82)
                 .accessibilityHidden(true)
             HStack {
@@ -453,6 +681,10 @@ struct WalkRehearsalView: View {
                 Spacer()
                 Label("도착", systemImage: "flag.checkered")
             }.font(.caption2).foregroundStyle(.secondary)
+            if showLandmarks, !landmarks.isEmpty {
+                Label("노란 점: 주변 참고 좌표", systemImage: "circle.fill")
+                    .font(.caption2).foregroundStyle(.yellow)
+            }
         }.padding(12).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
     }
 
@@ -491,6 +723,21 @@ struct WalkRehearsalView: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
                         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(.plain).disabled(chooseAlternative == nil)
+                if let alternate = session.alternativeRoutes[option.id] {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("기존 가는 길").font(.caption2)
+                            RouteOverview(path: session.route.outbound, markers: [], progress: 0, accent: .gray)
+                                .frame(height: 52)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("대안 가는 길").font(.caption2)
+                            RouteOverview(path: alternate.outbound, markers: [], progress: 0, accent: accent)
+                                .frame(height: 52)
+                        }
+                    }.accessibilityElement(children: .combine)
+                    Text("확인된 경로 형상 · 각각 개별 축척").font(.caption2).foregroundStyle(.secondary)
+                }
             }
             Button(chooseAlternative == nil ? "리허설 닫기" : "시간 지도로 돌아가기") { dismiss() }
                 .frame(minHeight: 44).buttonStyle(.bordered)
@@ -585,12 +832,14 @@ private struct RouteOverview: View {
     let markers: [RehearsalPath.Marker]
     let progress: Double
     let accent: Color
+    var landmarks: [RehearsalLandmark] = []
 
     var body: some View {
         Canvas { context, size in
             let points = path.displayPoints
-            let minX = path.points.map(\.x).min() ?? 0, maxX = path.points.map(\.x).max() ?? 0
-            let minZ = path.points.map(\.z).min() ?? 0, maxZ = path.points.map(\.z).max() ?? 0
+            let bounds = path.points + landmarks.map(\.point)
+            let minX = bounds.map(\.x).min() ?? 0, maxX = bounds.map(\.x).max() ?? 0
+            let minZ = bounds.map(\.z).min() ?? 0, maxZ = bounds.map(\.z).max() ?? 0
             let scale = min(max(1, size.width - 24) / max(1, maxX - minX),
                             max(1, size.height - 24) / max(1, maxZ - minZ))
             func project(_ p: RehearsalPoint) -> CGPoint {
@@ -625,6 +874,9 @@ private struct RouteOverview: View {
                 dot(point, marker.kind == .start || marker.kind == .end ? 4 : 2.5,
                     marker.fraction <= progress ? accent : .white.opacity(0.72))
             }
+            for landmark in landmarks {
+                dot(project(landmark.point), 3.5, .yellow)
+            }
             let current = project(path.location(at: progress))
             dot(current, 7, .white)
             dot(current, 4, accent)
@@ -638,6 +890,8 @@ private struct RehearsalScene: UIViewRepresentable {
     let leg: RehearsalLeg
     let progress: Double
     let cameraMode: RehearsalCamera
+    let lighting: RehearsalLighting
+    let showLandmarks: Bool
 
     func makeCoordinator() -> Stage { Stage(route: route) }
     func makeUIView(context: Context) -> SCNView {
@@ -651,7 +905,8 @@ private struct RehearsalScene: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: SCNView, context: Context) {
-        context.coordinator.update(leg: leg, progress: progress, mode: cameraMode)
+        context.coordinator.update(leg: leg, progress: progress, mode: cameraMode,
+                                   lighting: lighting, showLandmarks: showLandmarks)
     }
 
     final class Stage {
@@ -661,6 +916,12 @@ private struct RehearsalScene: UIViewRepresentable {
         private let route: RehearsalRoute
         private let outward = SCNNode()
         private let returning = SCNNode()
+        private let outwardPOI = SCNNode()
+        private let returnPOI = SCNNode()
+        private let ground = SCNFloor()
+        private let ambient = SCNNode()
+        private let sun = SCNNode()
+        private var currentLighting: RehearsalLighting?
         private var feet: [SCNNode] = []
 
         init(route: RehearsalRoute) {
@@ -673,16 +934,13 @@ private struct RehearsalScene: UIViewRepresentable {
             camera.camera?.zFar = 250
             camera.camera?.fieldOfView = 68
             scene.rootNode.addChildNode(camera)
-            let ground = SCNFloor()
             ground.reflectivity = 0
             material(ground, UIColor(red: 0.10, green: 0.17, blue: 0.22, alpha: 1))
             scene.rootNode.addChildNode(SCNNode(geometry: ground))
-            let ambient = SCNNode()
             ambient.light = SCNLight()
             ambient.light?.type = .ambient
             ambient.light?.intensity = 850
             scene.rootNode.addChildNode(ambient)
-            let sun = SCNNode()
             sun.light = SCNLight()
             sun.light?.type = .directional
             sun.light?.intensity = 650
@@ -693,6 +951,10 @@ private struct RehearsalScene: UIViewRepresentable {
             draw(route.inbound, markers: route.returnMarkers, into: returning, tint: UIColor.systemOrange)
             scene.rootNode.addChildNode(outward)
             scene.rootNode.addChildNode(returning)
+            drawLandmarks(route.outwardLandmarks, into: outwardPOI)
+            drawLandmarks(route.returnLandmarks, into: returnPOI)
+            scene.rootNode.addChildNode(outwardPOI)
+            scene.rootNode.addChildNode(returnPOI)
             let body = SCNCapsule(capRadius: 0.33, height: 1.05)
             material(body, .systemTeal)
             let torso = SCNNode(geometry: body); torso.position.y = 0.83
@@ -713,7 +975,7 @@ private struct RehearsalScene: UIViewRepresentable {
                 feet.append(node)
             }
             scene.rootNode.addChildNode(avatar)
-            update(leg: .outbound, progress: 0, mode: .follow)
+            update(leg: .outbound, progress: 0, mode: .follow, lighting: .day, showLandmarks: true)
         }
 
         private func material(_ geometry: SCNGeometry, _ color: UIColor) {
@@ -797,7 +1059,73 @@ private struct RehearsalScene: UIViewRepresentable {
             }
         }
 
-        func update(leg: RehearsalLeg, progress: Double, mode: RehearsalCamera) {
+        /// Symbolic signs at published coordinates; no building meshes or inferred doors.
+        private func drawLandmarks(_ landmarks: [RehearsalLandmark], into group: SCNNode) {
+            for landmark in landmarks {
+                let marker = SCNNode()
+                marker.position = SCNVector3(Float(landmark.point.x), 0, Float(landmark.point.z))
+                let dot = SCNCylinder(radius: 0.35, height: 0.08)
+                material(dot, .systemYellow)
+                let footprint = SCNNode(geometry: dot); footprint.position.y = 0.08
+                marker.addChildNode(footprint)
+                // Elevated floating reference signs keep the walking lane free of false obstacles.
+                let plane = SCNPlane(width: 4.8, height: 1.45)
+                let image = UIGraphicsImageRenderer(size: CGSize(width: 512, height: 155)).image { _ in
+                    UIColor(red: 0.10, green: 0.18, blue: 0.23, alpha: 0.95).setFill()
+                    UIBezierPath(roundedRect: CGRect(x: 3, y: 3, width: 506, height: 149), cornerRadius: 20).fill()
+                    UIColor.systemYellow.setFill()
+                    UIBezierPath(roundedRect: CGRect(x: 14, y: 14, width: 12, height: 127), cornerRadius: 6).fill()
+                    let font = UIFont.systemFont(ofSize: 34, weight: .bold)
+                    let paragraph = NSMutableParagraphStyle(); paragraph.lineBreakMode = .byTruncatingTail
+                    (landmark.name as NSString).draw(in: CGRect(x: 39, y: 18, width: 451, height: 49),
+                        withAttributes: [.font: font, .foregroundColor: UIColor.white, .paragraphStyle: paragraph])
+                    let category = landmark.records.first?.category ?? "참고 장소"
+                    let suffix = landmark.records.count > 1 ? " · 외 \(landmark.records.count - 1)" : ""
+                    ("\(category)\(suffix) · 참고 좌표" as NSString).draw(in: CGRect(x: 39, y: 79, width: 451, height: 41),
+                        withAttributes: [.font: UIFont.systemFont(ofSize: 25, weight: .medium),
+                                         .foregroundColor: UIColor.systemYellow, .paragraphStyle: paragraph])
+                }
+                let mat = SCNMaterial(); mat.diffuse.contents = image; mat.isDoubleSided = true
+                mat.lightingModel = .constant; plane.materials = [mat]
+                let sign = SCNNode(geometry: plane); sign.position.y = 4
+                sign.constraints = [SCNBillboardConstraint()]
+                marker.addChildNode(sign)
+                group.addChildNode(marker)
+            }
+        }
+
+        private func applyLighting(_ value: RehearsalLighting) {
+            guard currentLighting != value else { return }
+            currentLighting = value
+            let sky: UIColor, floor: UIColor, color: UIColor
+            let ambientIntensity: CGFloat, sunIntensity: CGFloat
+            switch value {
+            case .day:
+                sky = UIColor(red: 0.63, green: 0.79, blue: 0.86, alpha: 1)
+                floor = UIColor(red: 0.31, green: 0.40, blue: 0.43, alpha: 1)
+                color = .white; ambientIntensity = 850; sunIntensity = 850
+            case .dusk:
+                sky = UIColor(red: 0.52, green: 0.30, blue: 0.38, alpha: 1)
+                floor = UIColor(red: 0.22, green: 0.23, blue: 0.29, alpha: 1)
+                color = UIColor(red: 1, green: 0.70, blue: 0.48, alpha: 1)
+                ambientIntensity = 600; sunIntensity = 550
+            case .night:
+                sky = UIColor(red: 0.035, green: 0.07, blue: 0.17, alpha: 1)
+                floor = UIColor(red: 0.10, green: 0.14, blue: 0.23, alpha: 1)
+                color = UIColor(red: 0.62, green: 0.76, blue: 1, alpha: 1)
+                ambientIntensity = 450; sunIntensity = 240
+            }
+            scene.background.contents = sky; scene.fogColor = sky
+            material(ground, floor)
+            ambient.light?.intensity = ambientIntensity
+            sun.light?.intensity = sunIntensity; sun.light?.color = color
+        }
+
+        func update(leg: RehearsalLeg, progress: Double, mode: RehearsalCamera,
+                    lighting: RehearsalLighting, showLandmarks: Bool) {
+            applyLighting(lighting)
+            outwardPOI.isHidden = !showLandmarks || leg != .outbound
+            returnPOI.isHidden = !showLandmarks || leg != .inbound
             let path = leg == .outbound ? route.outbound : route.inbound
             outward.isHidden = leg != .outbound
             returning.isHidden = leg != .inbound

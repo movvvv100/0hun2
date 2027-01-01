@@ -1,6 +1,8 @@
 """리허설의 좌표 이동과 기존 시간 지도 연결을 검증한다."""
 from pathlib import Path
 import shutil
+import json
+import sys
 import subprocess
 import tempfile
 import unittest
@@ -27,6 +29,23 @@ class WalkRehearsal(unittest.TestCase):
         self.assertIn('TimeChoices(data, window).eligible.first(where: { $0.id == id })', source)
         self.assertIn('transferredDelays: rehearsalHandoff?.id == p.id', source)
         self.assertIn('출발점과 복귀점이 같은 기존 후보', stage)
+
+    def test_bundled_landmarks_are_from_existing_osm_snapshot(self):
+        sys.path.insert(0, str(ROOT / "server"))
+        from build_rehearsal_landmarks import build
+        resource = ROOT / "contracts/yongsan_rehearsal_osm.json"
+        bundled = json.loads(resource.read_text(encoding="utf-8"))
+        self.assertEqual(bundled, build())
+        self.assertEqual(len(bundled["records"]), 31)
+        self.assertIn("ODbL 1.0", bundled["attribution"])
+        self.assertEqual(len({row["id"] for row in bundled["records"]}), 31)
+        project = (ROOT / "LOCALMATE.xcodeproj/project.pbxproj").read_text()
+        self.assertIn('A10000000000000000000038, A10000000000000000000063', project)
+        stage = (ROOT / "WalkRehearsal.swift").read_text()
+        self.assertIn('RehearsalLandmark.select(projected, on: a)', stage)
+        self.assertIn('accessibilityIdentifier("rehearsal.lighting")', stage)
+        self.assertIn('session.alternativeRoutes[option.id]', stage)
+        self.assertIn('영업·층·출입 가능 미확인', stage)
 
     @unittest.skipUnless(shutil.which("swift"), "Swift required")
     def test_progress_follows_distance_not_vertex_count(self):
@@ -107,10 +126,49 @@ precondition(RehearsalAlternative.options(current: "current", candidates: candid
                                           buffer: 5, routes: confirmed, delays: assumptions).isEmpty)
 precondition(RehearsalAlternative.options(current: "current", candidates: candidates, window: window,
                                           buffer: 5, routes: confirmed, delays: DelayAssumptions(), limit: 0).isEmpty)
+let pilotShops = RehearsalLandmarkCatalog.shops(try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
+let pilotOSM = RehearsalLandmarkCatalog.osm(try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2])))
+precondition(!pilotShops.isEmpty && pilotShops.count < 4428)
+precondition(pilotShops.allSatisfy { $0.inPilot && $0.source == .shops })
+precondition(pilotOSM.count == 31 && pilotOSM.allSatisfy { $0.inPilot && $0.source == .osm })
+precondition(pilotOSM.contains { $0.name == "용산역사박물관" })
+precondition(RehearsalLandmarkCatalog.shops(Data("bad".utf8)).isEmpty)
+precondition(RehearsalLandmarkCatalog.osm(Data("bad".utf8)).isEmpty)
+let corridorPath = RehearsalPath([.init(x: 0, z: 0), .init(x: 120, z: 0)])!
+let p1 = RehearsalLandmark.nearest(.init(x: 50, z: 20), on: corridorPath)!
+precondition(abs(p1.along - 50) < 0.001 && abs(p1.offset - 20) < 0.001)
+let p2 = RehearsalLandmark.nearest(.init(x: -10, z: 0), on: corridorPath)!
+precondition(p2.along == 0 && p2.offset == 10)
+let p3 = RehearsalLandmark.nearest(.init(x: 10, z: -20), on: corner)!
+precondition(abs(p3.along - 20) < 0.001 && abs(p3.offset - 10) < 0.001)
+func ref(_ name: String, _ lat: Double, _ source: RehearsalLandmarkRecord.Source = .shops) -> RehearsalLandmarkRecord {
+    .init(name: name, category: source == .osm ? "공원" : "카페", lat: lat, lon: 126.9648, address: nil, source: source)
+}
+let coLocated: [(record: RehearsalLandmarkRecord, point: RehearsalPoint)] = [
+    (ref("중복", 37.53), .init(x: 20, z: 4)),
+    (ref("중복", 37.53), .init(x: 20, z: 4)),
+    (ref("문화 장소", 37.53, .osm), .init(x: 20, z: 4)),
+    (ref("밀집", 37.5301), .init(x: 25, z: 3)),
+    (ref("별도", 37.5305), .init(x: 70, z: 20)),
+    (ref("범위 밖", 37.531), .init(x: 100, z: 31))
+]
+let selected = RehearsalLandmark.select(coLocated, on: corridorPath)
+precondition(selected.count == 2)
+precondition(selected[0].name == "문화 장소" && selected[0].records.count == 2)
+precondition(selected[1].name == "별도")
+precondition(selected.allSatisfy { $0.offset <= 30 })
+precondition(RehearsalLandmark.select(coLocated, on: corridorPath, limit: 1).count == 1)
+precondition(RehearsalLandmark.select(coLocated, on: corridorPath, limit: 0).isEmpty)
+let remotePath = RehearsalPath([.init(x: 1000, z: 1000), .init(x: 1200, z: 1000)])!
+precondition(RehearsalLandmark.select(coLocated, on: remotePath).isEmpty)
+let backPath = RehearsalPath(Array(corridorPath.points.reversed()))!
+let backRefs = RehearsalLandmark.select(coLocated, on: backPath)
+precondition(backRefs.map(\.name) == Array(selected.map(\.name).reversed()))
 """
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "RehearsalCheck.swift"
             script.write_text(source)
-            result = subprocess.run(["swift", "-module-cache-path", tmp, str(script)],
+            result = subprocess.run(["swift", "-module-cache-path", tmp, str(script),
+                                     str(ROOT / "contracts/yongsan_shops.json"), str(ROOT / "contracts/yongsan_rehearsal_osm.json")],
                                     text=True, capture_output=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stderr)

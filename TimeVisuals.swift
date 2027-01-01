@@ -1300,7 +1300,7 @@ struct TimeMapView: View {
                              rehearsalRoutes[p.id] = rehearsal
                              routeFailures.remove(p.id)
                          }, rehearsalCandidates: places, confirmedPairs: routes,
-                         rehearsalPartial: data?.partial == true || failed,
+                         alternativeRoutes: rehearsalRoutes, rehearsalPartial: data?.partial == true || failed,
                          transferredDelays: rehearsalHandoff?.id == p.id ? rehearsalHandoff?.delays : nil,
                          chooseAlternative: chooseRehearsalAlternative).id(p.id)
         }
@@ -1580,6 +1580,7 @@ private struct TripEvidence: View {
     var onRoute: ((WalkPair, RehearsalRoute?) -> Void)? = nil
     var rehearsalCandidates: [TimeMapData.Place] = []
     var confirmedPairs: [String: WalkPair] = [:]
+    var alternativeRoutes: [String: RehearsalRoute] = [:]
     var rehearsalPartial = false
     var transferredDelays: DelayAssumptions? = nil
     var chooseAlternative: ((String, DelayAssumptions) -> Void)? = nil
@@ -1716,7 +1717,7 @@ private struct TripEvidence: View {
     private func openRehearsal(_ pair: WalkPair, _ preview: RehearsalRoute) {
         rehearsalSession = RehearsalSession(route: preview, pair: pair, place: place, window: window, buffer: buffer,
                                            initialDelays: delays, candidates: rehearsalCandidates,
-                                           confirmedPairs: confirmedPairs, partial: rehearsalPartial)
+                                           confirmedPairs: confirmedPairs, alternativeRoutes: alternativeRoutes, partial: rehearsalPartial)
     }
 
     private var routeDetails: some View {
