@@ -604,26 +604,28 @@ struct TimeMapInput: Identifiable {
 
 /// 한 방향만 성공했을 때는 기존 추정치와 섞지 않는다.
 private enum WalkingRoute {
-    private static func walk(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) async throws -> Int {
+    private static func walk(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) async throws -> MKRoute {
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: from))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: to))
         request.transportType = .walking
         let response = try await MKDirections(request: request).calculate()
-        guard let seconds = response.routes.first?.expectedTravelTime, seconds.isFinite, seconds > 0 else {
+        guard let route = response.routes.first, route.expectedTravelTime.isFinite, route.expectedTravelTime > 0 else {
             throw URLError(.badServerResponse)
         }
-        return max(1, Int(ceil(seconds / 60)))
+        return route
     }
 
     static func pair(_ place: TimeMapData.Place, from start: CLLocationCoordinate2D,
-                     to home: CLLocationCoordinate2D) async throws -> WalkPair {
+                     to home: CLLocationCoordinate2D) async throws -> (WalkPair, RehearsalRoute?) {
         let destination = CLLocationCoordinate2D(latitude: place.lat, longitude: place.lon)
         let out = try await walk(from: start, to: destination)
         try Task.checkCancellation()
         let back = try await walk(from: destination, to: home)
         try Task.checkCancellation()
-        return WalkPair(out: out, back: back)
+        return (WalkPair(out: max(1, Int(ceil(out.expectedTravelTime / 60))),
+                         back: max(1, Int(ceil(back.expectedTravelTime / 60)))),
+                RehearsalRoute(outbound: out.polyline, inbound: back.polyline))
     }
 }
 
@@ -647,6 +649,7 @@ struct TimeMapView: View {
     @State private var requested: VisitWindow?
     @State private var advice: MapAdvice?
     @State private var routes: [String: WalkPair] = [:]
+    @State private var rehearsalRoutes: [String: RehearsalRoute] = [:]
     @State private var routeFailures: Set<String> = []
     @State private var checkingList = false
     @State private var adviceFailed = false
@@ -1092,7 +1095,9 @@ struct TimeMapView: View {
                         for p in results where routes[p.id] == nil {
                             guard !Task.isCancelled else { return }
                             do {
-                                routes[p.id] = try await WalkingRoute.pair(p, from: input.start, to: input.home)
+                                let (pair, rehearsal) = try await WalkingRoute.pair(p, from: input.start, to: input.home)
+                                routes[p.id] = pair
+                                rehearsalRoutes[p.id] = rehearsal
                                 routeFailures.remove(p.id)
                             } catch {
                                 guard !Task.isCancelled else { return }
@@ -1225,8 +1230,9 @@ struct TimeMapView: View {
             }
             TripEvidence(place: p, start: input.start, home: input.home,
                          window: window, buffer: buffer, deadline: deadline,
-                         sharedRoute: routes[p.id], onRoute: { pair in
+                         sharedRoute: routes[p.id], sharedRehearsal: rehearsalRoutes[p.id], onRoute: { pair, rehearsal in
                              routes[p.id] = pair
+                             rehearsalRoutes[p.id] = rehearsal
                              routeFailures.remove(p.id)
                          }).id(p.id)
         }
@@ -1502,8 +1508,13 @@ private struct TripEvidence: View {
     let deadline: Date
     @State private var delays = DelayAssumptions()
     var sharedRoute: WalkPair? = nil
-    var onRoute: ((WalkPair) -> Void)? = nil
+    var sharedRehearsal: RehearsalRoute? = nil
+    var onRoute: ((WalkPair, RehearsalRoute?) -> Void)? = nil
     @State private var localRoute: WalkPair?
+    @State private var localRehearsal: RehearsalRoute?
+    @State private var rehearsalSession: RehearsalSession?
+    @State private var wantsRehearsal = false
+    @State private var rehearsalUnavailable = false
     private var route: WalkPair? { sharedRoute ?? localRoute }
     @State private var checking = false
     @State private var failed = false
@@ -1550,6 +1561,34 @@ private struct TripEvidence: View {
                     .foregroundStyle(TimeTheme.muted).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
+            Button {
+                if let pair = route, let preview = sharedRehearsal ?? localRehearsal {
+                    openRehearsal(pair, preview)
+                } else {
+                    wantsRehearsal = true
+                    rehearsalUnavailable = false
+                    checking = true
+                }
+            } label: {
+                HStack {
+                    Image(systemName: "figure.walk.motion").font(.title3)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(checking && wantsRehearsal ? "동선 확인 중…" : "미리 걷기").font(.subheadline.bold())
+                        Text("3D 동선 · 지연 리허설").font(.caption)
+                    }
+                    Spacer()
+                    if checking && wantsRehearsal { ProgressView() }
+                    else { Image(systemName: "chevron.right") }
+                }.padding(10).frame(minHeight: 54)
+                    .background(TimeTheme.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
+                    .foregroundStyle(TimeTheme.accent)
+            }.buttonStyle(.plain).disabled(checking)
+                .accessibilityIdentifier("timeMap.walkRehearsal")
+            if rehearsalUnavailable {
+                Text("도보 경로의 위치 정보를 확인하지 못했어요. 가상 경로로 대체하지 않아요.")
+                    .foregroundStyle(TimeTheme.amber)
+            }
+            Divider()
             DisclosureGroup(isExpanded: $showRoute) {
                 routeDetails
             } label: {
@@ -1580,6 +1619,16 @@ private struct TripEvidence: View {
         .task(id: checking) {
             if checking { await verifyRoutes() }
         }
+        .fullScreenCover(item: $rehearsalSession) { session in
+            WalkRehearsalView(session: session)
+        }
+        .onChange(of: checking) { _, value in
+            if !value { wantsRehearsal = false }
+        }
+    }
+
+    private func openRehearsal(_ pair: WalkPair, _ preview: RehearsalRoute) {
+        rehearsalSession = RehearsalSession(route: preview, pair: pair, place: place, window: window, buffer: buffer)
     }
 
     private var routeDetails: some View {
@@ -1642,12 +1691,19 @@ private struct TripEvidence: View {
     private func verifyRoutes() async {
         failed = false
         do {
-            let pair = try await WalkingRoute.pair(place, from: start, to: home)
+            let (pair, preview) = try await WalkingRoute.pair(place, from: start, to: home)
+            guard !Task.isCancelled else { return }
             localRoute = pair
-            onRoute?(pair)
+            localRehearsal = preview
+            onRoute?(pair, preview)
+            if wantsRehearsal {
+                if let preview { openRehearsal(pair, preview) }
+                else { rehearsalUnavailable = true }
+            }
         } catch {
             guard !Task.isCancelled else { return }
             failed = true
+            if wantsRehearsal { rehearsalUnavailable = true }
         }
         checking = false
     }
