@@ -1,3 +1,5 @@
+import gzip
+import json
 import sys
 import unittest
 from datetime import date, datetime
@@ -22,6 +24,18 @@ class Amenities(unittest.TestCase):
             self.assertEqual(amenities.facts(bad, self.day), {})
         for day in (date(2026, 12, 31), date(2027, 4, 2)):
             self.assertEqual(amenities.facts(self.shop, day), {})
+
+    def test_actual_warm_records_match(self):
+        matched = set()
+        for path in (Path(__file__).resolve().parents[1] / "data" / "warm").glob("*.gz"):
+            with gzip.open(path, "rt", encoding="utf-8") as stream:
+                data = json.load(stream)
+            for row in data["rows"]:
+                place = dict(zip(data["fields"], row))
+                if place["id"] in amenities.registry():
+                    self.assertTrue(amenities.facts(place, self.day), place)
+                    matched.add(place["id"])
+        self.assertEqual(matched, set(amenities.registry()))
 
     def test_card_has_evidence_only_for_matching_place(self):
         other = {**self.shop, "id": "unverified"}
