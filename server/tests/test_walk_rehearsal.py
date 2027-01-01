@@ -106,6 +106,15 @@ class WalkRehearsal(unittest.TestCase):
         self.assertIn("A10000000000000000000067, A10000000000000000000060", project)
 
     @unittest.skipUnless(shutil.which("swift"), "Swift required")
+    def test_interaction_polish_uses_playback_clock_and_free_walk(self):
+        source = (ROOT / "WalkRehearsal.swift").read_text()
+        for contract in [
+            'rate.advanced(progress: progress', 'rehearsal.playbackDock', 'rehearsal.speed',
+            'prefixPoints(at: progress)', 'cameraHeading.update', 'scenePhase',
+            'scroll.scrollTo("rehearsalScenario"', 'focusSceneRequest', 'enabled = false',
+        ]:
+            self.assertIn(contract, source)
+
     def test_progress_follows_distance_not_vertex_count(self):
         source = (ROOT / "WalkRehearsal.swift").read_text()
         source += "\n" + (ROOT / "TimeVisuals.swift").read_text()
@@ -133,6 +142,47 @@ precondition(dense.displayPoints.first == dense.points.first)
 precondition(dense.displayPoints.last == dense.points.last)
 let cornerDense = RehearsalPath((0...400).map { RehearsalPoint(x: Double($0), z: $0 % 2 == 0 ? 0 : 5) })!
 precondition(cornerDense.displayPoints == cornerDense.points)
+let middleFraction = cornerDense.cumulative[200] / cornerDense.length
+let traversed = cornerDense.prefixPoints(at: middleFraction)
+precondition(traversed.count >= 201)
+precondition(Array(traversed.prefix(200)) == Array(cornerDense.points.prefix(200)))
+precondition(traversed.last!.distance(to: cornerDense.points[200]) < 1e-7)
+precondition(cornerDense.prefixPoints(at: 1) == cornerDense.points)
+precondition(cornerDense.prefixPoints(at: .nan) == [cornerDense.points[0]])
+
+let standard = RehearsalPlaybackRate.standard
+precondition(abs(standard.advanced(progress: 0, length: 100, elapsed: 0.1) * 100 - 1) < 1e-8)
+precondition(abs(standard.advanced(progress: 0, length: 200, elapsed: 0.1) * 200 - 1) < 1e-8)
+precondition(abs(standard.advanced(progress: 0, length: 100, elapsed: 10) * 100 - 1.2) < 1e-8)
+precondition(standard.speed(for: 12) == 2)
+precondition(RehearsalPlaybackRate.relaxed.speed(for: 200) < standard.speed(for: 200))
+precondition(RehearsalPlaybackRate.fast.speed(for: 200) > standard.speed(for: 200))
+precondition(standard.advanced(progress: 0.999, length: 100, elapsed: 0.1) == 1)
+precondition(standard.advanced(progress: 0.5, length: 0, elapsed: 0.1) == 0.5)
+precondition(standard.advanced(progress: 0.5, length: 200, elapsed: -.infinity) == 0.5)
+
+var heading = RehearsalHeadingFollower()
+let startHeading = 179.0 * Double.pi / 180
+let endHeading = -startHeading
+_ = heading.update(target: startHeading, elapsed: 0, continuous: false)
+let nextHeading = heading.update(target: endHeading, elapsed: 0.033, continuous: true)
+let shortestDelta = atan2(sin(nextHeading - startHeading), cos(nextHeading - startHeading))
+precondition(shortestDelta > 0 && shortestDelta < 2 * Double.pi / 180)
+_ = heading.update(target: 0, elapsed: 0, continuous: false)
+precondition(heading.update(target: .pi / 2, elapsed: 0.033, continuous: true) <= 3.5 * 0.033 + 1e-8)
+precondition(heading.update(target: -.pi / 2, elapsed: 0, continuous: false) == -.pi / 2)
+
+var hold = RehearsalOcclusionHold()
+precondition(hold.update(blocked: true, elapsed: 0, continuous: false))
+precondition(hold.update(blocked: false, elapsed: 0.1, continuous: true))
+precondition(hold.update(blocked: false, elapsed: 0.1, continuous: true))
+precondition(!hold.update(blocked: false, elapsed: 0.1, continuous: true))
+precondition(hold.update(blocked: true, elapsed: 0.1, continuous: true))
+precondition(!hold.update(blocked: false, elapsed: 0, continuous: false))
+let bounds = RehearsalBounds([a, c])
+precondition(bounds.overlaps(.init(x: -1, z: 7), .init(x: 6, z: 7)))
+precondition(!bounds.overlaps(.init(x: -1, z: 16), .init(x: 6, z: 16)))
+
 let comfortable = cornerDense.comfortFacing(at: 0.5)
 precondition(comfortable.from.distance(to: comfortable.to) > 0)
 
@@ -295,6 +345,10 @@ precondition(RehearsalScenario.lost.stop(markers: corner.markers()) == 0.5)
 precondition(RehearsalScenario.closed.stop(markers: corner.markers()) == 1)
 var practice = RehearsalScenarioState()
 var exerciseDelays = DelayAssumptions()
+precondition(!practice.enabled)
+precondition(!practice.encounter(from:0,to:1,stop:0.5,place:"current"))
+practice.arm(.lost)
+precondition(practice.enabled)
 precondition(!practice.encounter(from:0,to:0.4,stop:0.5,place:"current"))
 precondition(practice.encounter(from:0.4,to:0.6,stop:0.5,place:"current"))
 precondition(practice.open && practice.triggered && practice.unavailable.isEmpty)
@@ -312,7 +366,7 @@ precondition(practice.encounter(from:0.9,to:1,stop:1,place:"other"))
 practice.consume(delays:&exerciseDelays)
 precondition(exerciseDelays.order && exerciseDelays.detour && !practice.unavailable.contains("other"))
 practice.reset()
-precondition(practice.unavailable.isEmpty && !practice.triggered)
+precondition(practice.unavailable.isEmpty && !practice.triggered && !practice.enabled)
 
 """
         with tempfile.TemporaryDirectory() as tmp:
