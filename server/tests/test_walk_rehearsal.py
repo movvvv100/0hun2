@@ -55,6 +55,31 @@ class WalkRehearsal(unittest.TestCase):
         self.assertIn('가상 골목 배경', stage)
         self.assertIn('가상 건물은 실제 도로·건물·횡단보도·장애물·혼잡도를 재현하지 않아요.', stage)
 
+    def test_geometry_bundle_reproducible_and_attributed(self):
+        sys.path.insert(0, str(ROOT / "server"))
+        from build_rehearsal_geometry import build, RAW, OUTPUT
+        raw = json.loads(RAW.read_text(encoding="utf-8"))
+        bundle = json.loads(OUTPUT.read_text(encoding="utf-8"))
+        # JSON arrays and Python tuple bbox are equivalent after serialization.
+        self.assertEqual(bundle, json.loads(json.dumps(build(raw))))
+        self.assertIn("ODbL 1.0", bundle["attribution"])
+        self.assertEqual(bundle["timestamp"], raw["osm3s"]["timestamp_osm_base"])
+        self.assertEqual(len(bundle["buildings"]), 137)
+        self.assertEqual(len(bundle["features"]), 65)
+        self.assertEqual({k: sum(f["kind"] == k for f in bundle["features"]) for k in ("crossing", "entrance", "steps")},
+                         {"crossing": 50, "entrance": 9, "steps": 6})
+        self.assertLess(OUTPUT.stat().st_size, 100_000)
+        self.assertTrue(all(len(b["ring"]) >= 3 for b in bundle["buildings"]))
+        project = (ROOT / "LOCALMATE.xcodeproj/project.pbxproj").read_text()
+        self.assertIn("A10000000000000000000064", project)
+        self.assertIn("A10000000000000000000065, A10000000000000000000060", project)
+        stage = (ROOT / "WalkRehearsal.swift").read_text()
+        self.assertIn("if route.outwardGeometry.hasData { drawStreet", stage)
+        self.assertIn("if building.outlineOnly", stage)
+        self.assertIn("!scenario.unavailable.contains($0.id)", stage)
+        self.assertIn("assessment.fits, !simulatedClosed", stage)
+        self.assertIn("rehearsal.scenarioCard", stage)
+
     @unittest.skipUnless(shutil.which("swift"), "Swift required")
     def test_progress_follows_distance_not_vertex_count(self):
         source = (ROOT / "WalkRehearsal.swift").read_text()
@@ -203,11 +228,57 @@ checkBackdrop(hairpin, refs: refs, blocks: RehearsalBackdrop.blocks(on: hairpin,
 precondition(RehearsalBackdrop.blocks(on: corridorPath, references: refs, limit: 1).count == 1)
 precondition(RehearsalBackdrop.blocks(on: corridorPath, references: refs, limit: 0).isEmpty)
 precondition(RehearsalBackdrop.blocks(on: RehearsalPath([a,b])!, references: []).isEmpty)
+let catalog = RehearsalGeometryCatalog.load(try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[3])))!
+precondition(catalog.buildings.count == 137 && catalog.features.count == 65)
+precondition(catalog.buildings.contains { $0.height != nil && $0.heightKind == "OSM 높이" })
+precondition(catalog.buildings.contains { $0.height == nil && $0.levels != nil && $0.renderHeight == $0.levels! * 3 })
+precondition(catalog.buildings.contains { $0.height == nil && $0.levels == nil && $0.renderHeight == 6 })
+precondition(RehearsalGeometryCatalog.load(Data("bad".utf8)) == nil)
+func rectangle(_ x: Double, _ z: Double, _ w: Double, _ h: Double) -> [RehearsalPoint] {
+    [.init(x:x,z:z), .init(x:x+w,z:z), .init(x:x+w,z:z+h), .init(x:x,z:z+h)]
+}
+let nearbyBuilding = RehearsalStreetGeometry.Building(id:"near", ring:rectangle(30,10,20,10),height:12,heightKind:"OSM 높이")
+let overlappingBuilding = RehearsalStreetGeometry.Building(id:"overlap",ring:rectangle(20,-4,10,8),height:12,heightKind:"OSM 높이")
+let distantBuilding = RehearsalStreetGeometry.Building(id:"far",ring:rectangle(20,80,5,5),height:8,heightKind:"OSM 높이")
+let edgeSteps = RehearsalStreetGeometry.Feature(id:"steps",kind:"steps",label:"계단",points:[.init(x:60,z:-20),.init(x:60,z:20)])
+let farCrossing = RehearsalStreetGeometry.Feature(id:"farC",kind:"crossing",label:"횡단",points:[.init(x:40,z:19)])
+let result = RehearsalStreetGeometry.select(buildings:[nearbyBuilding,overlappingBuilding,distantBuilding],features:[edgeSteps,farCrossing],timestamp:"2027-01-01",on:corridorPath)
+precondition(result.buildings.map(\.id) == ["overlap","near"])
+precondition(result.buildings[0].outlineOnly && !result.buildings[1].outlineOnly)
+precondition(result.features.count == 1 && result.features[0].id == "steps")
+precondition(abs(result.features[0].along - 60) < 0.00001 && result.features[0].offset == 0)
+let interior = RehearsalPath([.init(x:23,z:0),.init(x:27,z:0)])!
+precondition(RehearsalStreetGeometry.proximity(overlappingBuilding.ring,closed:true,to:interior)!.gap == 0)
+precondition(!RehearsalStreetGeometry.select(buildings:[distantBuilding],features:[farCrossing],timestamp:"", on:corridorPath).hasData)
+precondition(RehearsalScenario.lost.stop(markers: corner.markers()) == 0.5)
+precondition(RehearsalScenario.closed.stop(markers: corner.markers()) == 1)
+var practice = RehearsalScenarioState()
+var exerciseDelays = DelayAssumptions()
+precondition(!practice.encounter(from:0,to:0.4,stop:0.5,place:"current"))
+precondition(practice.encounter(from:0.4,to:0.6,stop:0.5,place:"current"))
+precondition(practice.open && practice.triggered && practice.unavailable.isEmpty)
+practice.consume(delays:&exerciseDelays)
+precondition(exerciseDelays.detour && !practice.open)
+precondition(!practice.encounter(from:0,to:1,stop:0.5,place:"current"))
+practice.arm(.closed)
+precondition(!practice.encounter(from:0,to:0.9,stop:1,place:"current"))
+precondition(practice.encounter(from:0.9,to:1,stop:1,place:"current"))
+precondition(practice.unavailable == ["current"] && practice.open)
+practice.dismiss()
+precondition(practice.unavailable.contains("current") && !practice.open)
+practice.arm(.queue)
+precondition(practice.encounter(from:0.9,to:1,stop:1,place:"other"))
+practice.consume(delays:&exerciseDelays)
+precondition(exerciseDelays.order && exerciseDelays.detour && !practice.unavailable.contains("other"))
+practice.reset()
+precondition(practice.unavailable.isEmpty && !practice.triggered)
+
 """
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "RehearsalCheck.swift"
             script.write_text(source)
             result = subprocess.run(["swift", "-module-cache-path", tmp, str(script),
-                                     str(ROOT / "contracts/yongsan_shops.json"), str(ROOT / "contracts/yongsan_rehearsal_osm.json")],
+                                     str(ROOT / "contracts/yongsan_shops.json"), str(ROOT / "contracts/yongsan_rehearsal_osm.json"),
+                                     str(ROOT / "contracts/yongsan_rehearsal_geometry.json")],
                                     text=True, capture_output=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stderr)

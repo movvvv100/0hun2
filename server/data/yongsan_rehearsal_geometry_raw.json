@@ -1,0 +1,5701 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API via overpass-rust v.0.5.0",
+  "osm3s": {
+    "timestamp_osm_base": "2027-01-01T06:56:20Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 1814298168,
+  "lat": 37.5326969,
+  "lon": 126.9636128,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 3403175964,
+  "lat": 37.5291193,
+  "lon": 126.9675535,
+  "tags": {
+    "description": "신용산역 4번출구",
+    "description:en": "Sinyongsan Station gate 4",
+    "description:ja": "新龍山駅 4番出口",
+    "description:ko": "신용산역 4번출구",
+    "railway": "subway_entrance",
+    "ref": "4"
+  }
+},
+{
+  "type": "node",
+  "id": 3403175965,
+  "lat": 37.5298329,
+  "lon": 126.9678915,
+  "tags": {
+    "description": "신용산역 5번출구",
+    "description:en": "Sinyongsan Station gate 5",
+    "description:ja": "新龍山駅 5番出口",
+    "description:ko": "신용산역 5번출구",
+    "railway": "subway_entrance",
+    "ref": "5"
+  }
+},
+{
+  "type": "node",
+  "id": 3403175966,
+  "lat": 37.5299709,
+  "lon": 126.9683946,
+  "tags": {
+    "description": "신용산역 6번출구",
+    "description:en": "Sinyongsan Station gate 6",
+    "description:ja": "新龍山駅 6番出口",
+    "description:ko": "신용산역 6번출구",
+    "railway": "subway_entrance",
+    "ref": "6"
+  }
+},
+{
+  "type": "node",
+  "id": 3403175967,
+  "lat": 37.5297426,
+  "lon": 126.9689219,
+  "tags": {
+    "description": "신용산역 1번출구",
+    "description:en": "Sinyongsan Station gate 1",
+    "description:ja": "新龍山駅 1番出口",
+    "description:ko": "신용산역 1번출구",
+    "railway": "subway_entrance",
+    "ref": "1"
+  }
+},
+{
+  "type": "node",
+  "id": 3403175968,
+  "lat": 37.5284457,
+  "lon": 126.9675200,
+  "tags": {
+    "description": "신용산역 2번출구",
+    "description:en": "Sinyongsan Station gate 2",
+    "description:ja": "新龍山駅 2番出口",
+    "description:ko": "신용산역 2번출구",
+    "railway": "subway_entrance",
+    "ref": "2"
+  }
+},
+{
+  "type": "node",
+  "id": 3403175969,
+  "lat": 37.5284883,
+  "lon": 126.9669852,
+  "tags": {
+    "description": "신용산역 3번출구",
+    "description:en": "Sinyongsan Station gate 3",
+    "description:ja": "新龍山駅 3番出口",
+    "description:ko": "신용산역 3번출구",
+    "railway": "subway_entrance",
+    "ref": "3"
+  }
+},
+{
+  "type": "node",
+  "id": 3413981740,
+  "lat": 37.5289458,
+  "lon": 126.9650969,
+  "tags": {
+    "description": "용산역 1번출구",
+    "description:en": "Yongsan Station gate 1",
+    "description:ja": "龍山駅 1番出口",
+    "railway": "subway_entrance",
+    "ref": "1"
+  }
+},
+{
+  "type": "node",
+  "id": 3413981741,
+  "lat": 37.5298576,
+  "lon": 126.9650031,
+  "tags": {
+    "description": "용산역 2번출구",
+    "description:en": "Yongsan Station gate 2",
+    "name:ja": "龍山駅 2番出口",
+    "railway": "subway_entrance",
+    "ref": "2"
+  }
+},
+{
+  "type": "node",
+  "id": 3413981742,
+  "lat": 37.5317477,
+  "lon": 126.9636583,
+  "tags": {
+    "description": "용산역 3번출구",
+    "description:en": "Yongsan Station gate 3",
+    "description:ja": "龍山駅 3番出口",
+    "railway": "subway_entrance",
+    "ref": "3"
+  }
+},
+{
+  "type": "node",
+  "id": 4674450416,
+  "lat": 37.5331200,
+  "lon": 126.9618624,
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5161537004,
+  "lat": 37.5286399,
+  "lon": 126.9660115,
+  "tags": {
+    "bicycle": "yes",
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5161537006,
+  "lat": 37.5281405,
+  "lon": 126.9648084,
+  "tags": {
+    "bicycle": "yes",
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5161537007,
+  "lat": 37.5278660,
+  "lon": 126.9653542,
+  "tags": {
+    "bicycle": "yes",
+    "crossing": "marked;uncontrolled",
+    "crossing:island": "no",
+    "crossing:markings": "yes",
+    "highway": "crossing",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 5161537008,
+  "lat": 37.5277010,
+  "lon": 126.9648760,
+  "tags": {
+    "bicycle": "yes",
+    "crossing": "marked",
+    "crossing:island": "no",
+    "crossing:markings": "yes",
+    "highway": "crossing",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 5161537009,
+  "lat": 37.5275289,
+  "lon": 126.9659054,
+  "tags": {
+    "bicycle": "yes",
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5161537010,
+  "lat": 37.5273396,
+  "lon": 126.9659425,
+  "tags": {
+    "bicycle": "yes",
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5161537011,
+  "lat": 37.5279119,
+  "lon": 126.9664835,
+  "tags": {
+    "bicycle": "yes",
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5589589796,
+  "lat": 37.5277806,
+  "lon": 126.9666931,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5589589797,
+  "lat": 37.5272099,
+  "lon": 126.9661448,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5887250098,
+  "lat": 37.5293728,
+  "lon": 126.9664065,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5887250110,
+  "lat": 37.5289684,
+  "lon": 126.9657694,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5887250112,
+  "lat": 37.5289421,
+  "lon": 126.9658145,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5887250116,
+  "lat": 37.5272980,
+  "lon": 126.9660073,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5887250117,
+  "lat": 37.5272650,
+  "lon": 126.9660588,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5887250120,
+  "lat": 37.5278351,
+  "lon": 126.9666060,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 5887250121,
+  "lat": 37.5278060,
+  "lon": 126.9666526,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 10815767424,
+  "lat": 37.5294612,
+  "lon": 126.9680356,
+  "tags": {
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 10815767425,
+  "lat": 37.5293773,
+  "lon": 126.9681901,
+  "tags": {
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154902,
+  "lat": 37.5318408,
+  "lon": 126.9643641,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154909,
+  "lat": 37.5320588,
+  "lon": 126.9632789,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154910,
+  "lat": 37.5319685,
+  "lon": 126.9637846,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154911,
+  "lat": 37.5324716,
+  "lon": 126.9634223,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154912,
+  "lat": 37.5323306,
+  "lon": 126.9616763,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:island": "no",
+    "crossing:markings": "yes",
+    "highway": "crossing",
+    "kerb": "flush",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154913,
+  "lat": 37.5325098,
+  "lon": 126.9614456,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:island": "no",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154914,
+  "lat": 37.5323729,
+  "lon": 126.9613143,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing",
+    "kerb": "flush",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154917,
+  "lat": 37.5328244,
+  "lon": 126.9614109,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154919,
+  "lat": 37.5330147,
+  "lon": 126.9615805,
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154920,
+  "lat": 37.5331472,
+  "lon": 126.9613277,
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154923,
+  "lat": 37.5331163,
+  "lon": 126.9630988,
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154924,
+  "lat": 37.5333135,
+  "lon": 126.9632957,
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 11787154925,
+  "lat": 37.5332263,
+  "lon": 126.9626703,
+  "tags": {
+    "crossing": "traffic_signals",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13472333330,
+  "lat": 37.5317259,
+  "lon": 126.9651939,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13848812843,
+  "lat": 37.5280853,
+  "lon": 126.9652627,
+  "tags": {
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13848812844,
+  "lat": 37.5293288,
+  "lon": 126.9664860,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13848812845,
+  "lat": 37.5288747,
+  "lon": 126.9659256,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13848812846,
+  "lat": 37.5288280,
+  "lon": 126.9660019,
+  "tags": {
+    "crossing": "marked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13848865716,
+  "lat": 37.5281986,
+  "lon": 126.9652331,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13848865717,
+  "lat": 37.5281405,
+  "lon": 126.9653336,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13848865723,
+  "lat": 37.5278067,
+  "lon": 126.9653013,
+  "tags": {
+    "bicycle": "yes",
+    "crossing": "marked",
+    "crossing:island": "no",
+    "crossing:markings": "yes",
+    "highway": "crossing",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 13848865725,
+  "lat": 37.5278632,
+  "lon": 126.9650209,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13848865763,
+  "lat": 37.5280652,
+  "lon": 126.9649359,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13848865764,
+  "lat": 37.5281077,
+  "lon": 126.9649786,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 13848865765,
+  "lat": 37.5281484,
+  "lon": 126.9650194,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 14315046733,
+  "lat": 37.5318124,
+  "lon": 126.9642609,
+  "tags": {
+    "crossing": "unmarked",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 14315046740,
+  "lat": 37.5316889,
+  "lon": 126.9650482,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 14315058337,
+  "lat": 37.5328963,
+  "lon": 126.9631685,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 14315058362,
+  "lat": 37.5333949,
+  "lon": 126.9638621,
+  "tags": {
+    "crossing": "traffic_signals",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "node",
+  "id": 14315058363,
+  "lat": 37.5332977,
+  "lon": 126.9640186,
+  "tags": {
+    "crossing": "uncontrolled",
+    "crossing:markings": "yes",
+    "highway": "crossing"
+  }
+},
+{
+  "type": "way",
+  "id": 170404218,
+  "bounds": {
+    "minlat": 37.5322105,
+    "minlon": 126.9581231,
+    "maxlat": 37.5330603,
+    "maxlon": 126.9612943
+  },
+  "nodes": [
+    1815461662,
+    6063196068,
+    1815461623,
+    6063196063,
+    6063196067,
+    6063196064,
+    6063196081,
+    1815461615,
+    6063196088,
+    6063196097,
+    6063196093,
+    6063196095,
+    6063196096,
+    6063196094,
+    6063196098,
+    6063196099,
+    1815461625,
+    1815461656,
+    1815461659,
+    6063196107,
+    6063196077,
+    6063196108,
+    6063196072,
+    1815461634,
+    6063196079,
+    1815461670,
+    6063196109,
+    6063196078,
+    6063196110,
+    1815461640,
+    6063196111,
+    1815461648,
+    6063196112,
+    1815461652,
+    6063196113,
+    1815461668,
+    6063196114,
+    1815461639,
+    6063196070,
+    1815461645,
+    6063196071,
+    6063196055,
+    6063196048,
+    6063196059,
+    6063196049,
+    6063196051,
+    6063196050,
+    1815461621,
+    6063196058,
+    6063196047,
+    6063196052,
+    1815470010,
+    6063196066,
+    6063196065,
+    1815470052,
+    6063196069,
+    1815461662
+  ],
+  "geometry": [
+    { "lat": 37.5325561, "lon": 126.9581258 },
+    { "lat": 37.5325289, "lon": 126.9581231 },
+    { "lat": 37.5322105, "lon": 126.9582444 },
+    { "lat": 37.5323796, "lon": 126.9589504 },
+    { "lat": 37.5324679, "lon": 126.9589167 },
+    { "lat": 37.5325108, "lon": 126.9590957 },
+    { "lat": 37.5326219, "lon": 126.9595496 },
+    { "lat": 37.5326952, "lon": 126.9598429 },
+    { "lat": 37.5326956, "lon": 126.9598517 },
+    { "lat": 37.5327115, "lon": 126.9599046 },
+    { "lat": 37.5327233, "lon": 126.9599977 },
+    { "lat": 37.5327080, "lon": 126.9600394 },
+    { "lat": 37.5327090, "lon": 126.9600784 },
+    { "lat": 37.5327266, "lon": 126.9601157 },
+    { "lat": 37.5327266, "lon": 126.9602159 },
+    { "lat": 37.5327256, "lon": 126.9602249 },
+    { "lat": 37.5327193, "lon": 126.9602803 },
+    { "lat": 37.5326570, "lon": 126.9609862 },
+    { "lat": 37.5326333, "lon": 126.9610169 },
+    { "lat": 37.5326186, "lon": 126.9610477 },
+    { "lat": 37.5326088, "lon": 126.9610840 },
+    { "lat": 37.5326057, "lon": 126.9611283 },
+    { "lat": 37.5326088, "lon": 126.9611589 },
+    { "lat": 37.5326238, "lon": 126.9612076 },
+    { "lat": 37.5326428, "lon": 126.9612398 },
+    { "lat": 37.5326672, "lon": 126.9612657 },
+    { "lat": 37.5326938, "lon": 126.9612830 },
+    { "lat": 37.5327170, "lon": 126.9612913 },
+    { "lat": 37.5327413, "lon": 126.9612943 },
+    { "lat": 37.5327657, "lon": 126.9612919 },
+    { "lat": 37.5327929, "lon": 126.9612824 },
+    { "lat": 37.5328179, "lon": 126.9612661 },
+    { "lat": 37.5328399, "lon": 126.9612436 },
+    { "lat": 37.5328577, "lon": 126.9612159 },
+    { "lat": 37.5328724, "lon": 126.9611780 },
+    { "lat": 37.5328795, "lon": 126.9611369 },
+    { "lat": 37.5328790, "lon": 126.9610999 },
+    { "lat": 37.5328723, "lon": 126.9610639 },
+    { "lat": 37.5329712, "lon": 126.9610742 },
+    { "lat": 37.5329857, "lon": 126.9610689 },
+    { "lat": 37.5329924, "lon": 126.9610454 },
+    { "lat": 37.5330577, "lon": 126.9602559 },
+    { "lat": 37.5330603, "lon": 126.9602211 },
+    { "lat": 37.5330244, "lon": 126.9601697 },
+    { "lat": 37.5329983, "lon": 126.9601105 },
+    { "lat": 37.5330518, "lon": 126.9601070 },
+    { "lat": 37.5330452, "lon": 126.9599454 },
+    { "lat": 37.5329911, "lon": 126.9599489 },
+    { "lat": 37.5330037, "lon": 126.9598819 },
+    { "lat": 37.5330321, "lon": 126.9598135 },
+    { "lat": 37.5330268, "lon": 126.9597884 },
+    { "lat": 37.5328483, "lon": 126.9590202 },
+    { "lat": 37.5328297, "lon": 126.9589938 },
+    { "lat": 37.5328049, "lon": 126.9589872 },
+    { "lat": 37.5327801, "lon": 126.9589902 },
+    { "lat": 37.5325716, "lon": 126.9581519 },
+    { "lat": 37.5325561, "lon": 126.9581258 }
+  ],
+  "tags": {
+    "building": "commercial",
+    "building:levels": "6",
+    "name": "전자랜드",
+    "name:en": "Electro Land(ETLAND)",
+    "name:ja": "電子ランド",
+    "name:ko": "전자랜드"
+  }
+},
+{
+  "type": "way",
+  "id": 170405829,
+  "bounds": {
+    "minlat": 37.5332718,
+    "minlon": 126.9596520,
+    "maxlat": 37.5335158,
+    "maxlon": 126.9615878
+  },
+  "nodes": [
+    1815470021,
+    1815470012,
+    1815470006,
+    1815470005,
+    1815469994,
+    1815469982,
+    1815469978,
+    1815470008,
+    1815470021
+  ],
+  "geometry": [
+    { "lat": 37.5332718, "lon": 126.9615709 },
+    { "lat": 37.5333665, "lon": 126.9615878 },
+    { "lat": 37.5335051, "lon": 126.9603520 },
+    { "lat": 37.5335158, "lon": 126.9600571 },
+    { "lat": 37.5334668, "lon": 126.9596520 },
+    { "lat": 37.5333701, "lon": 126.9596822 },
+    { "lat": 37.5334185, "lon": 126.9600187 },
+    { "lat": 37.5334079, "lon": 126.9603754 },
+    { "lat": 37.5332718, "lon": 126.9615709 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "5",
+    "name": "원효전자상가",
+    "name:ja": "元暁電子商街"
+  }
+},
+{
+  "type": "way",
+  "id": 170405832,
+  "bounds": {
+    "minlat": 37.5329686,
+    "minlon": 126.9644057,
+    "maxlat": 37.5333148,
+    "maxlon": 126.9650602
+  },
+  "nodes": [
+    1815470051,
+    1815470000,
+    1815469986,
+    1815470001,
+    1815470051
+  ],
+  "geometry": [
+    { "lat": 37.5332268, "lon": 126.9644057 },
+    { "lat": 37.5333148, "lon": 126.9649993 },
+    { "lat": 37.5330566, "lon": 126.9650602 },
+    { "lat": 37.5329686, "lon": 126.9644665 },
+    { "lat": 37.5332268, "lon": 126.9644057 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "35",
+    "level": "8",
+    "name": "농협중앙회 용산별관",
+    "shop": "supermarket",
+    "start_date": "1988"
+  }
+},
+{
+  "type": "way",
+  "id": 181255703,
+  "bounds": {
+    "minlat": 37.5321985,
+    "minlon": 126.9655874,
+    "maxlat": 37.5330534,
+    "maxlon": 126.9667407
+  },
+  "nodes": [
+    1916927306,
+    1916927323,
+    6222638328,
+    1916927321,
+    1916927309,
+    1916927306
+  ],
+  "geometry": [
+    { "lat": 37.5323702, "lon": 126.9655874 },
+    { "lat": 37.5330534, "lon": 126.9665462 },
+    { "lat": 37.5329500, "lon": 126.9666633 },
+    { "lat": 37.5328817, "lon": 126.9667407 },
+    { "lat": 37.5321985, "lon": 126.9657819 },
+    { "lat": 37.5323702, "lon": 126.9655874 }
+  ],
+  "tags": {
+    "building": "commercial",
+    "building:levels": "3",
+    "name": "선인상가 22동",
+    "name:ja": "ソニン商街 22棟"
+  }
+},
+{
+  "type": "way",
+  "id": 210309806,
+  "bounds": {
+    "minlat": 37.5283289,
+    "minlon": 126.9627381,
+    "maxlat": 37.5312705,
+    "maxlon": 126.9665148
+  },
+  "nodes": [
+    3233948873,
+    3233948872,
+    3233948874,
+    3233948875,
+    3233948876,
+    3233948877,
+    4847114133,
+    3233948887,
+    8595649614,
+    1814298201,
+    4846942291,
+    5878387182,
+    4846942292,
+    2203960686,
+    2203960684,
+    2203960690,
+    2203960687,
+    14315058309,
+    14315058308,
+    2203960689,
+    3233948126,
+    5878389588,
+    3233948146,
+    3233948140,
+    4847110645,
+    8595649615,
+    3233948129,
+    4846947487,
+    3233948867,
+    4846947488,
+    3233948865,
+    4846947489,
+    3233948862,
+    4846947490,
+    3233948159,
+    3233948157,
+    4846947491,
+    3233948160,
+    4846947492,
+    3233948863,
+    4846947493,
+    3233948866,
+    3233948873
+  ],
+  "geometry": [
+    { "lat": 37.5293140, "lon": 126.9656767 },
+    { "lat": 37.5293768, "lon": 126.9656453 },
+    { "lat": 37.5294283, "lon": 126.9655901 },
+    { "lat": 37.5294629, "lon": 126.9655168 },
+    { "lat": 37.5294713, "lon": 126.9654667 },
+    { "lat": 37.5295549, "lon": 126.9653662 },
+    { "lat": 37.5300495, "lon": 126.9660442 },
+    { "lat": 37.5301088, "lon": 126.9659770 },
+    { "lat": 37.5303076, "lon": 126.9662544 },
+    { "lat": 37.5304442, "lon": 126.9664451 },
+    { "lat": 37.5304886, "lon": 126.9665148 },
+    { "lat": 37.5304988, "lon": 126.9665027 },
+    { "lat": 37.5312705, "lon": 126.9655794 },
+    { "lat": 37.5308914, "lon": 126.9650615 },
+    { "lat": 37.5304383, "lon": 126.9644599 },
+    { "lat": 37.5294178, "lon": 126.9630350 },
+    { "lat": 37.5293481, "lon": 126.9631157 },
+    { "lat": 37.5291468, "lon": 126.9628390 },
+    { "lat": 37.5291233, "lon": 126.9628066 },
+    { "lat": 37.5290735, "lon": 126.9627381 },
+    { "lat": 37.5283289, "lon": 126.9635991 },
+    { "lat": 37.5286947, "lon": 126.9640826 },
+    { "lat": 37.5287722, "lon": 126.9641851 },
+    { "lat": 37.5291969, "lon": 126.9647841 },
+    { "lat": 37.5291045, "lon": 126.9649246 },
+    { "lat": 37.5291483, "lon": 126.9649911 },
+    { "lat": 37.5292647, "lon": 126.9651582 },
+    { "lat": 37.5292253, "lon": 126.9651675 },
+    { "lat": 37.5291875, "lon": 126.9651831 },
+    { "lat": 37.5291556, "lon": 126.9652051 },
+    { "lat": 37.5291272, "lon": 126.9652338 },
+    { "lat": 37.5291023, "lon": 126.9652701 },
+    { "lat": 37.5290830, "lon": 126.9653116 },
+    { "lat": 37.5290689, "lon": 126.9653634 },
+    { "lat": 37.5290636, "lon": 126.9654178 },
+    { "lat": 37.5290741, "lon": 126.9655039 },
+    { "lat": 37.5290893, "lon": 126.9655478 },
+    { "lat": 37.5291107, "lon": 126.9655875 },
+    { "lat": 37.5291362, "lon": 126.9656203 },
+    { "lat": 37.5291659, "lon": 126.9656469 },
+    { "lat": 37.5292048, "lon": 126.9656692 },
+    { "lat": 37.5292465, "lon": 126.9656809 },
+    { "lat": 37.5293140, "lon": 126.9656767 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "55",
+    "addr:postcode": "04377",
+    "addr:street": "한강대로23길",
+    "addr:subdistrict": "한강로3가",
+    "building": "train_station",
+    "building:levels": "3",
+    "ele": "2",
+    "height": "50",
+    "layer": "2",
+    "name": "용산역",
+    "wikidata": "Q20416",
+    "wikipedia": "ko:용산역"
+  }
+},
+{
+  "type": "way",
+  "id": 249377843,
+  "bounds": {
+    "minlat": 37.5269929,
+    "minlon": 126.9637948,
+    "maxlat": 37.5275104,
+    "maxlon": 126.9644397
+  },
+  "nodes": [
+    2559872907,
+    2559872908,
+    2559872910,
+    2559872912,
+    2559872914,
+    2559872916,
+    2559872918,
+    2559872920,
+    2559872907
+  ],
+  "geometry": [
+    { "lat": 37.5275104, "lon": 126.9640316 },
+    { "lat": 37.5272766, "lon": 126.9644397 },
+    { "lat": 37.5271779, "lon": 126.9643565 },
+    { "lat": 37.5273013, "lon": 126.9641205 },
+    { "lat": 37.5272120, "lon": 126.9640400 },
+    { "lat": 37.5270886, "lon": 126.9642439 },
+    { "lat": 37.5269929, "lon": 126.9641661 },
+    { "lat": 37.5272504, "lon": 126.9637948 },
+    { "lat": 37.5275104, "lon": 126.9640316 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 363982510,
+  "bounds": {
+    "minlat": 37.5269336,
+    "minlon": 126.9685642,
+    "maxlat": 37.5273067,
+    "maxlon": 126.9690286
+  },
+  "nodes": [
+    3680877369,
+    3680877370,
+    3680877371,
+    3680877372,
+    3680877373,
+    3680877374,
+    3680877375,
+    12550778867,
+    12550778866,
+    12550778865,
+    12550778864,
+    3680877376,
+    3680877369
+  ],
+  "geometry": [
+    { "lat": 37.5271715, "lon": 126.9685642 },
+    { "lat": 37.5271035, "lon": 126.9686791 },
+    { "lat": 37.5270101, "lon": 126.9685912 },
+    { "lat": 37.5269336, "lon": 126.9687205 },
+    { "lat": 37.5270376, "lon": 126.9688184 },
+    { "lat": 37.5269678, "lon": 126.9689362 },
+    { "lat": 37.5270660, "lon": 126.9690286 },
+    { "lat": 37.5271414, "lon": 126.9689012 },
+    { "lat": 37.5272334, "lon": 126.9689878 },
+    { "lat": 37.5273067, "lon": 126.9688639 },
+    { "lat": 37.5272202, "lon": 126.9687825 },
+    { "lat": 37.5272857, "lon": 126.9686717 },
+    { "lat": 37.5271715, "lon": 126.9685642 }
+  ],
+  "tags": {
+    "building": "apartments",
+    "building:flats": "128",
+    "building:levels": "36",
+    "height": "120",
+    "start_date": "2012"
+  }
+},
+{
+  "type": "way",
+  "id": 363982511,
+  "bounds": {
+    "minlat": 37.5274941,
+    "minlon": 126.9686510,
+    "maxlat": 37.5278100,
+    "maxlon": 126.9690348
+  },
+  "nodes": [
+    3680877377,
+    3680877378,
+    3680877379,
+    3680877380,
+    3680877381,
+    3680877382,
+    3680877383,
+    3680877384,
+    12550778868,
+    12550778871,
+    12550778870,
+    12550778869,
+    3680877377
+  ],
+  "geometry": [
+    { "lat": 37.5277927, "lon": 126.9687854 },
+    { "lat": 37.5276515, "lon": 126.9686510 },
+    { "lat": 37.5276184, "lon": 126.9687062 },
+    { "lat": 37.5275611, "lon": 126.9686516 },
+    { "lat": 37.5274941, "lon": 126.9687634 },
+    { "lat": 37.5275625, "lon": 126.9688285 },
+    { "lat": 37.5275191, "lon": 126.9689011 },
+    { "lat": 37.5276596, "lon": 126.9690348 },
+    { "lat": 37.5276964, "lon": 126.9689733 },
+    { "lat": 37.5277392, "lon": 126.9690140 },
+    { "lat": 37.5278100, "lon": 126.9688957 },
+    { "lat": 37.5277570, "lon": 126.9688452 },
+    { "lat": 37.5277927, "lon": 126.9687854 }
+  ],
+  "tags": {
+    "building": "apartments",
+    "building:flats": "207",
+    "building:levels": "36",
+    "height": "120",
+    "start_date": "2012"
+  }
+},
+{
+  "type": "way",
+  "id": 363982512,
+  "bounds": {
+    "minlat": 37.5277433,
+    "minlon": 126.9673421,
+    "maxlat": 37.5282722,
+    "maxlon": 126.9683664
+  },
+  "nodes": [
+    3680877385,
+    3680877450,
+    6047855854,
+    6047855856,
+    3680877449,
+    3680877387,
+    6047855862,
+    6047855847,
+    6047855846,
+    6047855844,
+    3680877388,
+    3680877389,
+    6047855843,
+    6047855845,
+    3680877390,
+    6047855849,
+    6047855842,
+    6047855839,
+    6047855840,
+    6047855841,
+    6047855850,
+    6047855858,
+    6047855857,
+    6047855855,
+    6047855853,
+    3680877385
+  ],
+  "geometry": [
+    { "lat": 37.5282170, "lon": 126.9683058 },
+    { "lat": 37.5281901, "lon": 126.9683664 },
+    { "lat": 37.5281407, "lon": 126.9683239 },
+    { "lat": 37.5280932, "lon": 126.9682827 },
+    { "lat": 37.5280492, "lon": 126.9682448 },
+    { "lat": 37.5278570, "lon": 126.9682873 },
+    { "lat": 37.5278275, "lon": 126.9680647 },
+    { "lat": 37.5277931, "lon": 126.9677968 },
+    { "lat": 37.5277760, "lon": 126.9676607 },
+    { "lat": 37.5277589, "lon": 126.9675273 },
+    { "lat": 37.5277433, "lon": 126.9674096 },
+    { "lat": 37.5277843, "lon": 126.9673421 },
+    { "lat": 37.5278388, "lon": 126.9673903 },
+    { "lat": 37.5278986, "lon": 126.9674429 },
+    { "lat": 37.5279531, "lon": 126.9674926 },
+    { "lat": 37.5280488, "lon": 126.9674768 },
+    { "lat": 37.5281310, "lon": 126.9674624 },
+    { "lat": 37.5282341, "lon": 126.9674452 },
+    { "lat": 37.5282722, "lon": 126.9674803 },
+    { "lat": 37.5281556, "lon": 126.9676590 },
+    { "lat": 37.5281646, "lon": 126.9677513 },
+    { "lat": 37.5281754, "lon": 126.9678609 },
+    { "lat": 37.5281861, "lon": 126.9679743 },
+    { "lat": 37.5281958, "lon": 126.9680814 },
+    { "lat": 37.5282067, "lon": 126.9681999 },
+    { "lat": 37.5282170, "lon": 126.9683058 }
+  ],
+  "tags": {
+    "addr:housenumber": "191",
+    "building": "yes",
+    "building:levels": "28",
+    "height": "122",
+    "name": "LS용산타워",
+    "name:en": "LS Yongsan Tower",
+    "name:ja": "LS龍山タワー",
+    "start_date": "1985"
+  }
+},
+{
+  "type": "way",
+  "id": 363982563,
+  "bounds": {
+    "minlat": 37.5318802,
+    "minlon": 126.9691452,
+    "maxlat": 37.5321779,
+    "maxlon": 126.9695218
+  },
+  "nodes": [
+    3680877631,
+    3680877632,
+    3680877633,
+    3680877634,
+    3680877635,
+    3680877636,
+    3680877637,
+    3680877638,
+    3680877631
+  ],
+  "geometry": [
+    { "lat": 37.5321613, "lon": 126.9693415 },
+    { "lat": 37.5320543, "lon": 126.9693635 },
+    { "lat": 37.5320443, "lon": 126.9692859 },
+    { "lat": 37.5319964, "lon": 126.9692957 },
+    { "lat": 37.5319770, "lon": 126.9691452 },
+    { "lat": 37.5318802, "lon": 126.9691650 },
+    { "lat": 37.5319262, "lon": 126.9695218 },
+    { "lat": 37.5321779, "lon": 126.9694702 },
+    { "lat": 37.5321613, "lon": 126.9693415 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "8",
+    "addr:postcode": "04376",
+    "addr:street": "한강대로43길",
+    "addr:subdistrict": "한강로2가",
+    "building": "apartments",
+    "building:flats": "364",
+    "building:levels": "33",
+    "height": "99.7",
+    "name": "103",
+    "start_date": "2005"
+  }
+},
+{
+  "type": "way",
+  "id": 363982565,
+  "bounds": {
+    "minlat": 37.5313855,
+    "minlon": 126.9688296,
+    "maxlat": 37.5317775,
+    "maxlon": 126.9693556
+  },
+  "nodes": [
+    3680877649,
+    3680877650,
+    3680877651,
+    3680877652,
+    3680877653,
+    3680877654,
+    3680877655,
+    3680877656,
+    3680877649
+  ],
+  "geometry": [
+    { "lat": 37.5317775, "lon": 126.9690111 },
+    { "lat": 37.5315873, "lon": 126.9688296 },
+    { "lat": 37.5315360, "lon": 126.9689150 },
+    { "lat": 37.5314911, "lon": 126.9688722 },
+    { "lat": 37.5313855, "lon": 126.9690482 },
+    { "lat": 37.5314443, "lon": 126.9691043 },
+    { "lat": 37.5313945, "lon": 126.9691874 },
+    { "lat": 37.5315708, "lon": 126.9693556 },
+    { "lat": 37.5317775, "lon": 126.9690111 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "13",
+    "addr:postcode": "04376",
+    "addr:street": "한강대로43길",
+    "addr:subdistrict": "한강로2가",
+    "building": "apartments",
+    "building:flats": "207",
+    "building:levels": "15",
+    "height": "56.45",
+    "start_date": "2004"
+  }
+},
+{
+  "type": "way",
+  "id": 363982566,
+  "bounds": {
+    "minlat": 37.5297821,
+    "minlon": 126.9692552,
+    "maxlat": 37.5302045,
+    "maxlon": 126.9697528
+  },
+  "nodes": [
+    3680877657,
+    3680877658,
+    7966411898,
+    7966411899,
+    3680877659,
+    3680877660,
+    3680877657
+  ],
+  "geometry": [
+    { "lat": 37.5302045, "lon": 126.9694824 },
+    { "lat": 37.5299534, "lon": 126.9692552 },
+    { "lat": 37.5298999, "lon": 126.9693520 },
+    { "lat": 37.5298769, "lon": 126.9693317 },
+    { "lat": 37.5297821, "lon": 126.9695033 },
+    { "lat": 37.5300623, "lon": 126.9697528 },
+    { "lat": 37.5302045, "lon": 126.9694824 }
+  ],
+  "tags": {
+    "amenity": "post_office",
+    "building": "yes",
+    "name": "용산 우체국",
+    "name:en": "Yongsan Post Office",
+    "name:ja": "龍山郵便局",
+    "wikidata": "Q16097664"
+  }
+},
+{
+  "type": "way",
+  "id": 363982568,
+  "bounds": {
+    "minlat": 37.5282042,
+    "minlon": 126.9678736,
+    "maxlat": 37.5293891,
+    "maxlon": 126.9693710
+  },
+  "nodes": [
+    3680877665,
+    6038189032,
+    10815967348,
+    6038189031,
+    3680877666,
+    3680877667,
+    6038189028,
+    6038189029,
+    3680877668,
+    6038189030,
+    6038189033,
+    3680877665
+  ],
+  "geometry": [
+    { "lat": 37.5293891, "lon": 126.9685047 },
+    { "lat": 37.5291730, "lon": 126.9683029 },
+    { "lat": 37.5290440, "lon": 126.9681830 },
+    { "lat": 37.5289292, "lon": 126.9680764 },
+    { "lat": 37.5287113, "lon": 126.9678736 },
+    { "lat": 37.5282042, "lon": 126.9687403 },
+    { "lat": 37.5284224, "lon": 126.9689432 },
+    { "lat": 37.5286645, "lon": 126.9691703 },
+    { "lat": 37.5288793, "lon": 126.9693710 },
+    { "lat": 37.5290441, "lon": 126.9690906 },
+    { "lat": 37.5292211, "lon": 126.9687909 },
+    { "lat": 37.5293891, "lon": 126.9685047 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "21",
+    "height": "110",
+    "name": "아모레퍼시픽 본사",
+    "name:en": "AMORE PACIFIC",
+    "name:ja": "アモーレパシフィック本社",
+    "office": "company",
+    "start_date": "2017",
+    "wikidata": "Q55732357"
+  }
+},
+{
+  "type": "way",
+  "id": 406447428,
+  "bounds": {
+    "minlat": 37.5289386,
+    "minlon": 126.9648056,
+    "maxlat": 37.5291577,
+    "maxlon": 126.9650684
+  },
+  "nodes": [
+    4085140228,
+    8918110713,
+    4085140229
+  ],
+  "geometry": [
+    { "lat": 37.5289386, "lon": 126.9650684 },
+    { "lat": 37.5289669, "lon": 126.9650345 },
+    { "lat": 37.5291577, "lon": 126.9648056 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "level": "0;3"
+  }
+},
+{
+  "type": "way",
+  "id": 454119919,
+  "bounds": {
+    "minlat": 37.5319872,
+    "minlon": 126.9607263,
+    "maxlat": 37.5323302,
+    "maxlon": 126.9612510
+  },
+  "nodes": [
+    4507421399,
+    4507421400,
+    4507421401,
+    5779418976,
+    4507421402,
+    4507421399
+  ],
+  "geometry": [
+    { "lat": 37.5323302, "lon": 126.9608013 },
+    { "lat": 37.5320682, "lon": 126.9607263 },
+    { "lat": 37.5319872, "lon": 126.9611760 },
+    { "lat": 37.5321899, "lon": 126.9612340 },
+    { "lat": 37.5322492, "lon": 126.9612510 },
+    { "lat": 37.5323302, "lon": 126.9608013 }
+  ],
+  "tags": {
+    "building": "hotel",
+    "building:levels": "40",
+    "height": "140",
+    "name": "이비스 스타일 앰배서더 호텔 용산",
+    "name:en": "IBIS STYLE Ambassador HOTEL Yongsan",
+    "name:ja": "イビススタイルズアンバサダーホテル龍山",
+    "name:zh": "IBIS STYLE Hotel",
+    "start_date": "2017"
+  }
+},
+{
+  "type": "way",
+  "id": 454119920,
+  "bounds": {
+    "minlat": 37.5318405,
+    "minlon": 126.9616554,
+    "maxlat": 37.5321664,
+    "maxlon": 126.9620788
+  },
+  "nodes": [
+    4507421403,
+    5779418977,
+    4507421404,
+    4507421405,
+    6048428298,
+    6048428299,
+    6048428300,
+    6048428297,
+    4507421406,
+    4507421403
+  ],
+  "geometry": [
+    { "lat": 37.5321664, "lon": 126.9617318 },
+    { "lat": 37.5321035, "lon": 126.9617138 },
+    { "lat": 37.5319007, "lon": 126.9616554 },
+    { "lat": 37.5318405, "lon": 126.9619880 },
+    { "lat": 37.5319255, "lon": 126.9620125 },
+    { "lat": 37.5319181, "lon": 126.9620532 },
+    { "lat": 37.5320075, "lon": 126.9620788 },
+    { "lat": 37.5320148, "lon": 126.9620381 },
+    { "lat": 37.5321062, "lon": 126.9620644 },
+    { "lat": 37.5321664, "lon": 126.9617318 }
+  ],
+  "tags": {
+    "brand": "Novotel",
+    "brand:wikidata": "Q420545",
+    "building": "hotel",
+    "building:levels": "40",
+    "height": "140",
+    "name": "노보텔 앰배서더 서울 용산",
+    "name:en": "NOVOTEL ambassador Seoul Yongsan",
+    "name:ja": "ノボテルアンバサダー ソウル龍山",
+    "name:ko": "노보텔 앰배서더 서울 용산",
+    "start_date": "2017",
+    "tourism": "hotel",
+    "wikidata": "Q111865262"
+  }
+},
+{
+  "type": "way",
+  "id": 454119921,
+  "bounds": {
+    "minlat": 37.5315698,
+    "minlon": 126.9627660,
+    "maxlat": 37.5319967,
+    "maxlon": 126.9635837
+  },
+  "nodes": [
+    4507421410,
+    4507421411,
+    5779418978,
+    4507421413,
+    4507421410
+  ],
+  "geometry": [
+    { "lat": 37.5319967, "lon": 126.9628501 },
+    { "lat": 37.5317012, "lon": 126.9627660 },
+    { "lat": 37.5315698, "lon": 126.9634996 },
+    { "lat": 37.5318653, "lon": 126.9635837 },
+    { "lat": 37.5319967, "lon": 126.9628501 }
+  ],
+  "tags": {
+    "building": "hotel",
+    "building:colour": "#606060",
+    "building:levels": "40",
+    "building:material": "glass",
+    "height": "150",
+    "name": "노보텔 스위트 앰배서더 서울 용산",
+    "name:en": "NOVOTEL Suites Ambassador Seoul Yongsan",
+    "name:ja": "ノボテルスイートアンバサダーソウル龍山",
+    "name:ko": "노보텔 스위트 앰배서더 서울 용산",
+    "start_date": "2017"
+  }
+},
+{
+  "type": "way",
+  "id": 468685266,
+  "bounds": {
+    "minlat": 37.5298247,
+    "minlon": 126.9679874,
+    "maxlat": 37.5301434,
+    "maxlon": 126.9683629
+  },
+  "nodes": [
+    4631684932,
+    4631684933,
+    4631684934,
+    4631684935,
+    4631684932
+  ],
+  "geometry": [
+    { "lat": 37.5300476, "lon": 126.9683629 },
+    { "lat": 37.5301434, "lon": 126.9682110 },
+    { "lat": 37.5299205, "lon": 126.9679874 },
+    { "lat": 37.5298247, "lon": 126.9681393 },
+    { "lat": 37.5300476, "lon": 126.9683629 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "109",
+    "addr:postcode": "04376",
+    "addr:street": "한강대로",
+    "addr:subdistrict": "한강로2가",
+    "building": "commercial",
+    "building:levels": "19",
+    "height": "71.95",
+    "name": "용성비즈텔",
+    "start_date": "2002"
+  }
+},
+{
+  "type": "way",
+  "id": 469022818,
+  "bounds": {
+    "minlat": 37.5272504,
+    "minlon": 126.9635142,
+    "maxlat": 37.5282315,
+    "maxlon": 126.9644275
+  },
+  "nodes": [
+    2559872907,
+    4634411505,
+    4634411506,
+    12875274356,
+    12875274357,
+    4634411507,
+    2559872920,
+    2559872907
+  ],
+  "geometry": [
+    { "lat": 37.5275104, "lon": 126.9640316 },
+    { "lat": 37.5279389, "lon": 126.9644275 },
+    { "lat": 37.5282315, "lon": 126.9639182 },
+    { "lat": 37.5278356, "lon": 126.9635432 },
+    { "lat": 37.5276847, "lon": 126.9638079 },
+    { "lat": 37.5273987, "lon": 126.9635142 },
+    { "lat": 37.5272504, "lon": 126.9637948 },
+    { "lat": 37.5275104, "lon": 126.9640316 }
+  ],
+  "tags": {
+    "amenity": "public_bath",
+    "bath:type": "hot_spring",
+    "building": "yes",
+    "building:levels": "7",
+    "fee": "yes",
+    "height": "7.5",
+    "name": "Dragon Hill Spa",
+    "name:en": "Dragon Hill Spa",
+    "name:ja": "ドラゴンヒルスパ ウォーターパーク",
+    "name:ko": "드래곤힐스파워터파크",
+    "name:zh": "龍山汗蒸幕",
+    "opening_hours": "24/7",
+    "opening_hours:covid19": "off",
+    "phone": "+82 2 792 0001",
+    "website": "http://dragonhillspa.com/"
+  }
+},
+{
+  "type": "way",
+  "id": 474753192,
+  "bounds": {
+    "minlat": 37.5332522,
+    "minlon": 126.9651035,
+    "maxlat": 37.5336130,
+    "maxlon": 126.9665375
+  },
+  "nodes": [
+    4686374990,
+    1815469999,
+    1815470036,
+    4686374991,
+    4686374992,
+    4686374993,
+    4686374990
+  ],
+  "geometry": [
+    { "lat": 37.5334236, "lon": 126.9651035 },
+    { "lat": 37.5334319, "lon": 126.9651645 },
+    { "lat": 37.5336061, "lon": 126.9664495 },
+    { "lat": 37.5336130, "lon": 126.9665006 },
+    { "lat": 37.5334418, "lon": 126.9665375 },
+    { "lat": 37.5332522, "lon": 126.9651405 },
+    { "lat": 37.5334236, "lon": 126.9651035 }
+  ],
+  "tags": {
+    "building": "commercial",
+    "level": "3",
+    "name": "나진상가 19동",
+    "name:ja": "ナジン商街 19棟"
+  }
+},
+{
+  "type": "way",
+  "id": 474753193,
+  "bounds": {
+    "minlat": 37.5330480,
+    "minlon": 126.9650887,
+    "maxlat": 37.5333729,
+    "maxlon": 126.9666012
+  },
+  "nodes": [
+    4686374994,
+    4686374995,
+    4686374996,
+    4686374997,
+    4686374994
+  ],
+  "geometry": [
+    { "lat": 37.5331528, "lon": 126.9650887 },
+    { "lat": 37.5333729, "lon": 126.9665766 },
+    { "lat": 37.5332682, "lon": 126.9666012 },
+    { "lat": 37.5330480, "lon": 126.9651134 },
+    { "lat": 37.5331528, "lon": 126.9650887 }
+  ],
+  "tags": {
+    "building": "commercial",
+    "level": "3",
+    "name": "나진상가 20동",
+    "name:ja": "ナジン商街 20棟"
+  }
+},
+{
+  "type": "way",
+  "id": 474753194,
+  "bounds": {
+    "minlat": 37.5332796,
+    "minlon": 126.9665509,
+    "maxlat": 37.5335904,
+    "maxlon": 126.9667799
+  },
+  "nodes": [
+    4686374998,
+    4686374999,
+    4686375000,
+    4686375001,
+    4686374998
+  ],
+  "geometry": [
+    { "lat": 37.5335673, "lon": 126.9665509 },
+    { "lat": 37.5335904, "lon": 126.9667160 },
+    { "lat": 37.5333027, "lon": 126.9667799 },
+    { "lat": 37.5332796, "lon": 126.9666148 },
+    { "lat": 37.5335673, "lon": 126.9665509 }
+  ],
+  "tags": {
+    "amenity": "parking",
+    "building": "yes",
+    "level": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 492705276,
+  "bounds": {
+    "minlat": 37.5290636,
+    "minlon": 126.9651582,
+    "maxlat": 37.5294769,
+    "maxlon": 126.9656809
+  },
+  "nodes": [
+    3233948875,
+    3233948876,
+    4846947482,
+    4846947483,
+    4846947494,
+    4846947495,
+    4846947496,
+    3233948129,
+    4846947487,
+    3233948867,
+    4846947488,
+    3233948865,
+    4846947489,
+    3233948862,
+    4846947490,
+    3233948159,
+    3233948157,
+    4846947491,
+    3233948160,
+    4846947492,
+    3233948863,
+    4846947493,
+    3233948866,
+    3233948873,
+    3233948872,
+    3233948874,
+    3233948875
+  ],
+  "geometry": [
+    { "lat": 37.5294629, "lon": 126.9655168 },
+    { "lat": 37.5294713, "lon": 126.9654667 },
+    { "lat": 37.5294769, "lon": 126.9654334 },
+    { "lat": 37.5294688, "lon": 126.9653488 },
+    { "lat": 37.5294395, "lon": 126.9652720 },
+    { "lat": 37.5293921, "lon": 126.9652112 },
+    { "lat": 37.5293316, "lon": 126.9651730 },
+    { "lat": 37.5292647, "lon": 126.9651582 },
+    { "lat": 37.5292253, "lon": 126.9651675 },
+    { "lat": 37.5291875, "lon": 126.9651831 },
+    { "lat": 37.5291556, "lon": 126.9652051 },
+    { "lat": 37.5291272, "lon": 126.9652338 },
+    { "lat": 37.5291023, "lon": 126.9652701 },
+    { "lat": 37.5290830, "lon": 126.9653116 },
+    { "lat": 37.5290689, "lon": 126.9653634 },
+    { "lat": 37.5290636, "lon": 126.9654178 },
+    { "lat": 37.5290741, "lon": 126.9655039 },
+    { "lat": 37.5290893, "lon": 126.9655478 },
+    { "lat": 37.5291107, "lon": 126.9655875 },
+    { "lat": 37.5291362, "lon": 126.9656203 },
+    { "lat": 37.5291659, "lon": 126.9656469 },
+    { "lat": 37.5292048, "lon": 126.9656692 },
+    { "lat": 37.5292465, "lon": 126.9656809 },
+    { "lat": 37.5293140, "lon": 126.9656767 },
+    { "lat": 37.5293768, "lon": 126.9656453 },
+    { "lat": 37.5294283, "lon": 126.9655901 },
+    { "lat": 37.5294629, "lon": 126.9655168 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "55",
+    "addr:postcode": "04377",
+    "addr:street": "한강대로23길",
+    "addr:subdistrict": "한강로3가",
+    "building": "yes",
+    "building:colour": "#9cddd0",
+    "building:levels": "7",
+    "building:material": "glass",
+    "building:min_level": "3",
+    "building:part": "yes",
+    "min_height": "3",
+    "name": "아이파크몰 에어쉽",
+    "name:en": "I'park Mall (airship) h&m",
+    "name:ja": "アイパークモール エアーシップ",
+    "name:ko": "아이파크몰 에어쉽",
+    "roof:colour": "#e1e4e6",
+    "roof:material": "metal",
+    "roof:shape": "round",
+    "shop": "mall"
+  }
+},
+{
+  "type": "way",
+  "id": 492722395,
+  "bounds": {
+    "minlat": 37.5292465,
+    "minlon": 126.9653662,
+    "maxlat": 37.5300495,
+    "maxlon": 126.9663736
+  },
+  "nodes": [
+    3233948877,
+    3233948876,
+    3233948875,
+    3233948874,
+    3233948872,
+    3233948873,
+    3233948866,
+    4847110646,
+    4847110647,
+    4847110648,
+    4847110649,
+    4847110650,
+    4847110651,
+    4847110652,
+    4847110653,
+    4847110654,
+    4847110655,
+    4847114133,
+    3233948877
+  ],
+  "geometry": [
+    { "lat": 37.5295549, "lon": 126.9653662 },
+    { "lat": 37.5294713, "lon": 126.9654667 },
+    { "lat": 37.5294629, "lon": 126.9655168 },
+    { "lat": 37.5294283, "lon": 126.9655901 },
+    { "lat": 37.5293768, "lon": 126.9656453 },
+    { "lat": 37.5293140, "lon": 126.9656767 },
+    { "lat": 37.5292465, "lon": 126.9656809 },
+    { "lat": 37.5297124, "lon": 126.9662469 },
+    { "lat": 37.5297149, "lon": 126.9662964 },
+    { "lat": 37.5297293, "lon": 126.9663413 },
+    { "lat": 37.5297605, "lon": 126.9663677 },
+    { "lat": 37.5297970, "lon": 126.9663736 },
+    { "lat": 37.5298331, "lon": 126.9663685 },
+    { "lat": 37.5298589, "lon": 126.9663442 },
+    { "lat": 37.5298783, "lon": 126.9663048 },
+    { "lat": 37.5298797, "lon": 126.9662587 },
+    { "lat": 37.5298724, "lon": 126.9662180 },
+    { "lat": 37.5300495, "lon": 126.9660442 },
+    { "lat": 37.5295549, "lon": 126.9653662 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "55",
+    "addr:postcode": "04377",
+    "addr:street": "한강대로23길",
+    "addr:subdistrict": "한강로3가",
+    "building": "yes",
+    "building:levels": "6",
+    "name": "아이파크몰 패션파크",
+    "name:en": "I'park Mall (fashion)",
+    "name:ja": "アイパークモール(ファッション)",
+    "name:ko": "아이파크몰 패션파크",
+    "shop": "mall"
+  }
+},
+{
+  "type": "way",
+  "id": 492723094,
+  "bounds": {
+    "minlat": 37.5285023,
+    "minlon": 126.9641851,
+    "maxlat": 37.5291969,
+    "maxlon": 126.9650619
+  },
+  "nodes": [
+    3233948146,
+    4847110640,
+    4847110641,
+    4847110642,
+    8918110713,
+    8595649616,
+    4847110645,
+    3233948140,
+    3233948146
+  ],
+  "geometry": [
+    { "lat": 37.5287722, "lon": 126.9641851 },
+    { "lat": 37.5286589, "lon": 126.9643911 },
+    { "lat": 37.5286237, "lon": 126.9643653 },
+    { "lat": 37.5285023, "lon": 126.9645673 },
+    { "lat": 37.5289669, "lon": 126.9650345 },
+    { "lat": 37.5289941, "lon": 126.9650619 },
+    { "lat": 37.5291045, "lon": 126.9649246 },
+    { "lat": 37.5291969, "lon": 126.9647841 },
+    { "lat": 37.5287722, "lon": 126.9641851 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "55",
+    "addr:postcode": "04377",
+    "addr:street": "한강대로23길",
+    "addr:subdistrict": "한강로3가",
+    "building": "yes",
+    "building:levels": "7",
+    "layer": "1",
+    "name": "아이파크몰 리빙파크",
+    "name:en": "I'park Mall (living)",
+    "name:ja": "アイパークモール(リビング)",
+    "name:ko": "아이파크몰 리빙파크",
+    "shop": "mall"
+  }
+},
+{
+  "type": "way",
+  "id": 492727625,
+  "bounds": {
+    "minlat": 37.5287722,
+    "minlon": 126.9635723,
+    "maxlat": 37.5297334,
+    "maxlon": 126.9647841
+  },
+  "nodes": [
+    3233948140,
+    4847150878,
+    4847150879,
+    3233948146,
+    3233948140
+  ],
+  "geometry": [
+    { "lat": 37.5291969, "lon": 126.9647841 },
+    { "lat": 37.5297334, "lon": 126.9641599 },
+    { "lat": 37.5293037, "lon": 126.9635723 },
+    { "lat": 37.5287722, "lon": 126.9641851 },
+    { "lat": 37.5291969, "lon": 126.9647841 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "55",
+    "addr:postcode": "04377",
+    "addr:street": "한강대로23길",
+    "addr:subdistrict": "한강로3가",
+    "building": "yes",
+    "building:levels": "8",
+    "building:min_level": "3",
+    "building:part": "yes",
+    "layer": "1",
+    "min_height": "3",
+    "name": "아이파크몰 디지털전문점",
+    "name:en": "I'park Mall (digital)",
+    "name:ja": "アイパークモール(デジタル)",
+    "name:ko": "아이파크몰 디지털전문점",
+    "shop": "mall",
+    "website": "https://www.hdc-iparkmall.com/main/index.do"
+  }
+},
+{
+  "type": "way",
+  "id": 492727626,
+  "bounds": {
+    "minlat": 37.5293037,
+    "minlon": 126.9632589,
+    "maxlat": 37.5300031,
+    "maxlon": 126.9641599
+  },
+  "nodes": [
+    4847150879,
+    4847150880,
+    4847150881,
+    4847150878,
+    4847150879
+  ],
+  "geometry": [
+    { "lat": 37.5293037, "lon": 126.9635723 },
+    { "lat": 37.5295805, "lon": 126.9632589 },
+    { "lat": 37.5300031, "lon": 126.9638568 },
+    { "lat": 37.5297334, "lon": 126.9641599 },
+    { "lat": 37.5293037, "lon": 126.9635723 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "55",
+    "addr:postcode": "04377",
+    "addr:street": "한강대로23길",
+    "addr:subdistrict": "한강로3가",
+    "building": "yes",
+    "building:levels": "7",
+    "building:min_level": "3",
+    "layer": "1",
+    "min_height": "3",
+    "name": "신라면세점 아이파크몰",
+    "name:en": "Shilla I'park duty free",
+    "name:ja": "新羅免税店 アイパークモール",
+    "name:ko": "신라면세점 아이파크몰",
+    "shop": "mall"
+  }
+},
+{
+  "type": "way",
+  "id": 575698711,
+  "bounds": {
+    "minlat": 37.5291756,
+    "minlon": 126.9669965,
+    "maxlat": 37.5297196,
+    "maxlon": 126.9676292
+  },
+  "nodes": [
+    5523637964,
+    5523637965,
+    5523637966,
+    5523637967,
+    5523637968,
+    5523637969,
+    5673406971,
+    5523637970,
+    10816047758,
+    5523637971,
+    5523637964
+  ],
+  "geometry": [
+    { "lat": 37.5295408, "lon": 126.9672769 },
+    { "lat": 37.5297196, "lon": 126.9674471 },
+    { "lat": 37.5296106, "lon": 126.9676292 },
+    { "lat": 37.5294603, "lon": 126.9674973 },
+    { "lat": 37.5291756, "lon": 126.9674793 },
+    { "lat": 37.5291901, "lon": 126.9672964 },
+    { "lat": 37.5293465, "lon": 126.9672458 },
+    { "lat": 37.5293467, "lon": 126.9670294 },
+    { "lat": 37.5294236, "lon": 126.9670132 },
+    { "lat": 37.5295034, "lon": 126.9669965 },
+    { "lat": 37.5295408, "lon": 126.9672769 }
+  ],
+  "tags": {
+    "building": "apartments",
+    "building:flats": "97",
+    "building:levels": "40",
+    "height": "150",
+    "layer": "2",
+    "name": "B동",
+    "start_date": "2017"
+  }
+},
+{
+  "type": "way",
+  "id": 575698712,
+  "bounds": {
+    "minlat": 37.5285797,
+    "minlon": 126.9663789,
+    "maxlat": 37.5291013,
+    "maxlon": 126.9670336
+  },
+  "nodes": [
+    5523637972,
+    5523637973,
+    10816078253,
+    5523637974,
+    5523637975,
+    5523637976,
+    5523637977,
+    5673406972,
+    5523637978,
+    5523637979,
+    5523637972
+  ],
+  "geometry": [
+    { "lat": 37.5289242, "lon": 126.9666605 },
+    { "lat": 37.5291013, "lon": 126.9668632 },
+    { "lat": 37.5290412, "lon": 126.9669467 },
+    { "lat": 37.5289787, "lon": 126.9670336 },
+    { "lat": 37.5288082, "lon": 126.9668802 },
+    { "lat": 37.5285797, "lon": 126.9668860 },
+    { "lat": 37.5285813, "lon": 126.9666681 },
+    { "lat": 37.5287103, "lon": 126.9665912 },
+    { "lat": 37.5287323, "lon": 126.9664106 },
+    { "lat": 37.5288834, "lon": 126.9663789 },
+    { "lat": 37.5289242, "lon": 126.9666605 }
+  ],
+  "tags": {
+    "building": "apartments",
+    "building:flats": "97",
+    "building:levels": "40",
+    "height": "150",
+    "layer": "2",
+    "name": "A동",
+    "start_date": "2017"
+  }
+},
+{
+  "type": "way",
+  "id": 599424767,
+  "bounds": {
+    "minlat": 37.5268236,
+    "minlon": 126.9646326,
+    "maxlat": 37.5272483,
+    "maxlon": 126.9651878
+  },
+  "nodes": [
+    5702860934,
+    5702860935,
+    5702860936,
+    5702860937,
+    5702860938,
+    5702860939,
+    5702860940,
+    5702860941,
+    5702860942,
+    5702860943,
+    5702860944,
+    5702860945,
+    5702860946,
+    5702860947,
+    5702860948,
+    5702860949,
+    5702860934
+  ],
+  "geometry": [
+    { "lat": 37.5272421, "lon": 126.9647996 },
+    { "lat": 37.5271673, "lon": 126.9648045 },
+    { "lat": 37.5270977, "lon": 126.9647487 },
+    { "lat": 37.5270833, "lon": 126.9646326 },
+    { "lat": 37.5269617, "lon": 126.9646567 },
+    { "lat": 37.5269763, "lon": 126.9647742 },
+    { "lat": 37.5269270, "lon": 126.9648540 },
+    { "lat": 37.5268316, "lon": 126.9648461 },
+    { "lat": 37.5268236, "lon": 126.9649995 },
+    { "lat": 37.5269346, "lon": 126.9650087 },
+    { "lat": 37.5269826, "lon": 126.9650613 },
+    { "lat": 37.5269733, "lon": 126.9651694 },
+    { "lat": 37.5271069, "lon": 126.9651878 },
+    { "lat": 37.5271205, "lon": 126.9650310 },
+    { "lat": 37.5271685, "lon": 126.9649560 },
+    { "lat": 37.5272483, "lon": 126.9649508 },
+    { "lat": 37.5272421, "lon": 126.9647996 }
+  ],
+  "tags": {
+    "building": "apartments",
+    "building:flats": "151",
+    "building:levels": "37",
+    "height": "147",
+    "name": "용산푸르지오써밋 주거동",
+    "name:ja": "龍山プルジオサミット 住居棟",
+    "start_date": "2017"
+  }
+},
+{
+  "type": "way",
+  "id": 599424768,
+  "bounds": {
+    "minlat": 37.5272036,
+    "minlon": 126.9650648,
+    "maxlat": 37.5276714,
+    "maxlon": 126.9656802
+  },
+  "nodes": [
+    5702860950,
+    5702860951,
+    5702860952,
+    5702860953,
+    5702860950
+  ],
+  "geometry": [
+    { "lat": 37.5276714, "lon": 126.9652847 },
+    { "lat": 37.5274406, "lon": 126.9656802 },
+    { "lat": 37.5272036, "lon": 126.9654603 },
+    { "lat": 37.5274345, "lon": 126.9650648 },
+    { "lat": 37.5276714, "lon": 126.9652847 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:flats": "651",
+    "building:levels": "38",
+    "height": "155",
+    "name": "용산푸르지오써밋 업무동",
+    "name:en": "Yongsan Purgeosummit Office Building",
+    "name:ja": "龍山プルジオサミット 業務棟",
+    "name:ko": "용산푸르지오써밋 업무동",
+    "start_date": "2017"
+  }
+},
+{
+  "type": "way",
+  "id": 599427531,
+  "bounds": {
+    "minlat": 37.5279289,
+    "minlon": 126.9689705,
+    "maxlat": 37.5283068,
+    "maxlon": 126.9694276
+  },
+  "nodes": [
+    5702886736,
+    5702886737,
+    5702886738,
+    5702886739,
+    5702886736
+  ],
+  "geometry": [
+    { "lat": 37.5283068, "lon": 126.9692114 },
+    { "lat": 37.5281790, "lon": 126.9694276 },
+    { "lat": 37.5279289, "lon": 126.9691944 },
+    { "lat": 37.5280602, "lon": 126.9689705 },
+    { "lat": 37.5283068, "lon": 126.9692114 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "28",
+    "addr:postcode": "04386",
+    "addr:street": "한강대로38길",
+    "addr:subdistrict": "한강로2가",
+    "amenity": "townhall",
+    "building": "yes",
+    "government": "administrative",
+    "name": "한강로동 주민센터",
+    "name:en": "Hangangnodong Community Service Center",
+    "name:ja": "漢江路洞住民センター",
+    "name:ko": "한강로동 주민센터",
+    "name:ko-Latn": "Hangangnodong Juminsenteo",
+    "office": "government"
+  }
+},
+{
+  "type": "way",
+  "id": 599427533,
+  "bounds": {
+    "minlat": 37.5277980,
+    "minlon": 126.9629406,
+    "maxlat": 37.5281762,
+    "maxlon": 126.9634427
+  },
+  "nodes": [
+    5702886745,
+    5702886746,
+    5702886747,
+    5702886748,
+    5702886749,
+    5702886750,
+    5702886745
+  ],
+  "geometry": [
+    { "lat": 37.5281762, "lon": 126.9632894 },
+    { "lat": 37.5280454, "lon": 126.9634427 },
+    { "lat": 37.5277980, "lon": 126.9631073 },
+    { "lat": 37.5278628, "lon": 126.9630314 },
+    { "lat": 37.5278529, "lon": 126.9630181 },
+    { "lat": 37.5279189, "lon": 126.9629406 },
+    { "lat": 37.5281762, "lon": 126.9632894 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "9",
+    "height": "90",
+    "name": "철도회관",
+    "name:ja": "鉄道会館",
+    "office": "government",
+    "start_date": "2004"
+  }
+},
+{
+  "type": "way",
+  "id": 610238791,
+  "bounds": {
+    "minlat": 37.5319007,
+    "minlon": 126.9611760,
+    "maxlat": 37.5321899,
+    "maxlon": 126.9617138
+  },
+  "nodes": [
+    5779418976,
+    5779418977,
+    4507421404,
+    4507421401,
+    5779418976
+  ],
+  "geometry": [
+    { "lat": 37.5321899, "lon": 126.9612340 },
+    { "lat": 37.5321035, "lon": 126.9617138 },
+    { "lat": 37.5319007, "lon": 126.9616554 },
+    { "lat": 37.5319872, "lon": 126.9611760 },
+    { "lat": 37.5321899, "lon": 126.9612340 }
+  ],
+  "tags": {
+    "building": "hotel",
+    "height": "130",
+    "min_height": "110"
+  }
+},
+{
+  "type": "way",
+  "id": 639333913,
+  "bounds": {
+    "minlat": 37.5317012,
+    "minlon": 126.9619880,
+    "maxlat": 37.5321272,
+    "maxlon": 126.9628501
+  },
+  "nodes": [
+    6048428295,
+    4507421406,
+    6048428297,
+    6048428300,
+    6048428299,
+    6048428298,
+    4507421405,
+    4507421411,
+    4507421410,
+    6048428296,
+    6048428295
+  ],
+  "geometry": [
+    { "lat": 37.5320966, "lon": 126.9621168 },
+    { "lat": 37.5321062, "lon": 126.9620644 },
+    { "lat": 37.5320148, "lon": 126.9620381 },
+    { "lat": 37.5320075, "lon": 126.9620788 },
+    { "lat": 37.5319181, "lon": 126.9620532 },
+    { "lat": 37.5319255, "lon": 126.9620125 },
+    { "lat": 37.5318405, "lon": 126.9619880 },
+    { "lat": 37.5317012, "lon": 126.9627660 },
+    { "lat": 37.5319967, "lon": 126.9628501 },
+    { "lat": 37.5321272, "lon": 126.9621255 },
+    { "lat": 37.5320966, "lon": 126.9621168 }
+  ],
+  "tags": {
+    "addr:housenumber": "95",
+    "building": "hotel",
+    "building:colour": "#404040",
+    "height": "20"
+  }
+},
+{
+  "type": "way",
+  "id": 643645502,
+  "bounds": {
+    "minlat": 37.5331084,
+    "minlon": 126.9670491,
+    "maxlat": 37.5336038,
+    "maxlon": 126.9680107
+  },
+  "nodes": [
+    6056647317,
+    6056647318,
+    6056647319,
+    6056647320,
+    6056647337,
+    6056647338,
+    6056647321,
+    6056647322,
+    6056647339,
+    6056647342,
+    6056647341,
+    6056647340,
+    6056647323,
+    6056647334,
+    6056647324,
+    6056647325,
+    6056647326,
+    6056647327,
+    6056647333,
+    6056647332,
+    6056647331,
+    6056647328,
+    6056647317
+  ],
+  "geometry": [
+    { "lat": 37.5335090, "lon": 126.9671427 },
+    { "lat": 37.5334827, "lon": 126.9671489 },
+    { "lat": 37.5334668, "lon": 126.9670491 },
+    { "lat": 37.5333571, "lon": 126.9670768 },
+    { "lat": 37.5333728, "lon": 126.9671761 },
+    { "lat": 37.5332866, "lon": 126.9672020 },
+    { "lat": 37.5332361, "lon": 126.9671166 },
+    { "lat": 37.5331084, "lon": 126.9672367 },
+    { "lat": 37.5331588, "lon": 126.9673221 },
+    { "lat": 37.5333910, "lon": 126.9676909 },
+    { "lat": 37.5334056, "lon": 126.9677849 },
+    { "lat": 37.5334658, "lon": 126.9677700 },
+    { "lat": 37.5334928, "lon": 126.9679407 },
+    { "lat": 37.5335227, "lon": 126.9679332 },
+    { "lat": 37.5335340, "lon": 126.9680107 },
+    { "lat": 37.5335946, "lon": 126.9679965 },
+    { "lat": 37.5335832, "lon": 126.9679184 },
+    { "lat": 37.5336038, "lon": 126.9679132 },
+    { "lat": 37.5335767, "lon": 126.9677426 },
+    { "lat": 37.5335971, "lon": 126.9677378 },
+    { "lat": 37.5335483, "lon": 126.9674067 },
+    { "lat": 37.5335334, "lon": 126.9673060 },
+    { "lat": 37.5335090, "lon": 126.9671427 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "9",
+    "addr:postcode": "04371",
+    "addr:street": "청파로20길",
+    "addr:subdistrict": "한강로2가",
+    "building": "yes",
+    "building:levels": "15",
+    "height": "59",
+    "name": "용산아이피아 대주파크빌",
+    "start_date": "2007"
+  }
+},
+{
+  "type": "way",
+  "id": 664801950,
+  "bounds": {
+    "minlat": 37.5329388,
+    "minlon": 126.9641113,
+    "maxlat": 37.5332857,
+    "maxlon": 126.9644425
+  },
+  "nodes": [
+    6222645227,
+    6222645228,
+    6222645229,
+    6222645230,
+    6222645227
+  ],
+  "geometry": [
+    { "lat": 37.5332564, "lon": 126.9641113 },
+    { "lat": 37.5332857, "lon": 126.9643671 },
+    { "lat": 37.5329705, "lon": 126.9644425 },
+    { "lat": 37.5329388, "lon": 126.9641899 },
+    { "lat": 37.5332564, "lon": 126.9641113 }
+  ],
+  "tags": {
+    "amenity": "parking",
+    "building": "parking",
+    "fee": "yes",
+    "name": "NH농협은행 용산별관 주차장",
+    "operator": "농협",
+    "operator:type": "private",
+    "parking": "multi-storey"
+  }
+},
+{
+  "type": "way",
+  "id": 677040046,
+  "bounds": {
+    "minlat": 37.5326902,
+    "minlon": 126.9630884,
+    "maxlat": 37.5328549,
+    "maxlon": 126.9631595
+  },
+  "nodes": [
+    4686374885,
+    6339730931,
+    6339730932,
+    6339730933,
+    6339730934
+  ],
+  "geometry": [
+    { "lat": 37.5326902, "lon": 126.9631233 },
+    { "lat": 37.5326996, "lon": 126.9631595 },
+    { "lat": 37.5327315, "lon": 126.9631528 },
+    { "lat": 37.5327943, "lon": 126.9631246 },
+    { "lat": 37.5328549, "lon": 126.9630884 }
+  ],
+  "tags": {
+    "handrail": "yes",
+    "highway": "steps"
+  }
+},
+{
+  "type": "way",
+  "id": 677353952,
+  "bounds": {
+    "minlat": 37.5266418,
+    "minlon": 126.9691458,
+    "maxlat": 37.5269302,
+    "maxlon": 126.9694604
+  },
+  "nodes": [
+    6342409953,
+    6342409954,
+    6342409955,
+    6342409956,
+    6342409957,
+    6342409958,
+    6342409959,
+    6342409960,
+    6342409961,
+    6342409962,
+    6342409963,
+    6342409964,
+    6342409953
+  ],
+  "geometry": [
+    { "lat": 37.5268774, "lon": 126.9691728 },
+    { "lat": 37.5268637, "lon": 126.9691824 },
+    { "lat": 37.5268475, "lon": 126.9691458 },
+    { "lat": 37.5267859, "lon": 126.9691893 },
+    { "lat": 37.5268034, "lon": 126.9692290 },
+    { "lat": 37.5267934, "lon": 126.9692360 },
+    { "lat": 37.5267790, "lon": 126.9692034 },
+    { "lat": 37.5266935, "lon": 126.9692637 },
+    { "lat": 37.5267100, "lon": 126.9693008 },
+    { "lat": 37.5266418, "lon": 126.9693489 },
+    { "lat": 37.5266912, "lon": 126.9694604 },
+    { "lat": 37.5269302, "lon": 126.9692921 },
+    { "lat": 37.5268774, "lon": 126.9691728 }
+  ],
+  "tags": {
+    "building": "house"
+  }
+},
+{
+  "type": "way",
+  "id": 677353953,
+  "bounds": {
+    "minlat": 37.5269554,
+    "minlon": 126.9692855,
+    "maxlat": 37.5272144,
+    "maxlon": 126.9696955
+  },
+  "nodes": [
+    6342409965,
+    6342409966,
+    6342409967,
+    6342409968,
+    6342409969,
+    6342409970,
+    6342409971,
+    6342409972,
+    6342409973,
+    6342409974,
+    6342409975,
+    6342409976,
+    6342409977,
+    6342409978,
+    6342409979,
+    6342409980,
+    6342409981,
+    6342409982,
+    6342409965
+  ],
+  "geometry": [
+    { "lat": 37.5270351, "lon": 126.9692855 },
+    { "lat": 37.5269554, "lon": 126.9693418 },
+    { "lat": 37.5269984, "lon": 126.9694387 },
+    { "lat": 37.5270107, "lon": 126.9694300 },
+    { "lat": 37.5270839, "lon": 126.9695948 },
+    { "lat": 37.5270666, "lon": 126.9696071 },
+    { "lat": 37.5271059, "lon": 126.9696955 },
+    { "lat": 37.5272144, "lon": 126.9696187 },
+    { "lat": 37.5271729, "lon": 126.9695256 },
+    { "lat": 37.5271560, "lon": 126.9695376 },
+    { "lat": 37.5271463, "lon": 126.9695158 },
+    { "lat": 37.5271600, "lon": 126.9695060 },
+    { "lat": 37.5270955, "lon": 126.9693615 },
+    { "lat": 37.5270786, "lon": 126.9693734 },
+    { "lat": 37.5270735, "lon": 126.9693620 },
+    { "lat": 37.5270873, "lon": 126.9693459 },
+    { "lat": 37.5270632, "lon": 126.9692914 },
+    { "lat": 37.5270438, "lon": 126.9693051 },
+    { "lat": 37.5270351, "lon": 126.9692855 }
+  ],
+  "tags": {
+    "building": "house"
+  }
+},
+{
+  "type": "way",
+  "id": 677353958,
+  "bounds": {
+    "minlat": 37.5275236,
+    "minlon": 126.9693818,
+    "maxlat": 37.5277544,
+    "maxlon": 126.9696282
+  },
+  "nodes": [
+    6342410026,
+    6342410027,
+    6342410028,
+    6342410029,
+    6342410026
+  ],
+  "geometry": [
+    { "lat": 37.5275236, "lon": 126.9695147 },
+    { "lat": 37.5275771, "lon": 126.9696282 },
+    { "lat": 37.5277544, "lon": 126.9694953 },
+    { "lat": 37.5277009, "lon": 126.9693818 },
+    { "lat": 37.5275236, "lon": 126.9695147 }
+  ],
+  "tags": {
+    "building": "house"
+  }
+},
+{
+  "type": "way",
+  "id": 677353959,
+  "bounds": {
+    "minlat": 37.5277571,
+    "minlon": 126.9693074,
+    "maxlat": 37.5279802,
+    "maxlon": 126.9695316
+  },
+  "nodes": [
+    6342410030,
+    6342410031,
+    6342410032,
+    6342410033,
+    6342410030
+  ],
+  "geometry": [
+    { "lat": 37.5278011, "lon": 126.9693074 },
+    { "lat": 37.5277571, "lon": 126.9694262 },
+    { "lat": 37.5279362, "lon": 126.9695316 },
+    { "lat": 37.5279802, "lon": 126.9694128 },
+    { "lat": 37.5278011, "lon": 126.9693074 }
+  ],
+  "tags": {
+    "building": "house"
+  }
+},
+{
+  "type": "way",
+  "id": 682851255,
+  "bounds": {
+    "minlat": 37.5263190,
+    "minlon": 126.9645199,
+    "maxlat": 37.5265855,
+    "maxlon": 126.9649205
+  },
+  "nodes": [
+    6395695704,
+    6395695705,
+    6395695706,
+    6395695707,
+    6395695704
+  ],
+  "geometry": [
+    { "lat": 37.5265855, "lon": 126.9645968 },
+    { "lat": 37.5264064, "lon": 126.9649205 },
+    { "lat": 37.5263190, "lon": 126.9648435 },
+    { "lat": 37.5264981, "lon": 126.9645199 },
+    { "lat": 37.5265855, "lon": 126.9645968 }
+  ],
+  "tags": {
+    "brand": "Audi",
+    "brand:wikidata": "Q23317",
+    "building": "yes",
+    "name": "태안모터스 아우디 한강대로전시장",
+    "shop": "car"
+  }
+},
+{
+  "type": "way",
+  "id": 854197981,
+  "bounds": {
+    "minlat": 37.5263681,
+    "minlon": 126.9669399,
+    "maxlat": 37.5267238,
+    "maxlon": 126.9675170
+  },
+  "nodes": [
+    7966195268,
+    7966195269,
+    7966195270,
+    7966195271,
+    7966195272,
+    7966195273,
+    7966195274,
+    7966195275,
+    7966195276,
+    7966195277,
+    7966195278,
+    7966195279,
+    7966195280,
+    7966195281,
+    7966195282,
+    7966195283,
+    7966195284,
+    7966195285,
+    7966195286,
+    7966195287,
+    7966195288,
+    7966195289,
+    7966195268
+  ],
+  "geometry": [
+    { "lat": 37.5263747, "lon": 126.9673776 },
+    { "lat": 37.5264283, "lon": 126.9673756 },
+    { "lat": 37.5264276, "lon": 126.9673461 },
+    { "lat": 37.5264709, "lon": 126.9673445 },
+    { "lat": 37.5264934, "lon": 126.9673826 },
+    { "lat": 37.5264675, "lon": 126.9674069 },
+    { "lat": 37.5265327, "lon": 126.9675170 },
+    { "lat": 37.5266418, "lon": 126.9674144 },
+    { "lat": 37.5267238, "lon": 126.9674131 },
+    { "lat": 37.5267227, "lon": 126.9672970 },
+    { "lat": 37.5267079, "lon": 126.9672972 },
+    { "lat": 37.5267064, "lon": 126.9671429 },
+    { "lat": 37.5267234, "lon": 126.9671427 },
+    { "lat": 37.5267223, "lon": 126.9670186 },
+    { "lat": 37.5266150, "lon": 126.9670201 },
+    { "lat": 37.5265106, "lon": 126.9669399 },
+    { "lat": 37.5264528, "lon": 126.9670593 },
+    { "lat": 37.5264770, "lon": 126.9670779 },
+    { "lat": 37.5264585, "lon": 126.9671161 },
+    { "lat": 37.5264203, "lon": 126.9671175 },
+    { "lat": 37.5264198, "lon": 126.9670936 },
+    { "lat": 37.5263681, "lon": 126.9670955 },
+    { "lat": 37.5263747, "lon": 126.9673776 }
+  ],
+  "tags": {
+    "building": "apartments",
+    "building:flats": "268",
+    "building:levels": "32",
+    "height": "112",
+    "name": "105",
+    "start_date": "2020"
+  }
+},
+{
+  "type": "way",
+  "id": 854197983,
+  "bounds": {
+    "minlat": 37.5260080,
+    "minlon": 126.9666464,
+    "maxlat": 37.5264279,
+    "maxlon": 126.9671604
+  },
+  "nodes": [
+    7966195295,
+    7966195296,
+    7966195297,
+    7966195298,
+    7966195295
+  ],
+  "geometry": [
+    { "lat": 37.5264279, "lon": 126.9667744 },
+    { "lat": 37.5261984, "lon": 126.9666464 },
+    { "lat": 37.5260080, "lon": 126.9669779 },
+    { "lat": 37.5262120, "lon": 126.9671604 },
+    { "lat": 37.5264279, "lon": 126.9667744 }
+  ],
+  "tags": {
+    "amenity": "place_of_worship",
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 854197984,
+  "bounds": {
+    "minlat": 37.5265935,
+    "minlon": 126.9663282,
+    "maxlat": 37.5271998,
+    "maxlon": 126.9667548
+  },
+  "nodes": [
+    7966195299,
+    7966195300,
+    7966195301,
+    7966195302,
+    7966195303,
+    7966195304,
+    7966195299
+  ],
+  "geometry": [
+    { "lat": 37.5271998, "lon": 126.9664682 },
+    { "lat": 37.5270442, "lon": 126.9667548 },
+    { "lat": 37.5267279, "lon": 126.9667200 },
+    { "lat": 37.5265935, "lon": 126.9665980 },
+    { "lat": 37.5267476, "lon": 126.9663282 },
+    { "lat": 37.5270651, "lon": 126.9663519 },
+    { "lat": 37.5271998, "lon": 126.9664682 }
+  ],
+  "tags": {
+    "building": "commercial",
+    "building:levels": "33",
+    "height": "150",
+    "start_date": "2020"
+  }
+},
+{
+  "type": "way",
+  "id": 854197985,
+  "bounds": {
+    "minlat": 37.5261623,
+    "minlon": 126.9662949,
+    "maxlat": 37.5266580,
+    "maxlon": 126.9666877
+  },
+  "nodes": [
+    7966195305,
+    7966195306,
+    7966195307,
+    7966195308,
+    7966195309,
+    7966195305
+  ],
+  "geometry": [
+    { "lat": 37.5264534, "lon": 126.9666877 },
+    { "lat": 37.5261623, "lon": 126.9664841 },
+    { "lat": 37.5261640, "lon": 126.9664079 },
+    { "lat": 37.5265915, "lon": 126.9662949 },
+    { "lat": 37.5266580, "lon": 126.9663420 },
+    { "lat": 37.5264534, "lon": 126.9666877 }
+  ],
+  "tags": {
+    "building": "public"
+  }
+},
+{
+  "type": "way",
+  "id": 854222066,
+  "bounds": {
+    "minlat": 37.5300761,
+    "minlon": 126.9682188,
+    "maxlat": 37.5303878,
+    "maxlon": 126.9686198
+  },
+  "nodes": [
+    7966411871,
+    7966411876,
+    7966411875,
+    7966411872,
+    7966411873,
+    7966411874,
+    7966411871
+  ],
+  "geometry": [
+    { "lat": 37.5303115, "lon": 126.9686198 },
+    { "lat": 37.5303660, "lon": 126.9685296 },
+    { "lat": 37.5303366, "lon": 126.9685014 },
+    { "lat": 37.5303878, "lon": 126.9684168 },
+    { "lat": 37.5301817, "lon": 126.9682188 },
+    { "lat": 37.5300761, "lon": 126.9683935 },
+    { "lat": 37.5303115, "lon": 126.9686198 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "115",
+    "addr:postcode": "04376",
+    "addr:street": "한강대로",
+    "addr:subdistrict": "한강로2가",
+    "building": "commercial",
+    "building:flats": "187",
+    "building:levels": "19",
+    "height": "67.2",
+    "name": "대우디오빌한강로오피스텔",
+    "start_date": "2004"
+  }
+},
+{
+  "type": "way",
+  "id": 854222067,
+  "bounds": {
+    "minlat": 37.5300225,
+    "minlon": 126.9675801,
+    "maxlat": 37.5303873,
+    "maxlon": 126.9681172
+  },
+  "nodes": [
+    7966411877,
+    7966411878,
+    7966411879,
+    7966411880,
+    7966411881,
+    7966411882,
+    7966411883,
+    7966411884,
+    7966411885,
+    7966411886,
+    7966411887,
+    7966411877
+  ],
+  "geometry": [
+    { "lat": 37.5303618, "lon": 126.9679899 },
+    { "lat": 37.5303179, "lon": 126.9679459 },
+    { "lat": 37.5303700, "lon": 126.9678632 },
+    { "lat": 37.5303461, "lon": 126.9678393 },
+    { "lat": 37.5303601, "lon": 126.9678170 },
+    { "lat": 37.5303331, "lon": 126.9677900 },
+    { "lat": 37.5303873, "lon": 126.9677040 },
+    { "lat": 37.5302636, "lon": 126.9675801 },
+    { "lat": 37.5301869, "lon": 126.9675966 },
+    { "lat": 37.5300225, "lon": 126.9678578 },
+    { "lat": 37.5302816, "lon": 126.9681172 },
+    { "lat": 37.5303618, "lon": 126.9679899 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "217",
+    "addr:postcode": "04376",
+    "addr:street": "새창로",
+    "addr:subdistrict": "한강로2가",
+    "building": "commercial",
+    "building:levels": "15",
+    "height": "54.1",
+    "name": "용산토투밸리",
+    "start_date": "2006"
+  }
+},
+{
+  "type": "way",
+  "id": 854222068,
+  "bounds": {
+    "minlat": 37.5303428,
+    "minlon": 126.9678510,
+    "maxlat": 37.5307205,
+    "maxlon": 126.9682989
+  },
+  "nodes": [
+    7966411888,
+    7966411889,
+    7966411890,
+    7966411891,
+    7966411892,
+    7966411893,
+    7966411894,
+    7966411895,
+    7966411888
+  ],
+  "geometry": [
+    { "lat": 37.5307205, "lon": 126.9680852 },
+    { "lat": 37.5304777, "lon": 126.9678510 },
+    { "lat": 37.5303428, "lon": 126.9680734 },
+    { "lat": 37.5304060, "lon": 126.9681342 },
+    { "lat": 37.5303838, "lon": 126.9681708 },
+    { "lat": 37.5305089, "lon": 126.9682914 },
+    { "lat": 37.5305363, "lon": 126.9682462 },
+    { "lat": 37.5305910, "lon": 126.9682989 },
+    { "lat": 37.5307205, "lon": 126.9680852 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "213-12",
+    "addr:postcode": "04376",
+    "addr:street": "새창로",
+    "addr:subdistrict": "한강로2가",
+    "building": "commercial",
+    "building:flats": "208",
+    "building:levels": "15",
+    "height": "59.4",
+    "name": "한강현대하이엘",
+    "start_date": "2005"
+  }
+},
+{
+  "type": "way",
+  "id": 854226783,
+  "bounds": {
+    "minlat": 37.5264910,
+    "minlon": 126.9641089,
+    "maxlat": 37.5268068,
+    "maxlon": 126.9645423
+  },
+  "nodes": [
+    7966436674,
+    7966436675,
+    7966436676,
+    7966436677,
+    7966436674
+  ],
+  "geometry": [
+    { "lat": 37.5268068, "lon": 126.9642387 },
+    { "lat": 37.5266364, "lon": 126.9645423 },
+    { "lat": 37.5264910, "lon": 126.9644126 },
+    { "lat": 37.5266615, "lon": 126.9641089 },
+    { "lat": 37.5268068, "lon": 126.9642387 }
+  ],
+  "tags": {
+    "building": "commercial",
+    "name": "코리아하우스"
+  }
+},
+{
+  "type": "way",
+  "id": 854226784,
+  "bounds": {
+    "minlat": 37.5269043,
+    "minlon": 126.9626969,
+    "maxlat": 37.5274647,
+    "maxlon": 126.9632790
+  },
+  "nodes": [
+    7966436678,
+    7966436679,
+    7966436680,
+    7966436681,
+    7966436678
+  ],
+  "geometry": [
+    { "lat": 37.5274647, "lon": 126.9631342 },
+    { "lat": 37.5269980, "lon": 126.9626969 },
+    { "lat": 37.5269043, "lon": 126.9628488 },
+    { "lat": 37.5273815, "lon": 126.9632790 },
+    { "lat": 37.5274647, "lon": 126.9631342 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "10"
+  }
+},
+{
+  "type": "way",
+  "id": 854226785,
+  "bounds": {
+    "minlat": 37.5266931,
+    "minlon": 126.9624991,
+    "maxlat": 37.5268615,
+    "maxlon": 126.9626831
+  },
+  "nodes": [
+    7966436683,
+    7966436684,
+    7966453285,
+    7966453286,
+    7966436683
+  ],
+  "geometry": [
+    { "lat": 37.5267443, "lon": 126.9624991 },
+    { "lat": 37.5266931, "lon": 126.9625754 },
+    { "lat": 37.5268170, "lon": 126.9626831 },
+    { "lat": 37.5268615, "lon": 126.9626139 },
+    { "lat": 37.5267443, "lon": 126.9624991 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "7.7",
+    "name": "철노서울지부신용협동조합"
+  }
+},
+{
+  "type": "way",
+  "id": 854226786,
+  "bounds": {
+    "minlat": 37.5268120,
+    "minlon": 126.9626139,
+    "maxlat": 37.5269451,
+    "maxlon": 126.9628293
+  },
+  "nodes": [
+    7966453286,
+    7966453287,
+    7966453288,
+    7966453289,
+    7966453290,
+    7966453285,
+    7966453286
+  ],
+  "geometry": [
+    { "lat": 37.5268615, "lon": 126.9626139 },
+    { "lat": 37.5269451, "lon": 126.9626879 },
+    { "lat": 37.5268622, "lon": 126.9628293 },
+    { "lat": 37.5268120, "lon": 126.9627822 },
+    { "lat": 37.5268523, "lon": 126.9627160 },
+    { "lat": 37.5268170, "lon": 126.9626831 },
+    { "lat": 37.5268615, "lon": 126.9626139 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4",
+    "name": "철도노동조합서울지부"
+  }
+},
+{
+  "type": "way",
+  "id": 854226787,
+  "bounds": {
+    "minlat": 37.5265978,
+    "minlon": 126.9628199,
+    "maxlat": 37.5267866,
+    "maxlon": 126.9631177
+  },
+  "nodes": [
+    7966453292,
+    7966453293,
+    7966453294,
+    7966453295,
+    7966453296,
+    7966453297,
+    7966453292
+  ],
+  "geometry": [
+    { "lat": 37.5266980, "lon": 126.9628199 },
+    { "lat": 37.5265978, "lon": 126.9630057 },
+    { "lat": 37.5267233, "lon": 126.9631177 },
+    { "lat": 37.5267843, "lon": 126.9630205 },
+    { "lat": 37.5267393, "lon": 126.9629771 },
+    { "lat": 37.5267866, "lon": 126.9628962 },
+    { "lat": 37.5266980, "lon": 126.9628199 }
+  ],
+  "tags": {
+    "building": "commercial",
+    "height": "15",
+    "name": "홍익회빌딩"
+  }
+},
+{
+  "type": "way",
+  "id": 854226788,
+  "bounds": {
+    "minlat": 37.5264985,
+    "minlon": 126.9628096,
+    "maxlat": 37.5266215,
+    "maxlon": 126.9629747
+  },
+  "nodes": [
+    7966453298,
+    7966453299,
+    7966453300,
+    7966453301,
+    7966453298
+  ],
+  "geometry": [
+    { "lat": 37.5266215, "lon": 126.9628730 },
+    { "lat": 37.5265569, "lon": 126.9628096 },
+    { "lat": 37.5264985, "lon": 126.9629169 },
+    { "lat": 37.5265637, "lon": 126.9629747 },
+    { "lat": 37.5266215, "lon": 126.9628730 }
+  ],
+  "tags": {
+    "building": "commercial",
+    "height": "10"
+  }
+},
+{
+  "type": "way",
+  "id": 854226791,
+  "bounds": {
+    "minlat": 37.5264373,
+    "minlon": 126.9637895,
+    "maxlat": 37.5266702,
+    "maxlon": 126.9640359
+  },
+  "nodes": [
+    7966453313,
+    7966453314,
+    7966453315,
+    7966453316,
+    7966453317,
+    7966453318,
+    7966453313
+  ],
+  "geometry": [
+    { "lat": 37.5264906, "lon": 126.9640359 },
+    { "lat": 37.5265675, "lon": 126.9639019 },
+    { "lat": 37.5266336, "lon": 126.9639623 },
+    { "lat": 37.5266702, "lon": 126.9638985 },
+    { "lat": 37.5265509, "lon": 126.9637895 },
+    { "lat": 37.5264373, "lon": 126.9639873 },
+    { "lat": 37.5264906, "lon": 126.9640359 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 926264162,
+  "bounds": {
+    "minlat": 37.5300482,
+    "minlon": 126.9670090,
+    "maxlat": 37.5301167,
+    "maxlon": 126.9671053
+  },
+  "nodes": [
+    8595649596,
+    8595649597
+  ],
+  "geometry": [
+    { "lat": 37.5301167, "lon": 126.9671053 },
+    { "lat": 37.5300482, "lon": 126.9670090 }
+  ],
+  "tags": {
+    "highway": "steps"
+  }
+},
+{
+  "type": "way",
+  "id": 926264164,
+  "bounds": {
+    "minlat": 37.5298756,
+    "minlon": 126.9666495,
+    "maxlat": 37.5299317,
+    "maxlon": 126.9667878
+  },
+  "nodes": [
+    8595649598,
+    5878389602
+  ],
+  "geometry": [
+    { "lat": 37.5299317, "lon": 126.9667878 },
+    { "lat": 37.5298756, "lon": 126.9666495 }
+  ],
+  "tags": {
+    "highway": "steps"
+  }
+},
+{
+  "type": "way",
+  "id": 1166266473,
+  "bounds": {
+    "minlat": 37.5286910,
+    "minlon": 126.9662248,
+    "maxlat": 37.5287967,
+    "maxlon": 126.9663154
+  },
+  "nodes": [
+    10847818290,
+    10847818288,
+    10847818289,
+    10816047756
+  ],
+  "geometry": [
+    { "lat": 37.5287664, "lon": 126.9663154 },
+    { "lat": 37.5286910, "lon": 126.9662686 },
+    { "lat": 37.5287122, "lon": 126.9662248 },
+    { "lat": 37.5287967, "lon": 126.9662724 }
+  ],
+  "tags": {
+    "highway": "steps",
+    "level": "-1;0"
+  }
+},
+{
+  "type": "way",
+  "id": 1246006747,
+  "bounds": {
+    "minlat": 37.5283705,
+    "minlon": 126.9661597,
+    "maxlat": 37.5298739,
+    "maxlon": 126.9678508
+  },
+  "nodes": [
+    11583797322,
+    11583797323,
+    11583797324,
+    11583797325,
+    11583797326,
+    11583797327,
+    11583797322
+  ],
+  "geometry": [
+    { "lat": 37.5287114, "lon": 126.9661597 },
+    { "lat": 37.5293120, "lon": 126.9666774 },
+    { "lat": 37.5294554, "lon": 126.9668802 },
+    { "lat": 37.5298739, "lon": 126.9672912 },
+    { "lat": 37.5295152, "lon": 126.9678508 },
+    { "lat": 37.5283705, "lon": 126.9667609 },
+    { "lat": 37.5287114, "lon": 126.9661597 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "4",
+    "layer": "1"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113154,
+  "bounds": {
+    "minlat": 37.5272202,
+    "minlon": 126.9686717,
+    "maxlat": 37.5277392,
+    "maxlon": 126.9691618
+  },
+  "nodes": [
+    12550778871,
+    12550778872,
+    12550778865,
+    12550778864,
+    3680877376,
+    12550778873,
+    3680877381,
+    3680877382,
+    3680877383,
+    3680877384,
+    12550778868,
+    12550778871
+  ],
+  "geometry": [
+    { "lat": 37.5277392, "lon": 126.9690140 },
+    { "lat": 37.5276541, "lon": 126.9691618 },
+    { "lat": 37.5273067, "lon": 126.9688639 },
+    { "lat": 37.5272202, "lon": 126.9687825 },
+    { "lat": 37.5272857, "lon": 126.9686717 },
+    { "lat": 37.5274623, "lon": 126.9688267 },
+    { "lat": 37.5274941, "lon": 126.9687634 },
+    { "lat": 37.5275625, "lon": 126.9688285 },
+    { "lat": 37.5275191, "lon": 126.9689011 },
+    { "lat": 37.5276596, "lon": 126.9690348 },
+    { "lat": 37.5276964, "lon": 126.9689733 },
+    { "lat": 37.5277392, "lon": 126.9690140 }
+  ],
+  "tags": {
+    "building": "commercial",
+    "layer": "1"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113157,
+  "bounds": {
+    "minlat": 37.5307093,
+    "minlon": 126.9680576,
+    "maxlat": 37.5309004,
+    "maxlon": 126.9682957
+  },
+  "nodes": [
+    12550778892,
+    12550778893,
+    12550778894,
+    12550778895,
+    12550778892
+  ],
+  "geometry": [
+    { "lat": 37.5309004, "lon": 126.9681721 },
+    { "lat": 37.5307899, "lon": 126.9680576 },
+    { "lat": 37.5307093, "lon": 126.9681811 },
+    { "lat": 37.5308198, "lon": 126.9682957 },
+    { "lat": 37.5309004, "lon": 126.9681721 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113158,
+  "bounds": {
+    "minlat": 37.5305527,
+    "minlon": 126.9681882,
+    "maxlat": 37.5308179,
+    "maxlon": 126.9685339
+  },
+  "nodes": [
+    12550778896,
+    12550778897,
+    12550778898,
+    12550778899,
+    12550778896
+  ],
+  "geometry": [
+    { "lat": 37.5308179, "lon": 126.9683167 },
+    { "lat": 37.5306804, "lon": 126.9681882 },
+    { "lat": 37.5305527, "lon": 126.9684054 },
+    { "lat": 37.5306901, "lon": 126.9685339 },
+    { "lat": 37.5308179, "lon": 126.9683167 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113159,
+  "bounds": {
+    "minlat": 37.5303500,
+    "minlon": 126.9686588,
+    "maxlat": 37.5305445,
+    "maxlon": 126.9688875
+  },
+  "nodes": [
+    12550778900,
+    12550827701,
+    12550827702,
+    12550827703,
+    12550778900
+  ],
+  "geometry": [
+    { "lat": 37.5305445, "lon": 126.9687897 },
+    { "lat": 37.5304099, "lon": 126.9686588 },
+    { "lat": 37.5303500, "lon": 126.9687566 },
+    { "lat": 37.5304847, "lon": 126.9688875 },
+    { "lat": 37.5305445, "lon": 126.9687897 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113160,
+  "bounds": {
+    "minlat": 37.5304383,
+    "minlon": 126.9684918,
+    "maxlat": 37.5306487,
+    "maxlon": 126.9687386
+  },
+  "nodes": [
+    12550827704,
+    12550827705,
+    12550827706,
+    12550827707,
+    12550827704
+  ],
+  "geometry": [
+    { "lat": 37.5305048, "lon": 126.9684918 },
+    { "lat": 37.5304383, "lon": 126.9686100 },
+    { "lat": 37.5305823, "lon": 126.9687386 },
+    { "lat": 37.5306487, "lon": 126.9686204 },
+    { "lat": 37.5305048, "lon": 126.9684918 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113163,
+  "bounds": {
+    "minlat": 37.5313016,
+    "minlon": 126.9687297,
+    "maxlat": 37.5314960,
+    "maxlon": 126.9689951
+  },
+  "nodes": [
+    12550827718,
+    12550827719,
+    12550827720,
+    12550827721,
+    12550827722,
+    12550827723,
+    12550827718
+  ],
+  "geometry": [
+    { "lat": 37.5314091, "lon": 126.9687297 },
+    { "lat": 37.5313016, "lon": 126.9688972 },
+    { "lat": 37.5313976, "lon": 126.9689951 },
+    { "lat": 37.5314960, "lon": 126.9688418 },
+    { "lat": 37.5314454, "lon": 126.9687902 },
+    { "lat": 37.5314545, "lon": 126.9687760 },
+    { "lat": 37.5314091, "lon": 126.9687297 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "9",
+    "height": "29",
+    "start_date": "2008"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113164,
+  "bounds": {
+    "minlat": 37.5312209,
+    "minlon": 126.9686672,
+    "maxlat": 37.5313920,
+    "maxlon": 126.9688943
+  },
+  "nodes": [
+    12550827724,
+    12550827725,
+    12550827726,
+    12550827727,
+    12550827724
+  ],
+  "geometry": [
+    { "lat": 37.5313160, "lon": 126.9686672 },
+    { "lat": 37.5312209, "lon": 126.9688181 },
+    { "lat": 37.5312970, "lon": 126.9688943 },
+    { "lat": 37.5313920, "lon": 126.9687434 },
+    { "lat": 37.5313160, "lon": 126.9686672 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "12",
+    "height": "37",
+    "start_date": "2012"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113165,
+  "bounds": {
+    "minlat": 37.5310728,
+    "minlon": 126.9680213,
+    "maxlat": 37.5312493,
+    "maxlon": 126.9682598
+  },
+  "nodes": [
+    12550827728,
+    12550827729,
+    12550827730,
+    12550827731,
+    12550827728
+  ],
+  "geometry": [
+    { "lat": 37.5311697, "lon": 126.9680213 },
+    { "lat": 37.5310728, "lon": 126.9681825 },
+    { "lat": 37.5311501, "lon": 126.9682598 },
+    { "lat": 37.5312493, "lon": 126.9680976 },
+    { "lat": 37.5311697, "lon": 126.9680213 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113166,
+  "bounds": {
+    "minlat": 37.5306683,
+    "minlon": 126.9687862,
+    "maxlat": 37.5308827,
+    "maxlon": 126.9689854
+  },
+  "nodes": [
+    12550827732,
+    12550827733,
+    12550827734,
+    12550827735,
+    12550827736,
+    12550827737,
+    12550827732
+  ],
+  "geometry": [
+    { "lat": 37.5308198, "lon": 126.9687862 },
+    { "lat": 37.5307752, "lon": 126.9688458 },
+    { "lat": 37.5307194, "lon": 126.9687964 },
+    { "lat": 37.5306683, "lon": 126.9688757 },
+    { "lat": 37.5307892, "lon": 126.9689854 },
+    { "lat": 37.5308827, "lon": 126.9688452 },
+    { "lat": 37.5308198, "lon": 126.9687862 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113167,
+  "bounds": {
+    "minlat": 37.5307385,
+    "minlon": 126.9687240,
+    "maxlat": 37.5308254,
+    "maxlon": 126.9688375
+  },
+  "nodes": [
+    12550827738,
+    12550827739,
+    12550827740,
+    12550827741,
+    12550827738
+  ],
+  "geometry": [
+    { "lat": 37.5308254, "lon": 126.9687623 },
+    { "lat": 37.5307907, "lon": 126.9687240 },
+    { "lat": 37.5307385, "lon": 126.9687992 },
+    { "lat": 37.5307732, "lon": 126.9688375 },
+    { "lat": 37.5308254, "lon": 126.9687623 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113168,
+  "bounds": {
+    "minlat": 37.5307892,
+    "minlon": 126.9688452,
+    "maxlat": 37.5309304,
+    "maxlon": 126.9690202
+  },
+  "nodes": [
+    12550827737,
+    12550827742,
+    12550827743,
+    12550827744,
+    12550827745,
+    12550827736,
+    12550827737
+  ],
+  "geometry": [
+    { "lat": 37.5308827, "lon": 126.9688452 },
+    { "lat": 37.5309304, "lon": 126.9688977 },
+    { "lat": 37.5308921, "lon": 126.9689496 },
+    { "lat": 37.5308787, "lon": 126.9689406 },
+    { "lat": 37.5308269, "lon": 126.9690202 },
+    { "lat": 37.5307892, "lon": 126.9689854 },
+    { "lat": 37.5308827, "lon": 126.9688452 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113169,
+  "bounds": {
+    "minlat": 37.5309837,
+    "minlon": 126.9688074,
+    "maxlat": 37.5311923,
+    "maxlon": 126.9690321
+  },
+  "nodes": [
+    12550827746,
+    12550827747,
+    12550827748,
+    12550827749,
+    12550827750,
+    12550827746
+  ],
+  "geometry": [
+    { "lat": 37.5310426, "lon": 126.9688074 },
+    { "lat": 37.5310159, "lon": 126.9688251 },
+    { "lat": 37.5309837, "lon": 126.9688699 },
+    { "lat": 37.5311348, "lon": 126.9690321 },
+    { "lat": 37.5311923, "lon": 126.9689525 },
+    { "lat": 37.5310426, "lon": 126.9688074 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113170,
+  "bounds": {
+    "minlat": 37.5311779,
+    "minlon": 126.9689032,
+    "maxlat": 37.5313546,
+    "maxlon": 126.9691358
+  },
+  "nodes": [
+    12550827751,
+    12550827752,
+    12550827753,
+    12550827754,
+    12550827751
+  ],
+  "geometry": [
+    { "lat": 37.5311779, "lon": 126.9690531 },
+    { "lat": 37.5312691, "lon": 126.9689032 },
+    { "lat": 37.5313546, "lon": 126.9689858 },
+    { "lat": 37.5312634, "lon": 126.9691358 },
+    { "lat": 37.5311779, "lon": 126.9690531 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113171,
+  "bounds": {
+    "minlat": 37.5312314,
+    "minlon": 126.9692603,
+    "maxlat": 37.5315516,
+    "maxlon": 126.9695985
+  },
+  "nodes": [
+    12550827755,
+    12550827756,
+    12550827757,
+    12550827758,
+    12550827755
+  ],
+  "geometry": [
+    { "lat": 37.5312884, "lon": 126.9692603 },
+    { "lat": 37.5312314, "lon": 126.9693604 },
+    { "lat": 37.5314947, "lon": 126.9695985 },
+    { "lat": 37.5315516, "lon": 126.9694984 },
+    { "lat": 37.5312884, "lon": 126.9692603 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113172,
+  "bounds": {
+    "minlat": 37.5303763,
+    "minlon": 126.9693936,
+    "maxlat": 37.5305072,
+    "maxlon": 126.9695602
+  },
+  "nodes": [
+    12550827759,
+    12550827760,
+    12550827761,
+    12550827762,
+    12550827763,
+    12550827764,
+    12550827759
+  ],
+  "geometry": [
+    { "lat": 37.5305072, "lon": 126.9694497 },
+    { "lat": 37.5304591, "lon": 126.9693936 },
+    { "lat": 37.5303924, "lon": 126.9694061 },
+    { "lat": 37.5303763, "lon": 126.9695508 },
+    { "lat": 37.5304584, "lon": 126.9695602 },
+    { "lat": 37.5304702, "lon": 126.9694925 },
+    { "lat": 37.5305072, "lon": 126.9694497 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113191,
+  "bounds": {
+    "minlat": 37.5308462,
+    "minlon": 126.9685195,
+    "maxlat": 37.5309664,
+    "maxlon": 126.9686598
+  },
+  "nodes": [
+    12550827852,
+    12550827853,
+    12550827854,
+    12550827855,
+    12550827852
+  ],
+  "geometry": [
+    { "lat": 37.5308719, "lon": 126.9685195 },
+    { "lat": 37.5308462, "lon": 126.9685702 },
+    { "lat": 37.5309379, "lon": 126.9686598 },
+    { "lat": 37.5309664, "lon": 126.9686056 },
+    { "lat": 37.5308719, "lon": 126.9685195 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113192,
+  "bounds": {
+    "minlat": 37.5308773,
+    "minlon": 126.9684507,
+    "maxlat": 37.5310021,
+    "maxlon": 126.9685937
+  },
+  "nodes": [
+    12550827856,
+    12550827857,
+    12550827859,
+    12550827858,
+    12550827856
+  ],
+  "geometry": [
+    { "lat": 37.5309127, "lon": 126.9684507 },
+    { "lat": 37.5308773, "lon": 126.9685130 },
+    { "lat": 37.5309667, "lon": 126.9685937 },
+    { "lat": 37.5310021, "lon": 126.9685314 },
+    { "lat": 37.5309127, "lon": 126.9684507 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113193,
+  "bounds": {
+    "minlat": 37.5309340,
+    "minlon": 126.9683085,
+    "maxlat": 37.5310976,
+    "maxlon": 126.9685202
+  },
+  "nodes": [
+    12550827860,
+    12550827861,
+    12550827862,
+    12550827863,
+    12550827860
+  ],
+  "geometry": [
+    { "lat": 37.5309890, "lon": 126.9683085 },
+    { "lat": 37.5309340, "lon": 126.9684151 },
+    { "lat": 37.5310464, "lon": 126.9685202 },
+    { "lat": 37.5310976, "lon": 126.9684423 },
+    { "lat": 37.5309890, "lon": 126.9683085 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1356113194,
+  "bounds": {
+    "minlat": 37.5310102,
+    "minlon": 126.9681962,
+    "maxlat": 37.5311337,
+    "maxlon": 126.9683631
+  },
+  "nodes": [
+    12550827864,
+    12550827865,
+    12550827866,
+    12550827867,
+    12550827868,
+    12550827864
+  ],
+  "geometry": [
+    { "lat": 37.5310846, "lon": 126.9683631 },
+    { "lat": 37.5310102, "lon": 126.9682688 },
+    { "lat": 37.5310477, "lon": 126.9681962 },
+    { "lat": 37.5311033, "lon": 126.9682322 },
+    { "lat": 37.5311337, "lon": 126.9682817 },
+    { "lat": 37.5310846, "lon": 126.9683631 }
+  ],
+  "tags": {
+    "building": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1390948828,
+  "bounds": {
+    "minlat": 37.5273728,
+    "minlon": 126.9641254,
+    "maxlat": 37.5279019,
+    "maxlon": 126.9647382
+  },
+  "nodes": [
+    12875274348,
+    12875274349,
+    12875274350,
+    12875274351,
+    12875274348
+  ],
+  "geometry": [
+    { "lat": 37.5277577, "lon": 126.9647382 },
+    { "lat": 37.5279019, "lon": 126.9645065 },
+    { "lat": 37.5275171, "lon": 126.9641254 },
+    { "lat": 37.5273728, "lon": 126.9643573 },
+    { "lat": 37.5277577, "lon": 126.9647382 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "30",
+    "height": "143",
+    "start_date": "2023"
+  }
+},
+{
+  "type": "way",
+  "id": 1390948829,
+  "bounds": {
+    "minlat": 37.5279911,
+    "minlon": 126.9639683,
+    "maxlat": 37.5284583,
+    "maxlon": 126.9646294
+  },
+  "nodes": [
+    12875274352,
+    12875274353,
+    12875274354,
+    12875274355,
+    12875274352
+  ],
+  "geometry": [
+    { "lat": 37.5281907, "lon": 126.9646294 },
+    { "lat": 37.5284583, "lon": 126.9641436 },
+    { "lat": 37.5282649, "lon": 126.9639683 },
+    { "lat": 37.5279911, "lon": 126.9644465 },
+    { "lat": 37.5281907, "lon": 126.9646294 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "21"
+  }
+},
+{
+  "type": "way",
+  "id": 1423027171,
+  "bounds": {
+    "minlat": 37.5280928,
+    "minlon": 126.9633808,
+    "maxlat": 37.5283393,
+    "maxlon": 126.9636667
+  },
+  "nodes": [
+    13077915425,
+    13077915426,
+    13077915427,
+    13077915428,
+    13077915425
+  ],
+  "geometry": [
+    { "lat": 37.5282109, "lon": 126.9633808 },
+    { "lat": 37.5280928, "lon": 126.9635118 },
+    { "lat": 37.5282359, "lon": 126.9636667 },
+    { "lat": 37.5283393, "lon": 126.9635513 },
+    { "lat": 37.5282109, "lon": 126.9633808 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "19",
+    "military": "office"
+  }
+},
+{
+  "type": "way",
+  "id": 1423113536,
+  "bounds": {
+    "minlat": 37.5261876,
+    "minlon": 126.9656860,
+    "maxlat": 37.5265734,
+    "maxlon": 126.9660786
+  },
+  "nodes": [
+    13078752718,
+    13078752719,
+    13078752720,
+    13078752721,
+    13078752722,
+    13078752723,
+    13078752718
+  ],
+  "geometry": [
+    { "lat": 37.5261876, "lon": 126.9659784 },
+    { "lat": 37.5263634, "lon": 126.9656860 },
+    { "lat": 37.5265734, "lon": 126.9658866 },
+    { "lat": 37.5264581, "lon": 126.9660786 },
+    { "lat": 37.5263223, "lon": 126.9659490 },
+    { "lat": 37.5262620, "lon": 126.9660494 },
+    { "lat": 37.5261876, "lon": 126.9659784 }
+  ],
+  "tags": {
+    "addr:city": "서울특별시",
+    "addr:district": "용산구",
+    "addr:housenumber": "66",
+    "addr:postcode": "04387",
+    "addr:street": "한강대로",
+    "addr:subdistrict": "한강로2가",
+    "building": "apartments",
+    "building:flats": "187",
+    "building:levels": "39",
+    "name": "용산호반써밋에이디션",
+    "start_date": "2025"
+  }
+},
+{
+  "type": "way",
+  "id": 1482527252,
+  "bounds": {
+    "minlat": 37.5270415,
+    "minlon": 126.9630733,
+    "maxlat": 37.5271884,
+    "maxlon": 126.9632344
+  },
+  "nodes": [
+    13595421059,
+    13595421060,
+    13595421061,
+    13595421062,
+    13595421059
+  ],
+  "geometry": [
+    { "lat": 37.5271884, "lon": 126.9631893 },
+    { "lat": 37.5271626, "lon": 126.9632344 },
+    { "lat": 37.5270415, "lon": 126.9631276 },
+    { "lat": 37.5270761, "lon": 126.9630733 },
+    { "lat": 37.5271884, "lon": 126.9631893 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.4"
+  }
+},
+{
+  "type": "way",
+  "id": 1482527254,
+  "bounds": {
+    "minlat": 37.5265710,
+    "minlon": 126.9627100,
+    "maxlat": 37.5266820,
+    "maxlon": 126.9628491
+  },
+  "nodes": [
+    13595421066,
+    13595421067,
+    13595421069,
+    13595421068,
+    13595421066
+  ],
+  "geometry": [
+    { "lat": 37.5266820, "lon": 126.9627769 },
+    { "lat": 37.5266163, "lon": 126.9627100 },
+    { "lat": 37.5265710, "lon": 126.9627894 },
+    { "lat": 37.5266325, "lon": 126.9628491 },
+    { "lat": 37.5266820, "lon": 126.9627769 }
+  ],
+  "tags": {
+    "building": "house",
+    "height": "4.4"
+  }
+},
+{
+  "type": "way",
+  "id": 1482778583,
+  "bounds": {
+    "minlat": 37.5261075,
+    "minlon": 126.9601230,
+    "maxlat": 37.5265032,
+    "maxlon": 126.9606620
+  },
+  "nodes": [
+    13597305279,
+    13597305280,
+    13597305281,
+    13597305282,
+    13597305279
+  ],
+  "geometry": [
+    { "lat": 37.5262258, "lon": 126.9601230 },
+    { "lat": 37.5261075, "lon": 126.9602539 },
+    { "lat": 37.5263850, "lon": 126.9606620 },
+    { "lat": 37.5265032, "lon": 126.9605360 },
+    { "lat": 37.5262258, "lon": 126.9601230 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "8.5",
+    "name": "전철변전소(용산SP)",
+    "operator": "Korea Railroad Corporation",
+    "power": "substation",
+    "substation": "traction",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 1482902071,
+  "bounds": {
+    "minlat": 37.5315946,
+    "minlon": 126.9635864,
+    "maxlat": 37.5317109,
+    "maxlon": 126.9636223
+  },
+  "nodes": [
+    13598173821,
+    13598173823
+  ],
+  "geometry": [
+    { "lat": 37.5315946, "lon": 126.9635864 },
+    { "lat": 37.5317109, "lon": 126.9636223 }
+  ],
+  "tags": {
+    "bridge": "yes",
+    "handrail": "yes",
+    "highway": "steps",
+    "incline": "down",
+    "layer": "1"
+  }
+},
+{
+  "type": "way",
+  "id": 1486782780,
+  "bounds": {
+    "minlat": 37.5273051,
+    "minlon": 126.9632493,
+    "maxlat": 37.5273890,
+    "maxlon": 126.9633672
+  },
+  "nodes": [
+    13629200541,
+    13629200542,
+    13629200543,
+    13629200544,
+    13629200541
+  ],
+  "geometry": [
+    { "lat": 37.5273519, "lon": 126.9633672 },
+    { "lat": 37.5273051, "lon": 126.9633245 },
+    { "lat": 37.5273366, "lon": 126.9632493 },
+    { "lat": 37.5273890, "lon": 126.9632991 },
+    { "lat": 37.5273519, "lon": 126.9633672 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3"
+  }
+},
+{
+  "type": "way",
+  "id": 1486782790,
+  "bounds": {
+    "minlat": 37.5262754,
+    "minlon": 126.9621264,
+    "maxlat": 37.5264121,
+    "maxlon": 126.9622726
+  },
+  "nodes": [
+    13629200586,
+    13629200587,
+    13629200588,
+    13629200589,
+    13629200586
+  ],
+  "geometry": [
+    { "lat": 37.5262754, "lon": 126.9621706 },
+    { "lat": 37.5263823, "lon": 126.9622726 },
+    { "lat": 37.5264121, "lon": 126.9622202 },
+    { "lat": 37.5263015, "lon": 126.9621264 },
+    { "lat": 37.5262754, "lon": 126.9621706 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "14.5"
+  }
+},
+{
+  "type": "way",
+  "id": 1486782791,
+  "bounds": {
+    "minlat": 37.5263169,
+    "minlon": 126.9622498,
+    "maxlat": 37.5264382,
+    "maxlon": 126.9623912
+  },
+  "nodes": [
+    13629200590,
+    13629200591,
+    13629200592,
+    13629200593,
+    13629200590
+  ],
+  "geometry": [
+    { "lat": 37.5263169, "lon": 126.9623114 },
+    { "lat": 37.5263488, "lon": 126.9622498 },
+    { "lat": 37.5264382, "lon": 126.9623202 },
+    { "lat": 37.5264020, "lon": 126.9623912 },
+    { "lat": 37.5263169, "lon": 126.9623114 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.9"
+  }
+},
+{
+  "type": "way",
+  "id": 1486782792,
+  "bounds": {
+    "minlat": 37.5263914,
+    "minlon": 126.9621726,
+    "maxlat": 37.5264919,
+    "maxlon": 126.9623168
+  },
+  "nodes": [
+    13629200594,
+    13629200595,
+    13629200596,
+    13629200597,
+    13629200594
+  ],
+  "geometry": [
+    { "lat": 37.5263914, "lon": 126.9622739 },
+    { "lat": 37.5264419, "lon": 126.9623168 },
+    { "lat": 37.5264919, "lon": 126.9622223 },
+    { "lat": 37.5264350, "lon": 126.9621726 },
+    { "lat": 37.5263914, "lon": 126.9622739 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.3"
+  }
+},
+{
+  "type": "way",
+  "id": 1486782793,
+  "bounds": {
+    "minlat": 37.5264155,
+    "minlon": 126.9622423,
+    "maxlat": 37.5265549,
+    "maxlon": 126.9624522
+  },
+  "nodes": [
+    13629200598,
+    13629200599,
+    13629200600,
+    13629211001,
+    13629200598
+  ],
+  "geometry": [
+    { "lat": 37.5264155, "lon": 126.9624013 },
+    { "lat": 37.5264724, "lon": 126.9624522 },
+    { "lat": 37.5265549, "lon": 126.9622987 },
+    { "lat": 37.5265006, "lon": 126.9622423 },
+    { "lat": 37.5264155, "lon": 126.9624013 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "16"
+  }
+},
+{
+  "type": "way",
+  "id": 1486782794,
+  "bounds": {
+    "minlat": 37.5265293,
+    "minlon": 126.9623409,
+    "maxlat": 37.5266745,
+    "maxlon": 126.9625313
+  },
+  "nodes": [
+    13629211002,
+    13629211003,
+    13629211004,
+    13629211005,
+    13629211002
+  ],
+  "geometry": [
+    { "lat": 37.5266745, "lon": 126.9624234 },
+    { "lat": 37.5265873, "lon": 126.9623409 },
+    { "lat": 37.5265293, "lon": 126.9624542 },
+    { "lat": 37.5266144, "lon": 126.9625313 },
+    { "lat": 37.5266745, "lon": 126.9624234 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "10.5"
+  }
+},
+{
+  "type": "way",
+  "id": 1486782795,
+  "bounds": {
+    "minlat": 37.5265115,
+    "minlon": 126.9624542,
+    "maxlat": 37.5266144,
+    "maxlon": 126.9625665
+  },
+  "nodes": [
+    13629211006,
+    13629211007,
+    13629211004,
+    13629211005,
+    13629211006
+  ],
+  "geometry": [
+    { "lat": 37.5265885, "lon": 126.9625665 },
+    { "lat": 37.5265115, "lon": 126.9624960 },
+    { "lat": 37.5265293, "lon": 126.9624542 },
+    { "lat": 37.5266144, "lon": 126.9625313 },
+    { "lat": 37.5265885, "lon": 126.9625665 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3"
+  }
+},
+{
+  "type": "way",
+  "id": 1486782796,
+  "bounds": {
+    "minlat": 37.5263845,
+    "minlon": 126.9624700,
+    "maxlat": 37.5265792,
+    "maxlon": 126.9627175
+  },
+  "nodes": [
+    13629211008,
+    13629211009,
+    13629211010,
+    13629211011,
+    13629211008
+  ],
+  "geometry": [
+    { "lat": 37.5264999, "lon": 126.9627175 },
+    { "lat": 37.5263845, "lon": 126.9626021 },
+    { "lat": 37.5264531, "lon": 126.9624700 },
+    { "lat": 37.5265792, "lon": 126.9625847 },
+    { "lat": 37.5264999, "lon": 126.9627175 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1486782797,
+  "bounds": {
+    "minlat": 37.5263394,
+    "minlon": 126.9626069,
+    "maxlat": 37.5264990,
+    "maxlon": 126.9627924
+  },
+  "nodes": [
+    13629211012,
+    13629211013,
+    13629211014,
+    13629211015,
+    13629211012
+  ],
+  "geometry": [
+    { "lat": 37.5264990, "lon": 126.9627218 },
+    { "lat": 37.5264575, "lon": 126.9627924 },
+    { "lat": 37.5263394, "lon": 126.9626872 },
+    { "lat": 37.5263830, "lon": 126.9626069 },
+    { "lat": 37.5264990, "lon": 126.9627218 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.5"
+  }
+},
+{
+  "type": "way",
+  "id": 1486782798,
+  "bounds": {
+    "minlat": 37.5262902,
+    "minlon": 126.9624816,
+    "maxlat": 37.5264207,
+    "maxlon": 126.9626710
+  },
+  "nodes": [
+    13629211016,
+    13629211017,
+    13629211018,
+    13629211019,
+    13629211016
+  ],
+  "geometry": [
+    { "lat": 37.5263407, "lon": 126.9626710 },
+    { "lat": 37.5262902, "lon": 126.9626285 },
+    { "lat": 37.5263744, "lon": 126.9624816 },
+    { "lat": 37.5264207, "lon": 126.9625205 },
+    { "lat": 37.5263407, "lon": 126.9626710 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "11"
+  }
+},
+{
+  "type": "way",
+  "id": 1487079579,
+  "bounds": {
+    "minlat": 37.5252236,
+    "minlon": 126.9608692,
+    "maxlat": 37.5278649,
+    "maxlon": 126.9631155
+  },
+  "nodes": [
+    13633035683,
+    13633035684,
+    13633035685,
+    13633035686,
+    13633035687,
+    13633035688,
+    13633035689,
+    13633035683
+  ],
+  "geometry": [
+    { "lat": 37.5252236, "lon": 126.9608830 },
+    { "lat": 37.5276479, "lon": 126.9631155 },
+    { "lat": 37.5278649, "lon": 126.9627615 },
+    { "lat": 37.5271353, "lon": 126.9617664 },
+    { "lat": 37.5263599, "lon": 126.9611334 },
+    { "lat": 37.5259707, "lon": 126.9609295 },
+    { "lat": 37.5255186, "lon": 126.9608692 },
+    { "lat": 37.5252236, "lon": 126.9608830 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "5"
+  }
+},
+{
+  "type": "way",
+  "id": 1491451577,
+  "bounds": {
+    "minlat": 37.5268626,
+    "minlon": 126.9631624,
+    "maxlat": 37.5269578,
+    "maxlon": 126.9632871
+  },
+  "nodes": [
+    13668768608,
+    13668768609,
+    13668768610,
+    13668768611,
+    13668768612,
+    13668768613,
+    13668768608
+  ],
+  "geometry": [
+    { "lat": 37.5269578, "lon": 126.9632334 },
+    { "lat": 37.5269211, "lon": 126.9632871 },
+    { "lat": 37.5268918, "lon": 126.9632596 },
+    { "lat": 37.5269003, "lon": 126.9632388 },
+    { "lat": 37.5268626, "lon": 126.9632006 },
+    { "lat": 37.5268907, "lon": 126.9631624 },
+    { "lat": 37.5269578, "lon": 126.9632334 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1491451578,
+  "bounds": {
+    "minlat": 37.5267796,
+    "minlon": 126.9629988,
+    "maxlat": 37.5269216,
+    "maxlon": 126.9631738
+  },
+  "nodes": [
+    13668768614,
+    13668768615,
+    13668768616,
+    13668768617,
+    13668768614
+  ],
+  "geometry": [
+    { "lat": 37.5269216, "lon": 126.9630859 },
+    { "lat": 37.5268620, "lon": 126.9631738 },
+    { "lat": 37.5267796, "lon": 126.9630973 },
+    { "lat": 37.5268397, "lon": 126.9629988 },
+    { "lat": 37.5269216, "lon": 126.9630859 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "6.5"
+  }
+},
+{
+  "type": "way",
+  "id": 1491451579,
+  "bounds": {
+    "minlat": 37.5269072,
+    "minlon": 126.9629290,
+    "maxlat": 37.5269833,
+    "maxlon": 126.9630584
+  },
+  "nodes": [
+    13668768618,
+    13668768619,
+    13668768620,
+    13668768621,
+    13668768622,
+    13668768623,
+    13668768618
+  ],
+  "geometry": [
+    { "lat": 37.5269402, "lon": 126.9630584 },
+    { "lat": 37.5269833, "lon": 126.9629766 },
+    { "lat": 37.5269322, "lon": 126.9629290 },
+    { "lat": 37.5269147, "lon": 126.9629625 },
+    { "lat": 37.5269274, "lon": 126.9629786 },
+    { "lat": 37.5269072, "lon": 126.9630276 },
+    { "lat": 37.5269402, "lon": 126.9630584 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1491451580,
+  "bounds": {
+    "minlat": 37.5268954,
+    "minlon": 126.9631000,
+    "maxlat": 37.5269925,
+    "maxlon": 126.9632255
+  },
+  "nodes": [
+    13668768624,
+    13668768625,
+    13668768626,
+    13668768627,
+    13668768628,
+    13668768629,
+    13668768624
+  ],
+  "geometry": [
+    { "lat": 37.5269591, "lon": 126.9632255 },
+    { "lat": 37.5269280, "lon": 126.9631966 },
+    { "lat": 37.5269389, "lon": 126.9631803 },
+    { "lat": 37.5268954, "lon": 126.9631371 },
+    { "lat": 37.5269216, "lon": 126.9631000 },
+    { "lat": 37.5269925, "lon": 126.9631783 },
+    { "lat": 37.5269591, "lon": 126.9632255 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.8"
+  }
+},
+{
+  "type": "way",
+  "id": 1491451581,
+  "bounds": {
+    "minlat": 37.5269901,
+    "minlon": 126.9630299,
+    "maxlat": 37.5270655,
+    "maxlon": 126.9631315
+  },
+  "nodes": [
+    13668768630,
+    13668768631,
+    13668768632,
+    13668768633,
+    13668768630
+  ],
+  "geometry": [
+    { "lat": 37.5269901, "lon": 126.9630949 },
+    { "lat": 37.5270248, "lon": 126.9631315 },
+    { "lat": 37.5270655, "lon": 126.9630634 },
+    { "lat": 37.5270316, "lon": 126.9630299 },
+    { "lat": 37.5269901, "lon": 126.9630949 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.8"
+  }
+},
+{
+  "type": "way",
+  "id": 1491451582,
+  "bounds": {
+    "minlat": 37.5269611,
+    "minlon": 126.9629867,
+    "maxlat": 37.5270268,
+    "maxlon": 126.9630695
+  },
+  "nodes": [
+    13668768634,
+    13668768635,
+    13668768636,
+    13668768637,
+    13668768634
+  ],
+  "geometry": [
+    { "lat": 37.5269611, "lon": 126.9630278 },
+    { "lat": 37.5270026, "lon": 126.9630695 },
+    { "lat": 37.5270268, "lon": 126.9630324 },
+    { "lat": 37.5269816, "lon": 126.9629867 },
+    { "lat": 37.5269611, "lon": 126.9630278 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "5.8"
+  }
+},
+{
+  "type": "way",
+  "id": 1491451583,
+  "bounds": {
+    "minlat": 37.5269325,
+    "minlon": 126.9630660,
+    "maxlat": 37.5270211,
+    "maxlon": 126.9631737
+  },
+  "nodes": [
+    13668768638,
+    13668768639,
+    13668768640,
+    13668768641,
+    13668768642,
+    13668768643,
+    13668768638
+  ],
+  "geometry": [
+    { "lat": 37.5270211, "lon": 126.9631320 },
+    { "lat": 37.5269563, "lon": 126.9630660 },
+    { "lat": 37.5269325, "lon": 126.9630964 },
+    { "lat": 37.5269728, "lon": 126.9631335 },
+    { "lat": 37.5269667, "lon": 126.9631452 },
+    { "lat": 37.5269933, "lon": 126.9631737 },
+    { "lat": 37.5270211, "lon": 126.9631320 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "2.85"
+  }
+},
+{
+  "type": "way",
+  "id": 1496345864,
+  "bounds": {
+    "minlat": 37.5262900,
+    "minlon": 126.9627623,
+    "maxlat": 37.5264283,
+    "maxlon": 126.9629556
+  },
+  "nodes": [
+    13707197643,
+    13707197644,
+    13707197645,
+    13707197646,
+    13707197643
+  ],
+  "geometry": [
+    { "lat": 37.5262900, "lon": 126.9628800 },
+    { "lat": 37.5263666, "lon": 126.9629556 },
+    { "lat": 37.5264283, "lon": 126.9628285 },
+    { "lat": 37.5263611, "lon": 126.9627623 },
+    { "lat": 37.5262900, "lon": 126.9628800 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.8"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347545,
+  "bounds": {
+    "minlat": 37.5263890,
+    "minlon": 126.9629760,
+    "maxlat": 37.5265293,
+    "maxlon": 126.9631645
+  },
+  "nodes": [
+    13707171397,
+    13707171398,
+    13707171399,
+    13707171400,
+    13707171397
+  ],
+  "geometry": [
+    { "lat": 37.5265293, "lon": 126.9630512 },
+    { "lat": 37.5264528, "lon": 126.9629760 },
+    { "lat": 37.5263890, "lon": 126.9630937 },
+    { "lat": 37.5264647, "lon": 126.9631645 },
+    { "lat": 37.5265293, "lon": 126.9630512 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "16.41"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347546,
+  "bounds": {
+    "minlat": 37.5263581,
+    "minlon": 126.9631008,
+    "maxlat": 37.5264563,
+    "maxlon": 126.9632105
+  },
+  "nodes": [
+    13707217101,
+    13707217102,
+    13707217103,
+    13707217104,
+    13707217105,
+    13707217106,
+    13707217107,
+    13707217108,
+    13707217101
+  ],
+  "geometry": [
+    { "lat": 37.5264563, "lon": 126.9631760 },
+    { "lat": 37.5264374, "lon": 126.9632105 },
+    { "lat": 37.5263581, "lon": 126.9631344 },
+    { "lat": 37.5263784, "lon": 126.9631008 },
+    { "lat": 37.5263784, "lon": 126.9631008 },
+    { "lat": 37.5263826, "lon": 126.9631087 },
+    { "lat": 37.5263826, "lon": 126.9631087 },
+    { "lat": 37.5263939, "lon": 126.9631185 },
+    { "lat": 37.5264563, "lon": 126.9631760 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "14.53"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347547,
+  "bounds": {
+    "minlat": 37.5265202,
+    "minlon": 126.9630464,
+    "maxlat": 37.5266915,
+    "maxlon": 126.9632554
+  },
+  "nodes": [
+    13707217109,
+    13707217110,
+    13707217111,
+    13707217112,
+    13707217109
+  ],
+  "geometry": [
+    { "lat": 37.5266915, "lon": 126.9631480 },
+    { "lat": 37.5266341, "lon": 126.9632554 },
+    { "lat": 37.5265202, "lon": 126.9631503 },
+    { "lat": 37.5265823, "lon": 126.9630464 },
+    { "lat": 37.5266915, "lon": 126.9631480 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "18.03"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347548,
+  "bounds": {
+    "minlat": 37.5264801,
+    "minlon": 126.9631737,
+    "maxlat": 37.5266057,
+    "maxlon": 126.9633285
+  },
+  "nodes": [
+    13707217113,
+    13707217114,
+    13707217115,
+    13707217116,
+    13707217113
+  ],
+  "geometry": [
+    { "lat": 37.5266057, "lon": 126.9632454 },
+    { "lat": 37.5265573, "lon": 126.9633285 },
+    { "lat": 37.5264801, "lon": 126.9632542 },
+    { "lat": 37.5265271, "lon": 126.9631737 },
+    { "lat": 37.5266057, "lon": 126.9632454 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "11"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347549,
+  "bounds": {
+    "minlat": 37.5265636,
+    "minlon": 126.9632489,
+    "maxlat": 37.5266302,
+    "maxlon": 126.9633489
+  },
+  "nodes": [
+    13707217117,
+    13707217118,
+    13707217119,
+    13707217120,
+    13707217117
+  ],
+  "geometry": [
+    { "lat": 37.5266302, "lon": 126.9632675 },
+    { "lat": 37.5265804, "lon": 126.9633489 },
+    { "lat": 37.5265636, "lon": 126.9633338 },
+    { "lat": 37.5266113, "lon": 126.9632489 },
+    { "lat": 37.5266302, "lon": 126.9632675 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "5"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347550,
+  "bounds": {
+    "minlat": 37.5266001,
+    "minlon": 126.9632719,
+    "maxlat": 37.5266878,
+    "maxlon": 126.9633922
+  },
+  "nodes": [
+    13707217121,
+    13707217122,
+    13707217123,
+    13707217124,
+    13707217121
+  ],
+  "geometry": [
+    { "lat": 37.5266878, "lon": 126.9633144 },
+    { "lat": 37.5266443, "lon": 126.9633922 },
+    { "lat": 37.5266001, "lon": 126.9633436 },
+    { "lat": 37.5266401, "lon": 126.9632719 },
+    { "lat": 37.5266878, "lon": 126.9633144 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347551,
+  "bounds": {
+    "minlat": 37.5266478,
+    "minlon": 126.9633179,
+    "maxlat": 37.5267537,
+    "maxlon": 126.9634524
+  },
+  "nodes": [
+    13707217125,
+    13707217126,
+    13707217127,
+    13707217128,
+    13707217125
+  ],
+  "geometry": [
+    { "lat": 37.5267537, "lon": 126.9633710 },
+    { "lat": 37.5267060, "lon": 126.9634524 },
+    { "lat": 37.5266478, "lon": 126.9634002 },
+    { "lat": 37.5266920, "lon": 126.9633179 },
+    { "lat": 37.5267537, "lon": 126.9633710 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347552,
+  "bounds": {
+    "minlat": 37.5266443,
+    "minlon": 126.9631542,
+    "maxlat": 37.5267608,
+    "maxlon": 126.9633099
+  },
+  "nodes": [
+    13707217129,
+    13707217130,
+    13707217131,
+    13707217132,
+    13707217129
+  ],
+  "geometry": [
+    { "lat": 37.5267608, "lon": 126.9632020 },
+    { "lat": 37.5266962, "lon": 126.9633099 },
+    { "lat": 37.5266443, "lon": 126.9632639 },
+    { "lat": 37.5267032, "lon": 126.9631542 },
+    { "lat": 37.5267608, "lon": 126.9632020 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347553,
+  "bounds": {
+    "minlat": 37.5267004,
+    "minlon": 126.9632064,
+    "maxlat": 37.5268218,
+    "maxlon": 126.9633639
+  },
+  "nodes": [
+    13707217133,
+    13707217134,
+    13707217135,
+    13707217136,
+    13707217133
+  ],
+  "geometry": [
+    { "lat": 37.5268218, "lon": 126.9632577 },
+    { "lat": 37.5267594, "lon": 126.9633639 },
+    { "lat": 37.5267004, "lon": 126.9633161 },
+    { "lat": 37.5267636, "lon": 126.9632064 },
+    { "lat": 37.5268218, "lon": 126.9632577 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347554,
+  "bounds": {
+    "minlat": 37.5264894,
+    "minlon": 126.9634210,
+    "maxlat": 37.5266820,
+    "maxlon": 126.9636825
+  },
+  "nodes": [
+    13707217137,
+    13707217138,
+    13707217139,
+    13707217140,
+    13707217137
+  ],
+  "geometry": [
+    { "lat": 37.5266820, "lon": 126.9634840 },
+    { "lat": 37.5265515, "lon": 126.9636825 },
+    { "lat": 37.5264894, "lon": 126.9636253 },
+    { "lat": 37.5266089, "lon": 126.9634210 },
+    { "lat": 37.5266820, "lon": 126.9634840 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "12"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347555,
+  "bounds": {
+    "minlat": 37.5264283,
+    "minlon": 126.9634899,
+    "maxlat": 37.5265218,
+    "maxlon": 126.9636043
+  },
+  "nodes": [
+    13707217141,
+    13707217142,
+    13707217143,
+    13707217144,
+    13707217141
+  ],
+  "geometry": [
+    { "lat": 37.5265218, "lon": 126.9635377 },
+    { "lat": 37.5264839, "lon": 126.9636043 },
+    { "lat": 37.5264283, "lon": 126.9635552 },
+    { "lat": 37.5264672, "lon": 126.9634899 },
+    { "lat": 37.5265218, "lon": 126.9635377 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347556,
+  "bounds": {
+    "minlat": 37.5264718,
+    "minlon": 126.9634210,
+    "maxlat": 37.5265644,
+    "maxlon": 126.9635307
+  },
+  "nodes": [
+    13707217145,
+    13707217146,
+    13707217147,
+    13707217148,
+    13707217145
+  ],
+  "geometry": [
+    { "lat": 37.5265644, "lon": 126.9634688 },
+    { "lat": 37.5265293, "lon": 126.9635307 },
+    { "lat": 37.5264718, "lon": 126.9634840 },
+    { "lat": 37.5265070, "lon": 126.9634210 },
+    { "lat": 37.5265644, "lon": 126.9634688 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "5"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347557,
+  "bounds": {
+    "minlat": 37.5265112,
+    "minlon": 126.9633554,
+    "maxlat": 37.5265926,
+    "maxlon": 126.9634298
+  },
+  "nodes": [
+    13707217149,
+    13707217150,
+    13707217151,
+    13707217152,
+    13707217153,
+    13707217154,
+    13707217149
+  ],
+  "geometry": [
+    { "lat": 37.5265926, "lon": 126.9634059 },
+    { "lat": 37.5265407, "lon": 126.9633554 },
+    { "lat": 37.5265112, "lon": 126.9634147 },
+    { "lat": 37.5265281, "lon": 126.9634289 },
+    { "lat": 37.5265470, "lon": 126.9633953 },
+    { "lat": 37.5265786, "lon": 126.9634298 },
+    { "lat": 37.5265926, "lon": 126.9634059 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347558,
+  "bounds": {
+    "minlat": 37.5263639,
+    "minlon": 126.9633015,
+    "maxlat": 37.5265330,
+    "maxlon": 126.9635466
+  },
+  "nodes": [
+    13707217155,
+    13707217156,
+    13707217157,
+    13707217158,
+    13707217155
+  ],
+  "geometry": [
+    { "lat": 37.5265330, "lon": 126.9633510 },
+    { "lat": 37.5264228, "lon": 126.9635466 },
+    { "lat": 37.5263639, "lon": 126.9635014 },
+    { "lat": 37.5264810, "lon": 126.9633015 },
+    { "lat": 37.5265330, "lon": 126.9633510 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "5.71"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347559,
+  "bounds": {
+    "minlat": 37.5263632,
+    "minlon": 126.9632378,
+    "maxlat": 37.5264782,
+    "maxlon": 126.9633944
+  },
+  "nodes": [
+    13707217159,
+    13707217160,
+    13707217161,
+    13707217162,
+    13707217159
+  ],
+  "geometry": [
+    { "lat": 37.5264782, "lon": 126.9632926 },
+    { "lat": 37.5264193, "lon": 126.9633944 },
+    { "lat": 37.5263632, "lon": 126.9633448 },
+    { "lat": 37.5264179, "lon": 126.9632378 },
+    { "lat": 37.5264782, "lon": 126.9632926 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4.4"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347560,
+  "bounds": {
+    "minlat": 37.5263007,
+    "minlon": 126.9633510,
+    "maxlat": 37.5264158,
+    "maxlon": 126.9634952
+  },
+  "nodes": [
+    13707217163,
+    13707217164,
+    13707217165,
+    13707217166,
+    13707217163
+  ],
+  "geometry": [
+    { "lat": 37.5264158, "lon": 126.9633997 },
+    { "lat": 37.5263596, "lon": 126.9634952 },
+    { "lat": 37.5263007, "lon": 126.9634483 },
+    { "lat": 37.5263589, "lon": 126.9633510 },
+    { "lat": 37.5264158, "lon": 126.9633997 }
+  ],
+  "tags": {
+    "building": "yes",
+    "building:levels": "3.5"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347562,
+  "bounds": {
+    "minlat": 37.5262670,
+    "minlon": 126.9631723,
+    "maxlat": 37.5264095,
+    "maxlon": 126.9633696
+  },
+  "nodes": [
+    13707217171,
+    13707217172,
+    13707217173,
+    13707217174,
+    13707217171
+  ],
+  "geometry": [
+    { "lat": 37.5264095, "lon": 126.9632351 },
+    { "lat": 37.5263393, "lon": 126.9633696 },
+    { "lat": 37.5262670, "lon": 126.9632988 },
+    { "lat": 37.5263365, "lon": 126.9631723 },
+    { "lat": 37.5264095, "lon": 126.9632351 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347563,
+  "bounds": {
+    "minlat": 37.5265886,
+    "minlon": 126.9636403,
+    "maxlat": 37.5266894,
+    "maxlon": 126.9637628
+  },
+  "nodes": [
+    13707217175,
+    13707217176,
+    13707217177,
+    13707217178,
+    13707217175
+  ],
+  "geometry": [
+    { "lat": 37.5266894, "lon": 126.9636935 },
+    { "lat": 37.5266448, "lon": 126.9637628 },
+    { "lat": 37.5265886, "lon": 126.9637112 },
+    { "lat": 37.5266290, "lon": 126.9636403 },
+    { "lat": 37.5266894, "lon": 126.9636935 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "2.94"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347564,
+  "bounds": {
+    "minlat": 37.5266693,
+    "minlon": 126.9635879,
+    "maxlat": 37.5268470,
+    "maxlon": 126.9637982
+  },
+  "nodes": [
+    13707217179,
+    13707217217,
+    13707217180,
+    13707217183,
+    13707217181,
+    13707217182,
+    13707217179
+  ],
+  "geometry": [
+    { "lat": 37.5268470, "lon": 126.9637089 },
+    { "lat": 37.5268262, "lon": 126.9637431 },
+    { "lat": 37.5267927, "lon": 126.9637982 },
+    { "lat": 37.5267327, "lon": 126.9637353 },
+    { "lat": 37.5266693, "lon": 126.9636688 },
+    { "lat": 37.5267163, "lon": 126.9635879 },
+    { "lat": 37.5268470, "lon": 126.9637089 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "5.93"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347565,
+  "bounds": {
+    "minlat": 37.5266429,
+    "minlon": 126.9636935,
+    "maxlat": 37.5267327,
+    "maxlon": 126.9638102
+  },
+  "nodes": [
+    13707217183,
+    13707217211,
+    13707217210,
+    13707217184,
+    13707217185,
+    13707217175,
+    13707217183
+  ],
+  "geometry": [
+    { "lat": 37.5267327, "lon": 126.9637353 },
+    { "lat": 37.5267147, "lon": 126.9637636 },
+    { "lat": 37.5266906, "lon": 126.9638013 },
+    { "lat": 37.5266849, "lon": 126.9638102 },
+    { "lat": 37.5266429, "lon": 126.9637672 },
+    { "lat": 37.5266894, "lon": 126.9636935 },
+    { "lat": 37.5267327, "lon": 126.9637353 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "2.93"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347566,
+  "bounds": {
+    "minlat": 37.5266957,
+    "minlon": 126.9634898,
+    "maxlat": 37.5268190,
+    "maxlon": 126.9636392
+  },
+  "nodes": [
+    13707217186,
+    13707217187,
+    13707217188,
+    13707217189,
+    13707217186
+  ],
+  "geometry": [
+    { "lat": 37.5267384, "lon": 126.9634898 },
+    { "lat": 37.5268190, "lon": 126.9635742 },
+    { "lat": 37.5267803, "lon": 126.9636392 },
+    { "lat": 37.5266957, "lon": 126.9635620 },
+    { "lat": 37.5267384, "lon": 126.9634898 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.8"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347567,
+  "bounds": {
+    "minlat": 37.5267444,
+    "minlon": 126.9633996,
+    "maxlat": 37.5268734,
+    "maxlon": 126.9635582
+  },
+  "nodes": [
+    13707217190,
+    13707217191,
+    13707217192,
+    13707217193,
+    13707217190
+  ],
+  "geometry": [
+    { "lat": 37.5268734, "lon": 126.9634738 },
+    { "lat": 37.5268194, "lon": 126.9635582 },
+    { "lat": 37.5267444, "lon": 126.9634850 },
+    { "lat": 37.5267928, "lon": 126.9633996 },
+    { "lat": 37.5268734, "lon": 126.9634738 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "7.18"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347568,
+  "bounds": {
+    "minlat": 37.5267896,
+    "minlon": 126.9633407,
+    "maxlat": 37.5269274,
+    "maxlon": 126.9634657
+  },
+  "nodes": [
+    13707217194,
+    13707217195,
+    13707217196,
+    13707217197,
+    13707217198,
+    13707217199,
+    13707217194
+  ],
+  "geometry": [
+    { "lat": 37.5269274, "lon": 126.9633722 },
+    { "lat": 37.5268774, "lon": 126.9634657 },
+    { "lat": 37.5267896, "lon": 126.9633895 },
+    { "lat": 37.5268153, "lon": 126.9633407 },
+    { "lat": 37.5268685, "lon": 126.9633925 },
+    { "lat": 37.5268984, "lon": 126.9633407 },
+    { "lat": 37.5269274, "lon": 126.9633722 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.13"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347569,
+  "bounds": {
+    "minlat": 37.5268847,
+    "minlon": 126.9633742,
+    "maxlat": 37.5270185,
+    "maxlon": 126.9635460
+  },
+  "nodes": [
+    13707217200,
+    13707217201,
+    13707217202,
+    13707217203,
+    13707217200
+  ],
+  "geometry": [
+    { "lat": 37.5270185, "lon": 126.9634464 },
+    { "lat": 37.5269653, "lon": 126.9635460 },
+    { "lat": 37.5268847, "lon": 126.9634677 },
+    { "lat": 37.5269354, "lon": 126.9633742 },
+    { "lat": 37.5270185, "lon": 126.9634464 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347570,
+  "bounds": {
+    "minlat": 37.5268258,
+    "minlon": 126.9634738,
+    "maxlat": 37.5269612,
+    "maxlon": 126.9636497
+  },
+  "nodes": [
+    13707217204,
+    13707217205,
+    13707217206,
+    13707217207,
+    13707217204
+  ],
+  "geometry": [
+    { "lat": 37.5269612, "lon": 126.9635511 },
+    { "lat": 37.5269064, "lon": 126.9636497 },
+    { "lat": 37.5268258, "lon": 126.9635724 },
+    { "lat": 37.5268814, "lon": 126.9634738 },
+    { "lat": 37.5269612, "lon": 126.9635511 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "4"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347571,
+  "bounds": {
+    "minlat": 37.5266906,
+    "minlon": 126.9637636,
+    "maxlat": 37.5267883,
+    "maxlon": 126.9638664
+  },
+  "nodes": [
+    13707217208,
+    13707217209,
+    13707217210,
+    13707217211,
+    13707217212,
+    13707217213,
+    13707217208
+  ],
+  "geometry": [
+    { "lat": 37.5267883, "lon": 126.9638036 },
+    { "lat": 37.5267497, "lon": 126.9638664 },
+    { "lat": 37.5266906, "lon": 126.9638013 },
+    { "lat": 37.5267147, "lon": 126.9637636 },
+    { "lat": 37.5267624, "lon": 126.9638089 },
+    { "lat": 37.5267736, "lon": 126.9637867 },
+    { "lat": 37.5267883, "lon": 126.9638036 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.4"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347572,
+  "bounds": {
+    "minlat": 37.5267603,
+    "minlon": 126.9637431,
+    "maxlat": 37.5268732,
+    "maxlon": 126.9639018
+  },
+  "nodes": [
+    13707217214,
+    13707217215,
+    13707217216,
+    13707217217,
+    13707217214
+  ],
+  "geometry": [
+    { "lat": 37.5268732, "lon": 126.9637850 },
+    { "lat": 37.5268073, "lon": 126.9639018 },
+    { "lat": 37.5267603, "lon": 126.9638611 },
+    { "lat": 37.5268262, "lon": 126.9637431 },
+    { "lat": 37.5268732, "lon": 126.9637850 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.88"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347573,
+  "bounds": {
+    "minlat": 37.5268143,
+    "minlon": 126.9637885,
+    "maxlat": 37.5269252,
+    "maxlon": 126.9639584
+  },
+  "nodes": [
+    13707217218,
+    13707217219,
+    13707217220,
+    13707217221,
+    13707217218
+  ],
+  "geometry": [
+    { "lat": 37.5269252, "lon": 126.9638336 },
+    { "lat": 37.5268543, "lon": 126.9639584 },
+    { "lat": 37.5268143, "lon": 126.9639124 },
+    { "lat": 37.5268816, "lon": 126.9637885 },
+    { "lat": 37.5269252, "lon": 126.9638336 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.88"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347574,
+  "bounds": {
+    "minlat": 37.5268816,
+    "minlon": 126.9636770,
+    "maxlat": 37.5269848,
+    "maxlon": 126.9638336
+  },
+  "nodes": [
+    13707217222,
+    13707217218,
+    13707217221,
+    13707217223,
+    13707217222
+  ],
+  "geometry": [
+    { "lat": 37.5269848, "lon": 126.9637222 },
+    { "lat": 37.5269252, "lon": 126.9638336 },
+    { "lat": 37.5268816, "lon": 126.9637885 },
+    { "lat": 37.5269413, "lon": 126.9636770 },
+    { "lat": 37.5269848, "lon": 126.9637222 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.88"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347575,
+  "bounds": {
+    "minlat": 37.5269240,
+    "minlon": 126.9635827,
+    "maxlat": 37.5270468,
+    "maxlon": 126.9637375
+  },
+  "nodes": [
+    13707217224,
+    13707217225,
+    13707217226,
+    13707217227,
+    13707217224
+  ],
+  "geometry": [
+    { "lat": 37.5270468, "lon": 126.9636605 },
+    { "lat": 37.5270034, "lon": 126.9637375 },
+    { "lat": 37.5269240, "lon": 126.9636574 },
+    { "lat": 37.5269705, "lon": 126.9635827 },
+    { "lat": 37.5270468, "lon": 126.9636605 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "2.69"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347576,
+  "bounds": {
+    "minlat": 37.5269833,
+    "minlon": 126.9634695,
+    "maxlat": 37.5270767,
+    "maxlon": 126.9636043
+  },
+  "nodes": [
+    13707217228,
+    13707217229,
+    13707217230,
+    13707217231,
+    13707217228
+  ],
+  "geometry": [
+    { "lat": 37.5270767, "lon": 126.9635126 },
+    { "lat": 37.5270309, "lon": 126.9636043 },
+    { "lat": 37.5269833, "lon": 126.9635619 },
+    { "lat": 37.5270321, "lon": 126.9634695 },
+    { "lat": 37.5270767, "lon": 126.9635126 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.27"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347577,
+  "bounds": {
+    "minlat": 37.5270309,
+    "minlon": 126.9635288,
+    "maxlat": 37.5271818,
+    "maxlon": 126.9637129
+  },
+  "nodes": [
+    13707217232,
+    13707217233,
+    13707217234,
+    13707217235,
+    13707217232
+  ],
+  "geometry": [
+    { "lat": 37.5271818, "lon": 126.9636258 },
+    { "lat": 37.5271299, "lon": 126.9637129 },
+    { "lat": 37.5270309, "lon": 126.9636212 },
+    { "lat": 37.5270774, "lon": 126.9635288 },
+    { "lat": 37.5271818, "lon": 126.9636258 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "12.5"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347578,
+  "bounds": {
+    "minlat": 37.5269118,
+    "minlon": 126.9636921,
+    "maxlat": 37.5271213,
+    "maxlon": 126.9639786
+  },
+  "nodes": [
+    13707217236,
+    13707217237,
+    13707217238,
+    13707217239,
+    13707217240,
+    13707217241,
+    13707217236
+  ],
+  "geometry": [
+    { "lat": 37.5271213, "lon": 126.9637568 },
+    { "lat": 37.5269955, "lon": 126.9639786 },
+    { "lat": 37.5269118, "lon": 126.9639054 },
+    { "lat": 37.5269851, "lon": 126.9637784 },
+    { "lat": 37.5269979, "lon": 126.9637891 },
+    { "lat": 37.5270511, "lon": 126.9636921 },
+    { "lat": 37.5271213, "lon": 126.9637568 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "19.5"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347579,
+  "bounds": {
+    "minlat": 37.5268672,
+    "minlon": 126.9639162,
+    "maxlat": 37.5269851,
+    "maxlon": 126.9640541
+  },
+  "nodes": [
+    13707217242,
+    13707217243,
+    13707217244,
+    13707217245,
+    13707217242
+  ],
+  "geometry": [
+    { "lat": 37.5269851, "lon": 126.9639771 },
+    { "lat": 37.5269405, "lon": 126.9640541 },
+    { "lat": 37.5268672, "lon": 126.9639917 },
+    { "lat": 37.5269130, "lon": 126.9639162 },
+    { "lat": 37.5269851, "lon": 126.9639771 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "10.67"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347586,
+  "bounds": {
+    "minlat": 37.5262936,
+    "minlon": 126.9636162,
+    "maxlat": 37.5264200,
+    "maxlon": 126.9637680
+  },
+  "nodes": [
+    13707217269,
+    13707217270,
+    13707217271,
+    13707217272,
+    13707217269
+  ],
+  "geometry": [
+    { "lat": 37.5263311, "lon": 126.9636162 },
+    { "lat": 37.5262936, "lon": 126.9636857 },
+    { "lat": 37.5263792, "lon": 126.9637680 },
+    { "lat": 37.5264200, "lon": 126.9636898 },
+    { "lat": 37.5263311, "lon": 126.9636162 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "3.96"
+  }
+},
+{
+  "type": "way",
+  "id": 1496347587,
+  "bounds": {
+    "minlat": 37.5263246,
+    "minlon": 126.9637610,
+    "maxlat": 37.5264857,
+    "maxlon": 126.9639530
+  },
+  "nodes": [
+    13707217273,
+    13707217274,
+    13707217275,
+    13707217276,
+    13707217277,
+    13707217278,
+    13707217279,
+    13707217280,
+    13707217273
+  ],
+  "geometry": [
+    { "lat": 37.5264857, "lon": 126.9637966 },
+    { "lat": 37.5264047, "lon": 126.9639396 },
+    { "lat": 37.5263686, "lon": 126.9639098 },
+    { "lat": 37.5263394, "lon": 126.9639530 },
+    { "lat": 37.5263246, "lon": 126.9639414 },
+    { "lat": 37.5263963, "lon": 126.9638124 },
+    { "lat": 37.5264098, "lon": 126.9638205 },
+    { "lat": 37.5264450, "lon": 126.9637610 },
+    { "lat": 37.5264857, "lon": 126.9637966 }
+  ],
+  "tags": {
+    "building": "yes",
+    "height": "13.44"
+  }
+}
+
+  ]
+}
