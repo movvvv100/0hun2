@@ -55,6 +55,7 @@ struct AgentReply: Decodable {
         var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
         /// 앱 목록에서 쓰는 번호
         var placeID: String { "server-\(id)" }
+        var memoryPlace: MemoryPlace { .server(id: id, name: name, address: address) }
     }
     struct Course: Decodable {
         let stops: [Pick]
@@ -152,6 +153,7 @@ struct Going: Equatable {
     /// 코스에서 남은 장소. 들를 순서대로
     var rest: [AgentReply.Pick] = []
     var startedAt = Date()
+    let visitID = UUID()
 
     var next: AgentReply.Pick? { rest.first }
 }
@@ -619,6 +621,9 @@ enum MapLinks {
 /// 결과 맨 위에 놓는 추천. 고른 곳과 이유, 바뀐 점, 가기로 한 곳을 보여 준다.
 struct AgentPicksView: View {
     @ObservedObject var agent: AgentStore
+    @ObservedObject var memory: VisitMemoryStore
+    @State private var pendingVisit: Going?
+    @State private var confirmVisit = false
     let onEvent: (SituationEvent, String?) -> Void
     let onSay: (String) -> Void
     let onMove: (AgentReply.Elsewhere) -> Void
@@ -647,6 +652,14 @@ struct AgentPicksView: View {
             }
         }
         .animation(nil, value: agent.isAsking)          // 글자가 겹쳐 보이지 않게 바로 바꾼다
+        .confirmationDialog("다녀온 곳을 기록할까요?", isPresented: $confirmVisit, titleVisibility: .visible, presenting: pendingVisit) { target in
+            Button("다녀왔어요 · 좋았어요") { recordVisit(target, feedback: .good) }
+            Button("다녀왔어요 · 아쉬웠어요") { recordVisit(target, feedback: .notGood) }
+            Button("다녀왔어요 · 평가 없이") { recordVisit(target, feedback: .unrated) }
+            Button("취소", role: .cancel) {}
+        } message: { target in
+            Text("\(target.pick.name) · 실제 방문 후 직접 남겨 주세요.")
+        }
     }
 
     // MARK: - 추천
@@ -805,7 +818,9 @@ struct AgentPicksView: View {
                             Text(stop.name).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
                             clock(arrival(at: index, in: course))
+                            MemoryBookmark(store: memory, place: stop.memoryPlace)
                         }
+                        MemoryHint(store: memory, id: stop.placeID)
                         Text(stop.reason).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                         facts(stop)
                         links(stop, canSkip: true)
@@ -876,6 +891,7 @@ struct AgentPicksView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     if showsLabel { Text(pick.label).font(.system(size: 11, weight: .bold)).foregroundStyle(.teal) }
                     Text(pick.name).font(.system(size: 16, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    MemoryHint(store: memory, id: pick.placeID)
                     Text(pick.reason).font(.system(size: 13)).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
                     if pick.open == true {
                         Text(pick.hoursToday.map { "영업시간표 · \($0)" } ?? "영업시간표 기준 영업")
@@ -892,6 +908,7 @@ struct AgentPicksView: View {
                     links(pick)
                 }
                 Spacer(minLength: 0)
+                MemoryBookmark(store: memory, place: pick.memoryPlace)
             }
             if let stay = pick.stayMinutes, let budget = agent.reply?.intent.maxMinutes,
                let trip = Journey(legs: [(pick.walkMinutes, stay)], back: pick.backMinutes,
@@ -922,11 +939,23 @@ struct AgentPicksView: View {
 
     // MARK: - 가는 중
 
+    private func recordVisit(_ target: Going, feedback: VisitFeedback) {
+        // 화면에서 다른 장소로 바뀌거나 이미 기록한 방문이면 이전 선택을 적용하지 않는다.
+        guard agent.going?.visitID == target.visitID else { return }
+        let purpose = agent.reply.flatMap { VisitKind(rawValue: $0.intent.kind) }?.title ?? "장소 방문"
+        memory.record(id: target.visitID, place: target.pick.memoryPlace, purpose: purpose, feedback: feedback)
+    }
+
     private func goingCard(_ going: Going) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(going.pick.name).font(.system(size: 18, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
-                Text("걸어서 약 \(agent.routeMinutes ?? going.pick.walkMinutes)분").font(.system(size: 13)).foregroundStyle(muted)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(going.pick.name).font(.system(size: 18, weight: .bold)).foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
+                    Text("걸어서 약 \(agent.routeMinutes ?? going.pick.walkMinutes)분").font(.system(size: 13)).foregroundStyle(muted)
+                    MemoryHint(store: memory, id: going.pick.placeID)
+                }
+                Spacer(minLength: 0)
+                MemoryBookmark(store: memory, place: going.pick.memoryPlace)
             }
             if let leaveBy = going.leaveBy {
                 TimelineView(.periodic(from: .now, by: 20)) { context in
@@ -947,6 +976,15 @@ struct AgentPicksView: View {
                 button("길찾기", isMain: going.next == nil) { if let url = MapLinks.walking(to: going.pick.coordinate) { openURL(url) } }
                 button("영업 확인") { if let url = MapLinks.info(name: going.pick.name, address: going.pick.address) { openURL(url) } }
                 ShareLink(item: message(going)) { buttonLabel("보내기", isMain: false) }.buttonStyle(.plain)
+            }
+            if memory.data.hasVisit(going.visitID) {
+                Label("방문 기록을 남겼어요", systemImage: "checkmark.circle.fill")
+                    .font(.subheadline).foregroundStyle(.mint)
+            } else {
+                button("다녀왔어요 · 방문 기록") {
+                    pendingVisit = going
+                    confirmVisit = true
+                }.accessibilityIdentifier("memory.confirmVisit")
             }
             Button("그만하기") { agent.stopGoing() }.font(.system(size: 13)).foregroundStyle(muted).frame(minHeight: 32)
         }

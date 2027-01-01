@@ -629,6 +629,7 @@ private enum WalkingRoute {
 
 struct TimeMapView: View {
     let input: TimeMapInput
+    @ObservedObject var memory: VisitMemoryStore
     let apply: (Int) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -641,6 +642,7 @@ struct TimeMapView: View {
     @State private var adjusted = false
     @State private var editingTime = false
     @State private var showingDecision = false
+    @State private var showingMemoryMatches = false
     @State private var showingLegend = false
     @State private var requested: VisitWindow?
     @State private var advice: MapAdvice?
@@ -651,8 +653,10 @@ struct TimeMapView: View {
     @State private var selectedID: String?
     @State private var camera: MapCameraPosition
 
-    init(input: TimeMapInput, apply: @escaping (Int) -> Void) {
+    init(input: TimeMapInput, memory: VisitMemoryStore, openMemory: Bool = false, apply: @escaping (Int) -> Void) {
         self.input = input
+        self.memory = memory
+        _showingMemoryMatches = State(initialValue: openMemory)
         self.apply = apply
         _window = State(initialValue: VisitWindow(minutes: input.initial, minimum: input.initialStay, walkLimit: input.fixedWalk, roundWalk: input.roundWalk))
         _deadline = State(initialValue: input.reference.addingTimeInterval(Double(input.initial) * 60))
@@ -897,6 +901,7 @@ struct TimeMapView: View {
                 DecisionDetails(data: data, window: window, selected: choice?.id, advice: advice,
                                 stale: failed, select: select)
             }
+            memoryMatches(places, data: data)
             if let p = choice, let index = places.firstIndex(where: { $0.id == p.id }) {
                 detail(p, index: index, places: places, buffer: data.buffer)
             } else {
@@ -1150,14 +1155,63 @@ struct TimeMapView: View {
         retry += 1
     }
 
+    /// 오늘의 시간·목적·도보·마감 필터를 통과한 전체 후보에서만 내 장소를 찾아 보여준다.
+    @ViewBuilder
+    private func memoryMatches(_ places: [TimeMapData.Place], data: TimeMapData) -> some View {
+        let remembered = memory.data.revisitIDs
+        if !remembered.isEmpty {
+            let matching = places.filter { remembered.contains("server-\($0.id)") }
+            VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    showingMemoryMatches.toggle()
+                } label: {
+                    HStack {
+                        Label("내 장소 다시 찾기", systemImage: "bookmark")
+                            .font(.subheadline.bold()).foregroundStyle(TimeTheme.accent)
+                        Spacer()
+                        Text("\(matching.count)곳").font(.subheadline.bold()).monospacedDigit()
+                        Image(systemName: showingMemoryMatches ? "chevron.up" : "chevron.down")
+                    }.frame(minHeight: 44)
+                }.buttonStyle(.plain).accessibilityIdentifier("timeMap.memoryMatches")
+                Text(failed ? "이전 조회 자료 기준이에요." : data.partial ? "일부 조회 자료 중 현재 시간 조건에 맞는 내 장소예요." : "현재 시간 조건을 통과한 저장 장소·최근에 좋았던 방문이에요.")
+                    .font(.caption).foregroundStyle(TimeTheme.muted)
+                if showingMemoryMatches {
+                    if matching.isEmpty {
+                        Text("일치하는 장소가 없어요. 반경·시간·영업조건 밖이거나 이번 목록에 없는 곳일 수 있어요.")
+                            .font(.caption).foregroundStyle(TimeTheme.muted)
+                    }
+                    ForEach(matching) { p in
+                        Button {
+                            select(p)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(p.name).font(.subheadline.bold())
+                                    MemoryHint(store: memory, id: "server-\(p.id)")
+                                    Text(p.hoursKnown ? "영업시간표 있음" : "영업시간 미확인").font(.caption).foregroundStyle(p.hoursKnown ? TimeTheme.muted : TimeTheme.amber)
+                                }
+                                Spacer()
+                                Text("최대 \(p.stay(limit, buffer: data.buffer))분").font(.caption.bold()).monospacedDigit()
+                                Image(systemName: "chevron.right").font(.caption)
+                            }.frame(minHeight: 48).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+                if !matching.isEmpty { Text("추천 순위는 그대로예요. 누르면 지도에서 해당 후보를 확인할 수 있어요.").font(.caption).foregroundStyle(TimeTheme.muted) }
+            }.timePanel()
+        }
+    }
+
     private func detail(_ p: TimeMapData.Place, index: Int, places: [TimeMapData.Place], buffer: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("선택한 장소 · \(index + 1) / \(places.count)").font(.caption.weight(.medium)).foregroundStyle(TimeTheme.muted)
                     Text(p.name).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    MemoryHint(store: memory, id: "server-\(p.id)")
                 }
                 Spacer()
+                MemoryBookmark(store: memory, place: .server(id: p.id, name: p.name, address: p.address))
                 ForEach([-1, 1], id: \.self) { offset in
                     Button {
                         let other = places[(index + offset + places.count) % places.count]

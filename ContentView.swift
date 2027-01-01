@@ -27,6 +27,8 @@ struct ContentView: View {
     @StateObject private var origin = OriginStore()
     @StateObject private var finder = PlaceFinder()
     @StateObject private var agent = AgentStore()
+    @StateObject private var memory = VisitMemoryStore()
+    @State private var showMemory = false
     @State private var intent = VisitIntent()
     @State private var skippedIDs: [String] = []
     @State private var showEngineDemo = false
@@ -107,6 +109,12 @@ struct ContentView: View {
             if UserDefaults.standard.bool(forKey: "demo") { Task { await playDemo() } }
             #endif
         }
+        .sheet(isPresented: $showMemory) {
+            VisitMemoryView(store: memory, context: "\(origin.name) · \(showResults ? radius : 1000)m · \(intent.summary)",
+                            findNow: memoryTimeMap,
+                            applyTime: { value in intent.minMinutes = nil; intent.maxMinutes = value },
+                            canFindNow: agent.going == nil && !agent.isAsking && !isSearching && ServerConfig.base != nil)
+        }
         .sheet(isPresented: $showEngineDemo) {
             PlanResultView(store: plan, originName: origin.name, originCoordinate: origin.coordinate, onClose: { showEngineDemo = false })
                 .preferredColorScheme(.dark)
@@ -139,6 +147,13 @@ struct ContentView: View {
                 .presentationDragIndicator(.visible)
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.88), value: showResults)
+    }
+
+    /// 기록의 모든 ID는 기기에 남긴다. 기존 시간 지도와 똑같은 현재 조건만 서버에 보낸다.
+    private func memoryTimeMap() -> TimeMapInput? {
+        guard agent.going == nil, !agent.isAsking, !isSearching else { return nil }
+        return agent.timeMapInput(origin: origin.coordinate, name: origin.name, intent: intent,
+                                  radius: showResults ? radius : 1000, skipped: skippedIDs)
     }
 
     private var mapLayer: some View {
@@ -236,6 +251,12 @@ struct ContentView: View {
                     Text("반경 \(radius)m / 1km").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                 }
             }
+            Button { showMemory = true } label: {
+                Image(systemName: "bookmark")
+                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(.teal)
+                    .frame(width: 40, height: 40).background(.white.opacity(0.08), in: Circle())
+            }.buttonStyle(.plain).accessibilityLabel("내 장소와 방문 기록")
+                .accessibilityIdentifier("home.visitMemory")
             Button { showPrompt = true } label: {
                 Image(systemName: "bubble.left.and.bubble.right.fill").font(.system(size: 15, weight: .semibold)).foregroundStyle(.teal).frame(width: 40, height: 40).background(.white.opacity(0.08), in: Circle())
             }.accessibilityLabel("방문 목적이나 원하는 장소 입력")
@@ -688,6 +709,7 @@ struct ContentView: View {
             radius: $radius,
             skippedIDs: $skippedIDs,
             agent: agent,
+            memory: memory,
             speech: speech,
             onEvent: { event, target in ask(AgentStore.Question(event: event, target: target, isFollowUp: true)) },
             onSay: { text in

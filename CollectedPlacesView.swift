@@ -7,6 +7,7 @@ struct CollectedPlacesView: View {
     @Binding var radius: Int
     @Binding var skippedIDs: [String]
     @ObservedObject var agent: AgentStore
+    @ObservedObject var memory: VisitMemoryStore
     let speech: SpeechInputModel
     let onEvent: (SituationEvent, String?) -> Void
     let onSay: (String) -> Void
@@ -54,7 +55,7 @@ struct CollectedPlacesView: View {
             ScrollViewReader { scroller in
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {          // 목록이 짧다. Lazy로 하면 위로 돌아갈 때 줄이 비어 보이기도 한다
-                    AgentPicksView(agent: agent, onEvent: onEvent, onSay: onSay, onMove: onMove, origin: originCoordinate, originName: originName).id("top")
+                    AgentPicksView(agent: agent, memory: memory, onEvent: onEvent, onSay: onSay, onMove: onMove, origin: originCoordinate, originName: originName).id("top")
                     situationSection
                     if isLoading {
                         HStack(spacing: 10) {
@@ -110,7 +111,7 @@ struct CollectedPlacesView: View {
         }
         #endif
         .fullScreenCover(item: $timeMap) { input in
-            TimeMapView(input: input) { value in
+            TimeMapView(input: input, memory: memory) { value in
                 intent.minMinutes = nil
                 intent.maxMinutes = value
             }
@@ -177,8 +178,10 @@ struct CollectedPlacesView: View {
                     if intent.hasTimeLimit { Text(stayText(place)).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.white.opacity(0.9)) }
                     if place.isOpen == false { Text("지금은 닫혀 있다고 나와요").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange) } else if place.isLikelyClosed { Text("이 시간엔 닫는 곳이 많아요").font(.system(size: 12, weight: .semibold)).foregroundStyle(.orange) }
                     if let address = place.address { Text(address).font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.5)).lineLimit(1) }
+                    MemoryHint(store: memory, id: place.id)
                 }
                 Spacer(minLength: 0)
+                MemoryBookmark(store: memory, place: MemoryPlace(id: place.id, name: place.name, address: place.address))
             }
             HStack(spacing: 8) {
                 smallButton("길찾기", symbol: "figure.walk") { if let url = MapLinks.walking(to: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)) { openURL(url) } }
