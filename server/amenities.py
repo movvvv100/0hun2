@@ -7,6 +7,8 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import quality
+
 DATA = Path(__file__).parent / "data" / "cafe_amenities.csv"
 MAX_AGE = 90
 LABELS = {"outlet": "콘센트", "wifi": "와이파이"}
@@ -28,7 +30,10 @@ def facts(place, day):
     row = registry().get(place.get("id"))
     if not row or place.get("kind") != "cafe":
         return {}
-    if any(place.get(k) != row[k] for k in ("name", "address")):
+    # The warm cache stores the original provider name, and curate tidies it.
+    def name(value):
+        return quality.tidy_name(quality.tidy_name(value or ""))
+    if place.get("address") != row["address"] or name(place.get("name")) != name(row["name"]):
         return {}
     try:
         age = (day - date.fromisoformat(row["checked"])).days
