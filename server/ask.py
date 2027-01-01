@@ -16,6 +16,7 @@ import traceback
 from datetime import datetime, timedelta
 
 import agent
+import amenities
 import areas
 import course
 import events
@@ -858,7 +859,10 @@ def _answered(reply, r, places, at, c, now, sky, home):
         rough = {"sky": "비"}
         say = f"‘{name}’{josa(name, '은', '는')} {'바깥이에요' if quality.is_wet(p, rough) else '업종으로 보면 실내예요'}."
     elif topic == "unknown":
-        say = f"그건 {unknown}"
+        wanted = amenities.requested(r["text"])
+        verified = amenities.description(p, wanted) if wanted else None
+        missing = [name for name in wanted if name not in p.get("amenities", [])]
+        say = (f"‘{name}’: {verified}" + (f" {'·'.join(missing)}는 {unknown}" if missing else "")) if verified else f"그건 {unknown}"
     elif topic == "walk":
         say = f"{'지금 계신 곳에서' if r.get('here') else '출발점에서'} ‘{name}’까지 걸어서 {p['walk_minutes']}분쯤 걸려요."
     elif topic == "stay":
@@ -954,9 +958,17 @@ def _only_similar(r, c, picks):
 
 def _reply(status, code, by, c, picks, trace, r, sky=None, raining=False, understood=True, course=None, note=None):
     note = note or (_only_similar(r, c, picks or []) if picks and not course else None)
+    wanted = amenities.requested(r.get("text", ""))
+    details = [name for pattern, name in rules.DETAILS if re.search(pattern, r.get("text", ""), re.I)]
+    if not note and wanted and set(details) <= set(amenities.LABELS.values()) and r.get("say") == rules.unknown_details(r.get("text", "")) and any(set(wanted) & set(p.get("amenities", [])) for p in list(picks or []) + (course["stops"] if course else [])):
+        note = "편의시설은 일부 지점만 공식 확인했어요. 카드에 안내가 없는 곳은 미확인이에요."
     def short(p):
         keys = KEEP + SCHEDULE_FIELDS if p.get("open") is True and p.get("hours_source") else KEEP
-        return {**{k: p.get(k) for k in keys}, "until": events.until_text(p)}
+        result = {**{k: p.get(k) for k in keys}, "until": events.until_text(p)}
+        if detail := amenities.description(p):
+            result.update({k: p[k] for k in ("amenities", "amenities_checked", "amenities_source")})
+            result["reason"] = f"{result.get('reason') or ''} {detail}".strip()
+        return result
 
     stops = []
     if course:
