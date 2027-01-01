@@ -19,7 +19,7 @@ class WalkRehearsal(unittest.TestCase):
         self.assertIn('RehearsalRoute(outbound: out.polyline, inbound: back.polyline)', source)
         self.assertIn('if let preview { openRehearsal(pair, preview) }', source)
         self.assertIn('WalkRehearsalView(session: session, chooseAlternative: chooseAlternative)', source)
-        self.assertIn('VisitAssessment(place: session.place', stage)
+        self.assertIn('VisitAssessment(place: activePreview.place', stage)
         self.assertIn('실제 경로 · 가상 무대', stage)
         self.assertIn('WalkRehearsal.swift', project)
         self.assertIn('outwardMarkers = a.markers()', stage)
@@ -46,6 +46,14 @@ class WalkRehearsal(unittest.TestCase):
         self.assertIn('accessibilityIdentifier("rehearsal.lighting")', stage)
         self.assertIn('session.alternativeRoutes[option.id]', stage)
         self.assertIn('영업·층·출입 가능 미확인', stage)
+        self.assertIn('session.confirmedPairs[id], let route = session.alternativeRoutes[id]', stage)
+        self.assertIn('.id(activePreview.place.id)', stage)
+        self.assertIn('switchPreview(option.id)', stage)
+        self.assertIn('accessibilityIdentifier("rehearsal.routeSwitch")', stage)
+        self.assertIn('accessibilityIdentifier("rehearsal.lookControls")', stage)
+        self.assertIn('가상 건물 모형', stage)
+        self.assertIn('가상 골목 배경', stage)
+        self.assertIn('가상 건물은 실제 도로·건물·횡단보도·장애물·혼잡도를 재현하지 않아요.', stage)
 
     @unittest.skipUnless(shutil.which("swift"), "Swift required")
     def test_progress_follows_distance_not_vertex_count(self):
@@ -164,6 +172,37 @@ precondition(RehearsalLandmark.select(coLocated, on: remotePath).isEmpty)
 let backPath = RehearsalPath(Array(corridorPath.points.reversed()))!
 let backRefs = RehearsalLandmark.select(coLocated, on: backPath)
 precondition(backRefs.map(\.name) == Array(selected.map(\.name).reversed()))
+let north = RehearsalPoint(x: 0, z: -1)
+let rightLook = RehearsalLook().adjusted(horizontal: 90, vertical: 100)
+let east = rightLook.direction(for: north)
+precondition(abs(east.x - 1) < 0.0001 && abs(east.z) < 0.0001)
+precondition(rightLook.pitch == 25 && rightLook.slope > 0)
+precondition(rightLook.adjusted(horizontal: 180, vertical: -100) == RehearsalLook(yaw: -90, pitch: -25))
+precondition(rightLook.adjusted(horizontal: .nan, vertical: .infinity) == rightLook)
+precondition(RehearsalLook().adjusted(horizontal: 360) == RehearsalLook())
+precondition(abs(corridorPath.stepped(from: 0.5, meters: 10) - 7.0 / 12) < 0.00001)
+precondition(corridorPath.stepped(from: 0.99, meters: 10) == 1)
+precondition(corridorPath.stepped(from: 0.01, meters: -10) == 0)
+precondition(corridorPath.stepped(from: 0.5, meters: .nan) == 0.5)
+precondition(corridorPath.stepped(from: .nan, meters: 0) == 0)
+let refs = selected.map(\.point)
+let blocks = RehearsalBackdrop.blocks(on: corridorPath, references: refs)
+precondition(!blocks.isEmpty && blocks.count <= 36)
+precondition(blocks.map(\.center) == RehearsalBackdrop.blocks(on: corridorPath, references: refs).map(\.center))
+func checkBackdrop(_ path: RehearsalPath, refs: [RehearsalPoint], blocks: [RehearsalBackdrop.Block]) {
+    precondition(blocks.count <= 36)
+    for (i, block) in blocks.enumerated() {
+        precondition(RehearsalLandmark.nearest(block.center, on: path)!.offset >= block.radius + 3.4)
+        precondition(refs.allSatisfy { $0.distance(to: block.center) >= block.radius + 3 })
+        precondition(blocks.prefix(i).allSatisfy { $0.center.distance(to: block.center) >= $0.radius + block.radius + 1.5 })
+    }
+}
+checkBackdrop(corridorPath, refs: refs, blocks: blocks)
+let hairpin = RehearsalPath([.init(x: 0, z: 0), .init(x: 120, z: 0), .init(x: 120, z: 8), .init(x: 0, z: 8)])!
+checkBackdrop(hairpin, refs: refs, blocks: RehearsalBackdrop.blocks(on: hairpin, references: refs))
+precondition(RehearsalBackdrop.blocks(on: corridorPath, references: refs, limit: 1).count == 1)
+precondition(RehearsalBackdrop.blocks(on: corridorPath, references: refs, limit: 0).isEmpty)
+precondition(RehearsalBackdrop.blocks(on: RehearsalPath([a,b])!, references: []).isEmpty)
 """
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "RehearsalCheck.swift"
