@@ -136,6 +136,8 @@ class WalkRehearsal(unittest.TestCase):
             'RehearsalFacade.panels(ring: ring, height: building.height)',
             'styledMass(building, shape: form)', 'if building.outlineOnly { continue }',
             'RehearsalOverviewFrame', 'camera = value', 'rehearsal.enterWalk',
+            'bounds.fittedDistance(azimuth: azimuth, elevation: elevation, aspect: viewportAspect)',
+            'up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1)',
             'drawAvatar()', 'walkCycle.advance(elapsed: elapsed',
             'scenarioHalo.isHidden = !scenarioActive', '가상 상황 · ',
             'localFrame.convert($0, from: other.localFrame)', 'SharedRouteComparison',
@@ -395,7 +397,14 @@ precondition(sharedA.convert(.init(x: 4, z: 2), from: sharedB) == RehearsalPoint
 precondition(sharedA.convert(.init(x: 1, z: 1), from: .init(originX: 0, originZ: 0, scale: 0)) == nil)
 let districtFrame = RehearsalOverviewFrame(points: facadeRing, buildingHeight: 30)
 precondition(districtFrame.center == .init(x: 6, z: 4) && districtFrame.height == 30)
-precondition(districtFrame.distance >= districtFrame.radius * 3.4)
+precondition(districtFrame.distance >= 48 && districtFrame.distance.isFinite)
+let longDistrict = RehearsalOverviewFrame(points: [.init(x: -400, z: -35), .init(x: 400, z: 35)], buildingHeight: 45)
+let narrow = longDistrict.fittedDistance(azimuth: .pi / 4, elevation: 51 * .pi / 180, aspect: 0.60)
+let regular = longDistrict.fittedDistance(azimuth: .pi / 4, elevation: 51 * .pi / 180, aspect: 0.85)
+let wide = longDistrict.fittedDistance(azimuth: .pi / 4, elevation: 51 * .pi / 180, aspect: 1.5)
+precondition(narrow > regular && regular >= wide)
+precondition(regular < longDistrict.radius * 3.45)
+precondition(longDistrict.fittedDistance(azimuth: .pi / 4, elevation: 51 * .pi / 180, aspect: .nan).isFinite)
 precondition(RehearsalOverviewFrame(points: [], buildingHeight: .nan).distance.isFinite)
 var cycle = RehearsalWalkCycle()
 let cycleFrame = cycle.advance(elapsed: 0.033, walking: true)

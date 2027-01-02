@@ -693,7 +693,10 @@ struct RehearsalAlignedPaths: Equatable {
 /// Fit the selected real route corridor, not a fabricated whole city.
 struct RehearsalOverviewFrame: Equatable {
     let center: RehearsalPoint
-    let height, distance, radius: Double
+    let height, radius, halfWidth, halfDepth: Double
+    static let fieldOfView = 54.0
+    var distance: Double { fittedDistance(azimuth: .pi / 4, elevation: 51 * .pi / 180, aspect: 0.85) }
+
     init(points: [RehearsalPoint], buildingHeight: Double) {
         let valid = points.filter { $0.x.isFinite && $0.z.isFinite }
         let x0 = valid.map(\.x).min() ?? 0, x1 = valid.map(\.x).max() ?? 0
@@ -703,8 +706,30 @@ struct RehearsalOverviewFrame: Equatable {
         let r = max(12, hypot(x1 - x0, z1 - z0) / 2 + h * 0.5)
         height = h
         radius = r
-        // Conservative perspective framing in portrait, including building heights.
-        distance = max(48, r * 3.45)
+        halfWidth = (x1 - x0) / 2
+        halfDepth = (z1 - z0) / 2
+    }
+
+    /// Project the eight corners of the actual route/building envelope onto an upright camera.
+    /// Fit the tighter of the horizontal and vertical viewport angles, with room for labels.
+    func fittedDistance(azimuth: Double, elevation: Double, aspect: Double) -> Double {
+        let ratio = aspect.isFinite && aspect > 0 ? min(4, max(0.35, aspect)) : 0.85
+        let tanV = tan(Self.fieldOfView * .pi / 360) * 0.80
+        let tanH = tanV * ratio
+        let ca = cos(azimuth), sa = sin(azimuth), ce = cos(elevation), se = sin(elevation)
+        let targetHeight = height * 0.28
+        var distance = 48.0
+        for x in [-halfWidth, halfWidth] {
+            for z in [-halfDepth, halfDepth] {
+                for y in [-targetHeight, height - targetHeight] {
+                    let depth = x * ca * ce + y * se + z * sa * ce
+                    let horizontal = abs(-x * sa + z * ca)
+                    let vertical = abs(-x * ca * se + y * ce - z * sa * se)
+                    distance = max(distance, depth + max(horizontal / tanH, vertical / tanV))
+                }
+            }
+        }
+        return distance
     }
 }
 
@@ -997,7 +1022,9 @@ struct RehearsalRoute {
         outwardGeometry = aGeometry
         returnGeometry = bGeometry
         func overview(_ path: RehearsalPath, _ data: RehearsalStreetGeometry) -> RehearsalOverviewFrame {
-            let points = path.points + data.buildings.flatMap(\.ring) + data.lines.flatMap(\.points)
+            // Reference streets can extend far beyond the selected route. Do not let their
+            // distant endpoints shrink the route and its nearby buildings into a tiny island.
+            let points = path.points + data.buildings.flatMap(\.ring)
             return .init(points: points, buildingHeight: data.buildings.map(\.height).max() ?? 0)
         }
         outwardOverview = overview(a, aGeometry)
@@ -2344,7 +2371,8 @@ private struct RehearsalScene: UIViewRepresentable {
                                    showBackdrop: showBackdrop, look: look, playing: playing,
                                    guided: guided, guideFraction: guideFraction, quality: quality,
                                    reduceMotion: reduceMotion, comparison: comparison, scenarioActive: scenarioActive,
-                                   scenarioKind: scenarioKind)
+                                   scenarioKind: scenarioKind,
+                                   viewportAspect: view.bounds.height > 0 ? Double(view.bounds.width / view.bounds.height) : 0.85)
     }
 
     final class Stage {
@@ -2396,6 +2424,7 @@ private struct RehearsalScene: UIViewRepresentable {
             let comparisonKey: String?
             let scenarioActive: Bool
             let scenarioKind: RehearsalScenario?
+            let viewportAspect: Double
         }
         private var lastFrame: FrameState?
         private var lastUpdateTime: Double?
@@ -2836,11 +2865,12 @@ private struct RehearsalScene: UIViewRepresentable {
                     lighting: RehearsalLighting, showLandmarks: Bool, showBackdrop: Bool, look: RehearsalLook, playing: Bool,
                     guided: Bool = false, guideFraction: Double? = nil, quality: RehearsalQuality = .detailed,
                     reduceMotion: Bool = false, comparison: RehearsalAlignedPaths? = nil, scenarioActive: Bool = false,
-                    scenarioKind: RehearsalScenario? = nil) {
+                    scenarioKind: RehearsalScenario? = nil, viewportAspect: Double = 0.85) {
             let frame = FrameState(leg: leg, progress: progress, mode: mode, lighting: lighting,
                                    showLandmarks: showLandmarks, showBackdrop: showBackdrop, look: look, playing: playing,
                                    guided: guided, guideFraction: guideFraction, quality: quality, reduceMotion: reduceMotion,
-                                   comparisonKey: comparison?.id, scenarioActive: scenarioActive, scenarioKind: scenarioKind)
+                                   comparisonKey: comparison?.id, scenarioActive: scenarioActive, scenarioKind: scenarioKind,
+                                   viewportAspect: viewportAspect)
             guard lastFrame != frame else { return }
             let previous = lastFrame
             let now = ProcessInfo.processInfo.systemUptime
@@ -2919,10 +2949,11 @@ private struct RehearsalScene: UIViewRepresentable {
                 let elevation = min(70, max(36, 51 + look.pitch * 0.65)) * Double.pi / 180
                 target = bounds.center
                 targetHeight = bounds.height * 0.28
-                let horizontal = bounds.distance * cos(elevation)
+                let distance = bounds.fittedDistance(azimuth: azimuth, elevation: elevation, aspect: viewportAspect)
+                let horizontal = distance * cos(elevation)
                 eye = .init(x: target.x + cos(azimuth) * horizontal, z: target.z + sin(azimuth) * horizontal)
-                height = targetHeight + bounds.distance * sin(elevation)
-                far = bounds.distance + bounds.radius * 3 + 150
+                height = targetHeight + distance * sin(elevation)
+                far = distance + bounds.radius * 3 + 150
             }
             // Keep a safe far plane during the travel from the distant overview to street level.
             let maxRadius = max(route.outwardOverview.radius, route.returnOverview.radius)
@@ -2933,9 +2964,13 @@ private struct RehearsalScene: UIViewRepresentable {
             SCNTransaction.animationDuration = transition ? 0.44 : 0
             scene.fogStartDistance = overview ? CGFloat(far * 0.75) : 45
             scene.fogEndDistance = overview ? CGFloat(far) : 130
-            camera.camera?.fieldOfView = overview ? 54 : mode == .wide ? 62 : 68
+            camera.camera?.projectionDirection = .vertical
+            camera.camera?.fieldOfView = overview ? CGFloat(RehearsalOverviewFrame.fieldOfView) : mode == .wide ? 62 : 68
             camera.position = SCNVector3(Float(eye.x), Float(height), Float(eye.z))
-            camera.look(at: SCNVector3(Float(target.x), Float(targetHeight), Float(target.z)))
+            // Explicit world-up prevents the camera from inheriting roll from the overview
+            // orientation when transitioning to a pedestrian viewpoint or changing direction.
+            camera.look(at: SCNVector3(Float(target.x), Float(targetHeight), Float(target.z)),
+                        up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
             SCNTransaction.commit()
             if showBackdrop {
                 for i in volumes.indices where volumes[i].leg == leg {
