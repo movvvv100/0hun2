@@ -1646,10 +1646,10 @@ private struct TripEvidence: View {
                 }
             } label: {
                 HStack {
-                    Image(systemName: "figure.walk.motion").font(.title3)
+                    Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.title3)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(checking && wantsRehearsal ? "동선 확인 중…" : "미리 걷기").font(.subheadline.bold())
-                        Text("3D 동선 · 지연 리허설").font(.caption)
+                        Text(checking && wantsRehearsal ? "동선 확인 중…" : "입체 동선").font(.subheadline.bold())
+                        Text("왕복 · 시간 · 대안 비교").font(.caption)
                     }
                     Spacer()
                     if checking && wantsRehearsal { ProgressView() }
@@ -1695,7 +1695,9 @@ private struct TripEvidence: View {
             if checking { await verifyRoutes() }
         }
         .fullScreenCover(item: $rehearsalSession) { session in
-            WalkRehearsalView(session: session, chooseAlternative: chooseAlternative)
+            RouteDioramaView(session: session, confirmAlternative: { candidate in
+                try await WalkingRoute.pair(candidate, from: start, to: home)
+            }, chooseAlternative: chooseAlternative)
         }
         .onAppear {
             if !hasAppliedTransfer, let transferredDelays {

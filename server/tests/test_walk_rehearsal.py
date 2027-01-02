@@ -18,7 +18,8 @@ class WalkRehearsal(unittest.TestCase):
         self.assertIn('accessibilityIdentifier("timeMap.walkRehearsal")', source)
         self.assertIn('RehearsalRoute(outbound: out.polyline, inbound: back.polyline)', source)
         self.assertIn('if let preview { openRehearsal(pair, preview) }', source)
-        self.assertIn('WalkRehearsalView(session: session, chooseAlternative: chooseAlternative)', source)
+        self.assertIn('RouteDioramaView(session: session, confirmAlternative:', source)
+        self.assertIn('try await WalkingRoute.pair(candidate, from: start, to: home)', source)
         self.assertIn('VisitAssessment(place: activePreview.place', stage)
         self.assertIn('Apple 도보 안내선', stage)
         self.assertIn('WalkRehearsal.swift', project)
@@ -155,6 +156,7 @@ class WalkRehearsal(unittest.TestCase):
     def test_progress_follows_distance_not_vertex_count(self):
         source = (ROOT / "WalkRehearsal.swift").read_text()
         source += "\n" + (ROOT / "TimeVisuals.swift").read_text()
+        source += "\n" + (ROOT / "RouteDiorama.swift").read_text()
         source += """
 let a = RehearsalPoint(x: 0, z: 0)
 let b = RehearsalPoint(x: 5, z: 0)
@@ -255,6 +257,23 @@ func place(_ id: String, walk: Int = 3, back: Int = 3, known: Bool = true,
                       required: walk + back + 5 + minimum, stayCap: cap, hoursKnown: known,
                       closesIn: close, orderClosesIn: order)
 }
+let board = DioramaBounds([a, c], padding: 1)
+let clipped = board.clip(.init(x: -10, z: 5), .init(x: 15, z: 5))!
+precondition(abs(clipped[0].x + 1) < 0.000001 && abs(clipped[1].x - 6) < 0.000001)
+precondition(board.clip(.init(x: -10, z: -2), .init(x: 15, z: -2)) == nil)
+let dashed = DioramaStroke.dashed([a, b, c], unit: 4)
+precondition(dashed.allSatisfy { strip in strip[0].x == strip[1].x || strip[0].z == strip[1].z })
+precondition(dashed.first == [a, .init(x: 4, z: 0)])
+let checkpoints = DioramaCheckpoint.make(path: path, guide: [], end: "arrival")
+precondition(checkpoints.map(\.id) == [1, 2] && checkpoints.first?.point == a && checkpoints.last?.point == c)
+let normalAssessment = VisitAssessment(place: place("museum", walk: 14, back: 14, cap: 25),
+                                       window: VisitWindow(minutes: 60), buffer: 7, route: .init(out: 14, back: 14), delays: .init())
+let normalBudget = DioramaBudget(assessment: normalAssessment, cap: 25, minutes: 60, buffer: 7, closed: false)
+precondition(normalBudget.out == 14 && normalBudget.back == 14 && normalBudget.stay == 25 && normalBudget.spare == 0 && normalBudget.overflow == 0)
+let closedBudget = DioramaBudget(assessment: normalAssessment, cap: 25, minutes: 60, buffer: 7, closed: true)
+precondition(closedBudget.stay == 0 && closedBudget.spare == 25)
+let lateBudget = DioramaBudget(assessment: normalAssessment, cap: 25, minutes: 30, buffer: 7, closed: false)
+precondition(lateBudget.overflow == 30 && lateBudget.spare == 0)
 let candidates = [place("current"), place("closer"), place("verified"), place("unknown", known: false),
                   place("orderClosed", order: 7), place("closed", close: 8),
                   place("ineligible", walk: 10, back: 10), place("badRoute"), place("closer")]
