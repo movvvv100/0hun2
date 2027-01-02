@@ -10,6 +10,19 @@ struct DioramaBounds {
         z1 = (points.map(\.z).max() ?? 0) + padding
     }
     var corners: [RehearsalPoint] { [.init(x: x0, z: z0), .init(x: x1, z: z1)] }
+    var perimeter: [RehearsalPoint] {
+        [.init(x: x0, z: z0), .init(x: x1, z: z0), .init(x: x1, z: z1), .init(x: x0, z: z1), .init(x: x0, z: z0)]
+    }
+    func overlaps(_ points: [RehearsalPoint]) -> Bool {
+        guard let a = points.map(\.x).min(), let b = points.map(\.x).max(),
+              let c = points.map(\.z).min(), let d = points.map(\.z).max() else { return false }
+        return a <= x1 && b >= x0 && c <= z1 && d >= z0
+    }
+    func intersection(_ other: Self) -> Self? {
+        let a = max(x0, other.x0), b = min(x1, other.x1), c = max(z0, other.z0), d = min(z1, other.z1)
+        guard a < b, c < d else { return nil }
+        return .init([.init(x: a, z: c), .init(x: b, z: d)], padding: 0)
+    }
     var width: Double { max(1, x1 - x0) }
     var depth: Double { max(1, z1 - z0) }
     var center: RehearsalPoint { .init(x: (x0 + x1) / 2, z: (z0 + z1) / 2) }
@@ -66,6 +79,86 @@ struct DioramaBudget {
     }
 }
 
+
+/// A stable district extent around both plans, with actual source shapes only.
+/// At board edges use clipped original outline segments instead of inventing a closed polygon.
+struct DioramaDistrict {
+    struct Footprint {
+        let building: RehearsalStreetGeometry.Building
+        let edges: [[RehearsalPoint]]
+        let volume: Bool
+    }
+    let bounds: DioramaBounds
+    let coverage: DioramaBounds?
+    let footprints: [Footprint]
+    let roads, paths: [[RehearsalPoint]]
+    let routeWidth: Double
+    let heightScale = 0.78
+    var volumeCount: Int { footprints.filter(\.volume).count }
+
+    init(routes: [RehearsalPath], geometry: RehearsalStreetGeometry, coverage source: [RehearsalPoint]) {
+        let points = routes.flatMap(\.points)
+        let extent = DioramaBounds(points, padding: 0)
+        // More than the old 50 m corridor, bounded so a distant reference cannot shrink the scene.
+        let padding = max(95, min(145, max(extent.width, extent.depth) * 0.18))
+        let board = DioramaBounds(points, padding: padding)
+        bounds = board
+        coverage = source.count == 2 ? board.intersection(DioramaBounds(source, padding: 0)) : nil
+        let lineWidth = max(3, min(15, max(board.width, board.depth) * 0.016))
+        routeWidth = lineWidth
+        footprints = geometry.buildings.compactMap { b in
+            guard b.ring.count >= 3, board.overlaps(b.ring) else { return nil }
+            let edges = RehearsalStreetGeometry.edges(b.ring, closed: true).compactMap { board.clip($0.0, $0.1) }
+            guard !edges.isEmpty else { return nil }
+            let intact = b.ring.allSatisfy(board.contains)
+            let intersectsRoute = routes.contains {
+                (RehearsalStreetGeometry.proximity(b.ring, closed: true, to: $0)?.gap ?? .infinity) <= lineWidth * 0.72
+            }
+            return Footprint(building: b, edges: edges, volume: intact && !b.outlineOnly && !intersectsRoute)
+        }.sorted { $0.building.id < $1.building.id }
+        func strips(_ reference: String) -> [[RehearsalPoint]] {
+            geometry.lines.filter { $0.reference == reference && board.overlaps($0.points) }
+                .flatMap { line in zip(line.points, line.points.dropFirst()).compactMap { board.clip($0, $1) } }
+        }
+        roads = strips("road")
+        paths = strips("path")
+    }
+}
+
+struct DioramaComparisonMetrics {
+    let a, b: DioramaBudget
+    let minutes: Int
+    var scale: Int { max(1, minutes + max(a.overflow, b.overflow)) }
+    var walkDelta: Int { (b.out + b.back) - (a.out + a.back) }
+    var stayDelta: Int { b.stay - a.stay }
+    func slack(_ budget: DioramaBudget) -> Int { minutes - budget.out - budget.waiting - budget.stay - budget.back }
+    var slackDelta: Int { slack(b) - slack(a) }
+}
+
+
+/// Avoid sending users to three nearly identical indoor destinations. Keep the existing time-map
+/// ranking within each walking-time band, but diversify the actual options on screen.
+enum DioramaAlternatives {
+    static func choose(_ ranked: [RehearsalAlternative], excluding unavailable: Set<String>,
+                       verifiedGeometry: Set<String>, limit: Int) -> [RehearsalAlternative] {
+        guard limit > 0 else { return [] }
+        let eligible = ranked.filter { !unavailable.contains($0.id) }
+        var result: [RehearsalAlternative] = []
+        func add(_ option: RehearsalAlternative) {
+            if result.count < limit && !result.contains(where: { $0.id == option.id }) { result.append(option) }
+        }
+        for item in eligible where verifiedGeometry.contains(item.id) { add(item) }
+        for band in [0...4, 5...12, 13...22, 23...Int.max] {
+            guard !result.contains(where: { band.contains($0.assessment.out + $0.assessment.back) }) else { continue }
+            if let item = eligible.first(where: { candidate in
+                band.contains(candidate.assessment.out + candidate.assessment.back) && !result.contains(where: { existing in existing.id == candidate.id })
+            }) { add(item) }
+        }
+        for item in eligible { add(item) }
+        return result
+    }
+}
+
 /// Dashed strokes preserve each actual polyline vertex. Dash phase continues across bends.
 enum DioramaStroke {
     static func dashed(_ points: [RehearsalPoint], unit: Double) -> [[RehearsalPoint]] {
@@ -100,6 +193,9 @@ private enum DioramaMode: String, CaseIterable {
     case both = "왕복", out = "가는 길", back = "복귀"
 }
 
+private enum DioramaPlan: String, CaseIterable {
+    case overlay = "A+B", primary = "A 원래 경로", alternative = "B 대안 경로"
+}
 private enum DioramaPalette {
     static let ink = Color(red: 0.10, green: 0.18, blue: 0.22)
     static let muted = Color(red: 0.34, green: 0.41, blue: 0.43)
@@ -115,21 +211,29 @@ struct RouteDioramaView: View {
     var chooseAlternative: ((String, DelayAssumptions) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var mode: DioramaMode = .both
+    @State private var plan: DioramaPlan = .overlay
+    @State private var topDown = false
     @State private var delays: DelayAssumptions
     @State private var closed = false
     @State private var focus: Int?
     @State private var angle = 0
     @State private var comparison: Comparison?
     @State private var lookup: String?
+    @State private var withoutGeometry: Set<String> = []
+    @State private var timeOnlyCandidate: TimeMapData.Place?
+    @State private var visibleAlternatives = 4
     @State private var lookupTask: Task<Void, Never>?
     @State private var error: String?
     @State private var pairs: [String: WalkPair]
     @State private var routes: [String: RehearsalRoute]
+    @State private var district: DioramaDistrict
+    private let baseDistrict: DioramaDistrict
 
     private struct Comparison {
         let place: TimeMapData.Place
         let pair: WalkPair
-        let paths: RehearsalAlignedPaths
+        let paths: RehearsalAlignedPaths?
+        let route: RehearsalRoute?
     }
     init(session: RehearsalSession,
          confirmAlternative: @escaping (TimeMapData.Place) async throws -> (WalkPair, RehearsalRoute?),
@@ -140,6 +244,10 @@ struct RouteDioramaView: View {
         _delays = State(initialValue: session.initialDelays)
         _pairs = State(initialValue: session.confirmedPairs)
         _routes = State(initialValue: session.alternativeRoutes)
+        let base = DioramaDistrict(routes: [session.route.outbound, session.route.inbound],
+                                   geometry: session.route.districtGeometry, coverage: session.route.districtCoverage)
+        baseDistrict = base
+        _district = State(initialValue: base)
     }
     private var assessment: VisitAssessment {
         VisitAssessment(place: session.place, window: session.window, buffer: session.buffer, route: session.pair, delays: delays)
@@ -147,45 +255,76 @@ struct RouteDioramaView: View {
     private var budget: DioramaBudget {
         .init(assessment: assessment, cap: session.place.stayCap, minutes: session.window.minutes, buffer: session.buffer, closed: closed)
     }
+    private var activeB: Bool { comparison?.paths != nil && plan == .alternative }
     private var stops: [DioramaCheckpoint] {
-        mode == .back
-        ? DioramaCheckpoint.make(path: session.route.inbound, guide: session.route.returnGuide, end: "복귀 지점")
-        : DioramaCheckpoint.make(path: session.route.outbound, guide: session.route.outwardGuide, end: session.place.name)
+        if activeB, let c = comparison, let aligned = c.paths, let route = c.route,
+           let path = RehearsalPath(mode == .back ? aligned.inbound : aligned.outbound) {
+            return DioramaCheckpoint.make(path: path,
+                guide: mode == .back ? route.returnGuide : route.outwardGuide,
+                end: mode == .back ? "복귀 지점" : c.place.name)
+        }
+        return mode == .back
+            ? DioramaCheckpoint.make(path: session.route.inbound, guide: session.route.returnGuide, end: "복귀 지점")
+            : DioramaCheckpoint.make(path: session.route.outbound, guide: session.route.outwardGuide, end: session.place.name)
+    }
+    private var comparisonAssessment: VisitAssessment? {
+        comparison.map { VisitAssessment(place: $0.place, window: session.window, buffer: session.buffer, route: $0.pair, delays: delays) }
+    }
+    private var metrics: DioramaComparisonMetrics? {
+        guard let c = comparison, let a = comparisonAssessment else { return nil }
+        return .init(a: budget, b: .init(assessment: a, cap: c.place.stayCap, minutes: session.window.minutes, buffer: session.buffer, closed: false), minutes: session.window.minutes)
     }
     private var options: [RehearsalAlternative] {
-        RehearsalAlternative.options(current: session.place.id, candidates: session.candidates, window: session.window,
-                                     buffer: session.buffer, routes: pairs, delays: delays)
+        let ranked = RehearsalAlternative.options(current: session.place.id, candidates: session.candidates, window: session.window,
+                                     buffer: session.buffer, routes: pairs, delays: delays, limit: session.candidates.count)
             .filter { min($0.place.stayCap, $0.assessment.usable) >= $0.assessment.needed }
-    }
-    private var buildings: [RehearsalStreetGeometry.Building] {
-        var result: [String: RehearsalStreetGeometry.Building] = [:]
-        for b in session.route.outwardGeometry.buildings + session.route.returnGeometry.buildings {
-            var building = b
-            building.outlineOnly = b.outlineOnly || (result[b.id]?.outlineOnly ?? false)
-            result[b.id] = building
-        }
-        return result.values.sorted { $0.id < $1.id }
+        return DioramaAlternatives.choose(ranked, excluding: withoutGeometry, verifiedGeometry: Set(routes.keys), limit: visibleAlternatives)
     }
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                model
-                timeCard
-                scenario
-                alternatives
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Apple 도보 안내선 · 참고 건물·도로선은 OpenStreetMap")
-                    Link("© OpenStreetMap contributors · ODbL", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
-                    Text("실측 3D가 아닙니다. 건물 높이는 참고값·추정값이며, 빈 공간은 자료 미확인 구역입니다. 도로 폭, 층, 입구, 공사, 혼잡은 알 수 없습니다. 실제 이동은 지도 앱에서 확인하세요.")
-                }.font(.caption).foregroundStyle(DioramaPalette.muted)
-            }.padding(16)
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    header.id("diorama.top")
+                    model(district, showTimes: {
+                        withAnimation(.easeInOut(duration: 0.25)) { scroll.scrollTo("diorama.compare", anchor: .top) }
+                    })
+                    if let c = comparison, let m = metrics, let a = comparisonAssessment {
+                        comparisonCard(c, m, a).id("diorama.compare")
+                    } else {
+                        timeCard
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.25)) { scroll.scrollTo("diorama.alternatives", anchor: .top) }
+                        } label: {
+                            HStack {
+                                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.title2)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("플랜 B 비교").font(.headline)
+                                    Text("대안 목적지의 왕복 경로와 시간 비교").font(.caption)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                            }.foregroundStyle(.white).padding(15).background(DioramaPalette.ink, in: RoundedRectangle(cornerRadius: 16))
+                        }.buttonStyle(.plain).accessibilityIdentifier("diorama.jumpAlternatives")
+                    }
+                    scenario
+                    alternatives.id("diorama.alternatives")
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Apple 도보 안내선 · 참고 건물·도로선은 OpenStreetMap")
+                        Link("© OpenStreetMap contributors · ODbL", destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+                        Text("실측 3D가 아닙니다. 높이는 참고·추정값이며 표현 축척은 78%입니다. 모형 경계에서 일부 건물은 윤곽만 표시됩니다. 빈 공간은 미확인 구역이고 도로 폭, 층, 입구, 공사, 혼잡은 알 수 없습니다.")
+                    }.font(.caption).foregroundStyle(DioramaPalette.muted)
+                }.padding(16)
+            }
+            .onChange(of: comparison?.place.id) { _, id in
+                if id != nil { withAnimation(.easeInOut(duration: 0.3)) { scroll.scrollTo("diorama.top", anchor: .top) } }
+            }
         }
         .background(DioramaPalette.paper.ignoresSafeArea())
         .foregroundStyle(DioramaPalette.ink)
         .preferredColorScheme(.light)
         .onDisappear { lookupTask?.cancel() }
         .onChange(of: mode) { _, _ in focus = nil }
+        .onChange(of: plan) { _, _ in focus = nil }
     }
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -200,23 +339,43 @@ struct RouteDioramaView: View {
             Text(session.place.name).font(.title3.weight(.semibold))
         }
     }
-    private var model: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func model(_ district: DioramaDistrict, showTimes: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if let c = comparison, c.paths != nil {
+                HStack(alignment: .top, spacing: 10) {
+                    planName("A", session.place.name, DioramaPalette.teal)
+                    planName("B", c.place.name, DioramaPalette.amber)
+                }
+                if let m = metrics {
+                    Button(action: showTimes) {
+                        HStack(spacing: 5) {
+                            Text("B 왕복 \(signed(m.walkDelta)) · 체류 \(signed(m.stayDelta))")
+                                .font(.caption.weight(.semibold)).monospacedDigit()
+                            Spacer(minLength: 1)
+                            Image(systemName: "chevron.down").font(.caption.bold())
+                        }.padding(9).foregroundStyle(DioramaPalette.ink).background(DioramaPalette.paper, in: RoundedRectangle(cornerRadius: 8))
+                    }.buttonStyle(.plain).accessibilityLabel("A B 시간 비교 열기")
+                }
+                Picker("비교 경로", selection: $plan) {
+                    ForEach(DioramaPlan.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented).accessibilityIdentifier("diorama.plan")
+            }
             Picker("동선 방향", selection: $mode) {
                 ForEach(DioramaMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented).accessibilityIdentifier("diorama.mode")
             ZStack(alignment: .topLeading) {
                 GeometryReader { geometry in
-                    DioramaScene(route: session.route, buildings: buildings, mode: mode, checkpoints: stops,
-                                 focus: focus, quarter: angle, comparison: comparison?.paths,
+                    DioramaScene(route: session.route, district: district, mode: mode, plan: comparison?.paths == nil ? .primary : plan, checkpoints: stops,
+                                 focus: focus, quarter: angle, topDown: topDown, comparison: comparison?.paths,
                                  aspect: Double(geometry.size.width / max(1, geometry.size.height)))
                         .id(comparison?.place.id ?? "base")
-                }.frame(height: 315)
+                }.frame(height: 300)
                     .accessibilityLabel("입체 경로 모형, 번호별 구간 확대와 동선 방향을 아래 버튼으로 선택")
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(focus == nil ? "전체 모형" : "구간 확대").font(.caption.bold())
-                    Text("\(buildings.count)개 참고 건물 · 외관 미확인").font(.caption2)
-                }.padding(9).background(.white.opacity(0.94), in: RoundedRectangle(cornerRadius: 10)).padding(9)
+                    Text(focus == nil ? (topDown ? "위에서 보기" : "입체 모형") : "구간 확대").font(.caption.bold())
+                    Text("참고 건물 \(district.footprints.count) · 입체 \(district.volumeCount)").font(.caption2)
+                    Text("외관 미확인").font(.caption2).foregroundStyle(DioramaPalette.muted)
+                }.padding(8).background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 10)).padding(8)
                 VStack {
                     Spacer()
                     HStack {
@@ -225,7 +384,10 @@ struct RouteDioramaView: View {
                             Button { angle = (angle + 1) % 4 } label: {
                                 Image(systemName: "arrow.clockwise").font(.title3).frame(width: 46, height: 44)
                             }.accessibilityLabel("모형 90도 회전")
-                            Button { focus = nil; angle = 0 } label: {
+                            Button { topDown.toggle() } label: {
+                                Image(systemName: topDown ? "cube" : "square.stack.3d.up").font(.title3).frame(width: 46, height: 44)
+                            }.accessibilityLabel(topDown ? "입체 모형 보기" : "위에서 보기")
+                            Button { focus = nil; angle = 0; topDown = false } label: {
                                 Image(systemName: "arrow.up.left.and.arrow.down.right").font(.title3).frame(width: 46, height: 44)
                             }.accessibilityLabel("전체 모형으로")
                         }.buttonStyle(.plain).foregroundStyle(DioramaPalette.ink)
@@ -234,11 +396,17 @@ struct RouteDioramaView: View {
                 }
             }.clipShape(RoundedRectangle(cornerRadius: 18))
             HStack(spacing: 12) {
-                legend("가는 길", DioramaPalette.teal)
-                legend("복귀 점선", DioramaPalette.purple, dashed: true)
-                if comparison != nil { legend("대안", DioramaPalette.amber) }
+                if !activeB {
+                    legend(comparison?.paths == nil ? "가는 길" : "A 가는 길", DioramaPalette.teal)
+                    legend("복귀", DioramaPalette.purple, dashed: true)
+                }
+                if comparison?.paths != nil && plan != .primary {
+                    legend(activeB ? "B 가는 길" : "B 동선", DioramaPalette.amber)
+                    if activeB { legend("복귀", DioramaPalette.amber, dashed: true) }
+                }
                 Spacer(minLength: 0)
             }.font(.caption)
+            if comparison?.paths != nil && plan == .overlay { Text("실선 가는 길 · 점선 복귀 · 경로 겹침은 A/B 전환으로 확인").font(.caption2).foregroundStyle(DioramaPalette.muted) }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
                     Button { focus = nil } label: { chip("전체", selected: focus == nil) }
@@ -247,17 +415,30 @@ struct RouteDioramaView: View {
                     }
                 }.buttonStyle(.plain)
             }
+            if district.coverage == nil {
+                Text("주변 참고 자료가 없습니다. 확인된 경로만 표시합니다.").font(.caption2).foregroundStyle(DioramaPalette.muted)
+            }
             if let stop = stops.first(where: { $0.id == focus }) {
                 Text(stop.detail).font(.caption).foregroundStyle(DioramaPalette.muted)
             }
             HStack {
                 Label("안내선", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
                 Spacer()
-                Text("편도 \(Int((mode == .back ? session.route.inbound.length : session.route.outbound.length).rounded()))m")
-                    .monospacedDigit()
+                let a = Int((mode == .back ? session.route.inbound.length : session.route.outbound.length).rounded())
+                if let route = comparison?.route {
+                    let b = Int((mode == .back ? route.inbound.length : route.outbound.length).rounded())
+                    Text(plan == .overlay ? "A \(a)m · B \(b)m" : "편도 \(activeB ? b : a)m").monospacedDigit()
+                } else { Text("편도 \(a)m").monospacedDigit() }
             }.font(.caption).foregroundStyle(DioramaPalette.muted)
         }.padding(12).background(.white, in: RoundedRectangle(cornerRadius: 21))
     }
+    private func planName(_ letter: String, _ name: String, _ color: Color) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Text(letter).font(.caption.bold()).foregroundStyle(.white).frame(width: 24, height: 24).background(color, in: Circle())
+            Text(name).font(.caption.weight(.semibold)).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private func chip(_ title: String, selected: Bool) -> some View {
         Text(title).font(.caption.weight(.semibold)).lineLimit(1).padding(.horizontal, 12).frame(height: 40)
             .foregroundStyle(selected ? .white : DioramaPalette.ink)
@@ -272,7 +453,8 @@ struct RouteDioramaView: View {
             Text(title)
         }
     }
-    private func budgetBar(_ b: DioramaBudget) -> some View {
+    private func budgetBar(_ b: DioramaBudget, commonScale: Int? = nil) -> some View {
+        let scale = commonScale ?? max(1, session.window.minutes + b.overflow)
         let values: [(String, Int, Color)] = [
             ("가기", b.out, DioramaPalette.teal), ("대기", b.waiting, DioramaPalette.amber),
             ("체류", b.stay, Color.green.opacity(0.72)), ("복귀", b.back, DioramaPalette.purple),
@@ -280,13 +462,20 @@ struct RouteDioramaView: View {
         ]
         return VStack(alignment: .leading, spacing: 7) {
             GeometryReader { proxy in
-                HStack(spacing: 0) {
-                    ForEach(values.indices, id: \.self) { i in
-                        if values[i].1 > 0 {
-                            Rectangle().fill(values[i].2).frame(width: proxy.size.width * CGFloat(values[i].1) / CGFloat(max(1, session.window.minutes + b.overflow)))
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 6).fill(DioramaPalette.paper)
+                    HStack(spacing: 0) {
+                        ForEach(values.indices, id: \.self) { i in
+                            if values[i].1 > 0 {
+                                Rectangle().fill(values[i].2).frame(width: proxy.size.width * CGFloat(values[i].1) / CGFloat(scale))
+                            }
                         }
+                    }.clipShape(RoundedRectangle(cornerRadius: 6))
+                    if scale > session.window.minutes {
+                        Rectangle().fill(DioramaPalette.ink).frame(width: 2)
+                            .offset(x: proxy.size.width * CGFloat(session.window.minutes) / CGFloat(scale))
                     }
-                }.clipShape(RoundedRectangle(cornerRadius: 6))
+                }
             }.frame(height: 16)
             HStack(spacing: 8) {
                 ForEach(values.indices, id: \.self) { i in
@@ -301,6 +490,76 @@ struct RouteDioramaView: View {
             if b.overflow > 0 { Text("\(b.overflow)분 초과 · 여유 확보 불가").font(.caption.bold()).foregroundStyle(DioramaPalette.amber) }
         }
     }
+    private func comparisonCard(_ c: Comparison, _ m: DioramaComparisonMetrics, _ check: VisitAssessment) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("A · B 시간 비교").font(.headline)
+                Spacer()
+                Button("비교 해제") { clearComparison() }.font(.caption).tint(DioramaPalette.teal)
+            }
+            if c.paths == nil {
+                Label("B는 도보 시간만 확인 · 경로 위치 미확인", systemImage: "info.circle")
+                    .font(.caption.weight(.semibold)).foregroundStyle(DioramaPalette.amber)
+            }
+            HStack(spacing: 7) {
+                deltaTile("왕복 이동", m.walkDelta, good: m.walkDelta < 0)
+                deltaTile("체류", m.stayDelta, good: m.stayDelta > 0)
+                deltaTile("복귀 후 여유", m.slackDelta, good: m.slackDelta > 0)
+            }
+            planBudget("A", session.place.name, budget: m.a, scale: m.scale, accent: DioramaPalette.teal,
+                       status: closed ? "휴무 가정 · 방문 불가" : (assessment.fits && m.a.stay >= assessment.needed ? "시간 조건 충족" : "시간 조건 미충족"),
+                       valid: !closed && assessment.fits && m.a.stay >= assessment.needed)
+            Divider()
+            planBudget("B", c.place.name, budget: m.b, scale: m.scale, accent: DioramaPalette.amber,
+                       status: check.fits && m.b.stay >= check.needed ? "시간 조건 충족" : "시간 조건 미충족",
+                       valid: check.fits && m.b.stay >= check.needed)
+            HStack {
+                Text("0분").font(.caption2)
+                Spacer()
+                Text(m.scale > m.minutes ? "세로선 = \(m.minutes)분 마감 · 공통 눈금 \(m.scale)분" : "공통 눈금 \(m.minutes)분").font(.caption2)
+            }.foregroundStyle(DioramaPalette.muted)
+            if !session.place.hoursKnown || !c.place.hoursKnown {
+                Text("영업시간 미확인 장소가 있습니다. 실제 방문 전 확인하세요.").font(.caption).foregroundStyle(DioramaPalette.muted)
+            }
+            if let chooseAlternative, check.fits && m.b.stay >= check.needed {
+                Button {
+                    chooseAlternative(c.place.id, delays); dismiss()
+                } label: {
+                    HStack {
+                        Text("B를 선택하고 시간 지도로").font(.subheadline.bold())
+                        Spacer()
+                        Image(systemName: "arrow.right")
+                    }.padding(13).foregroundStyle(.white).background(DioramaPalette.ink, in: RoundedRectangle(cornerRadius: 11))
+                }.buttonStyle(.plain).accessibilityIdentifier("diorama.chooseAlternative")
+            }
+        }.padding(14).background(.white, in: RoundedRectangle(cornerRadius: 20))
+    }
+    private func signed(_ value: Int) -> String { value == 0 ? "동일" : "\(value > 0 ? "+" : "−")\(abs(value))분" }
+    private func deltaTile(_ title: String, _ value: Int, good: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption2).foregroundStyle(DioramaPalette.muted).lineLimit(2)
+            Text(signed(value))
+                .font(.title3.bold()).monospacedDigit()
+                .foregroundStyle(value == 0 ? DioramaPalette.muted : (good ? DioramaPalette.teal : DioramaPalette.amber))
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(9)
+            .background(DioramaPalette.paper, in: RoundedRectangle(cornerRadius: 10))
+    }
+    private func planBudget(_ letter: String, _ name: String, budget b: DioramaBudget, scale: Int,
+                            accent: Color, status: String, valid: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            planName(letter, name, accent)
+            budgetBar(b, commonScale: scale)
+            HStack {
+                Label(status, systemImage: valid ? "checkmark.circle" : "exclamationmark.circle")
+                    .font(.caption.weight(.semibold)).foregroundStyle(valid ? DioramaPalette.teal : DioramaPalette.amber)
+                Spacer()
+                let slack = session.window.minutes - b.out - b.waiting - b.stay - b.back
+                Text(slack >= 0 ? "복귀 후 \(slack)분 여유" : "\(-slack)분 늦음")
+                    .font(.caption).foregroundStyle(slack >= session.buffer ? DioramaPalette.muted : DioramaPalette.amber)
+            }
+        }
+    }
+
     private var timeCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
@@ -330,7 +589,7 @@ struct RouteDioramaView: View {
                 incident("길 찾기", "+3분", "arrow.triangle.turn.up.right.diamond", $delays.detour)
                 incident("주문 대기", "+5분", "clock", $delays.order)
                 incident("비 대비", "+3분", "cloud.rain", $delays.rain)
-                incident("휴무", "방문 불가 가정", "door.left.hand.closed", $closed)
+                incident("휴무", "A 방문 불가 가정", "door.left.hand.closed", $closed)
             }
             Text("직접 선택한 출발 전 가정입니다. 실시간 상황 또는 길 변경을 뜻하지 않습니다.").font(.caption).foregroundStyle(DioramaPalette.muted)
         }.padding(15).background(.white, in: RoundedRectangle(cornerRadius: 20))
@@ -353,26 +612,24 @@ struct RouteDioramaView: View {
     private var alternatives: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("플랜 B").font(.headline)
+                Text("대안 목적지 선택").font(.headline)
                 Spacer()
-                if comparison != nil { Button("비교 해제") { comparison = nil; focus = nil }.font(.caption).tint(DioramaPalette.teal) }
+                if comparison != nil { Button("비교 해제") { clearComparison() }.font(.caption).tint(DioramaPalette.teal) }
             }
             if let c = comparison {
-                let a = VisitAssessment(place: c.place, window: session.window, buffer: session.buffer, route: c.pair, delays: delays)
-                let b = DioramaBudget(assessment: a, cap: c.place.stayCap, minutes: session.window.minutes, buffer: session.buffer, closed: false)
-                Text(c.place.name).font(.subheadline.bold()).foregroundStyle(DioramaPalette.amber)
-                budgetBar(b)
-                Text("왕복 \(a.out + a.back)분 · 체류 \(b.stay)분 · \(a.fits && b.stay >= a.needed ? "시간 조건 충족" : "조건 미충족")")
-                    .font(.caption).foregroundStyle(DioramaPalette.muted)
-                Text("주황색은 확인된 대안 동선입니다. 원래 장소 주변 참고 건물만 표시되며, 대안 주변은 불완전할 수 있습니다.").font(.caption).foregroundStyle(DioramaPalette.muted)
-                if let chooseAlternative, a.fits && b.stay >= a.needed {
-                    Button { chooseAlternative(c.place.id, delays); dismiss() } label: {
-                        Label("이 대안으로 시간 지도 열기", systemImage: "arrow.right.circle.fill").font(.subheadline.bold())
-                    }.tint(DioramaPalette.teal)
-                }
-                Divider()
+                Label("\(c.place.name) 비교 중", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold)).foregroundStyle(DioramaPalette.amber)
             }
-            if options.isEmpty { Text("현재 가정에 맞는 기존 후보가 없습니다.").font(.subheadline).foregroundStyle(DioramaPalette.muted) }
+            if let error { Text(error).font(.caption).foregroundStyle(DioramaPalette.amber) }
+            if let candidate = timeOnlyCandidate, let pair = pairs[candidate.id] {
+                Button {
+                    showTimeOnly(candidate, pair: pair)
+                } label: {
+                    Label("\(candidate.name) 시간만 비교", systemImage: "clock")
+                        .font(.caption.bold()).frame(minHeight: 44)
+                }.tint(DioramaPalette.teal)
+            }
+            if options.isEmpty { Text("현재 확인 가능한 대안 후보가 없습니다.").font(.subheadline).foregroundStyle(DioramaPalette.muted) }
             ForEach(options) { option in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -392,13 +649,36 @@ struct RouteDioramaView: View {
                 }
                 Divider()
             }
-            if let error { Text(error).font(.caption).foregroundStyle(DioramaPalette.amber) }
+            if options.count == visibleAlternatives && visibleAlternatives < 16 {
+                Button("다른 거리 후보 더 보기") { visibleAlternatives += 4 }.font(.subheadline.weight(.semibold)).tint(DioramaPalette.teal)
+            }
+            if !withoutGeometry.isEmpty {
+                Button("위치 미확인 후보 다시 시도") { withoutGeometry.removeAll(); error = nil; timeOnlyCandidate = nil }
+                    .font(.caption).tint(DioramaPalette.teal)
+            }
             Text("출발 전 대체 목적지 비교입니다. 이동 중 현재 위치에서의 재탐색이 아닙니다.").font(.caption).foregroundStyle(DioramaPalette.muted)
         }.padding(15).background(.white, in: RoundedRectangle(cornerRadius: 20))
+    }
+    private func showTimeOnly(_ place: TimeMapData.Place, pair: WalkPair) {
+        let check = VisitAssessment(place: place, window: session.window, buffer: session.buffer, route: pair, delays: delays)
+        guard check.fits, min(place.stayCap, check.usable) >= check.needed else {
+            error = "현재 조건에 맞지 않아 시간 비교를 열 수 없습니다."; return
+        }
+        district = baseDistrict
+        comparison = .init(place: place, pair: pair, paths: nil, route: nil)
+        focus = nil; mode = .both; plan = .primary; topDown = false
+    }
+
+    private func clearComparison() {
+        comparison = nil
+        district = baseDistrict
+        focus = nil
+        plan = .overlay
     }
     private func compare(_ place: TimeMapData.Place) {
         guard lookup == nil else { return }
         error = nil
+        timeOnlyCandidate = nil
         lookup = place.id
         lookupTask = Task { @MainActor in
             defer { lookup = nil }
@@ -410,7 +690,9 @@ struct RouteDioramaView: View {
                 try Task.checkCancellation()
                 pairs[place.id] = pair
                 guard let route, let aligned = session.route.aligned(route, id: place.id) else {
-                    error = "왕복 위치 정보를 확인하지 못했습니다. 추정 경로는 표시하지 않습니다."; return
+                    withoutGeometry.insert(place.id)
+                    timeOnlyCandidate = place
+                    error = "\(place.name) · 시간은 확인했지만 위치 정보가 없습니다. 다른 거리 후보를 확인하거나 시간만 비교하세요."; return
                 }
                 routes[place.id] = route
                 let check = VisitAssessment(place: place, window: session.window, buffer: session.buffer, route: pair, delays: delays)
@@ -419,7 +701,11 @@ struct RouteDioramaView: View {
                 }
                 focus = nil
                 mode = .both
-                comparison = .init(place: place, pair: pair, paths: aligned)
+                plan = .overlay
+                topDown = false
+                let paths = [session.route.outbound, session.route.inbound] + [aligned.outbound, aligned.inbound].compactMap(RehearsalPath.init)
+                district = .init(routes: paths, geometry: session.route.districtGeometry, coverage: session.route.districtCoverage)
+                comparison = .init(place: place, pair: pair, paths: aligned, route: route)
             } catch is CancellationError { }
             catch { self.error = "도보 경로 조회 실패 · 연결을 확인하고 다시 시도해 주세요." }
         }
@@ -429,19 +715,21 @@ struct RouteDioramaView: View {
 /// A static architectural model, not a game engine. The camera only changes on explicit actions.
 private struct DioramaScene: UIViewRepresentable {
     let route: RehearsalRoute
-    let buildings: [RehearsalStreetGeometry.Building]
+    let district: DioramaDistrict
     let mode: DioramaMode
+    let plan: DioramaPlan
     let checkpoints: [DioramaCheckpoint]
     let focus: Int?
     let quarter: Int
+    let topDown: Bool
     let comparison: RehearsalAlignedPaths?
     let aspect: Double
-    func makeCoordinator() -> Stage { Stage(route: route, buildings: buildings, comparison: comparison) }
+    func makeCoordinator() -> Stage { Stage(route: route, district: district, comparison: comparison) }
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
         view.scene = context.coordinator.scene
         view.pointOfView = context.coordinator.camera
-        view.backgroundColor = UIColor(red: 0.83, green: 0.88, blue: 0.89, alpha: 1)
+        view.backgroundColor = UIColor(red: 0.82, green: 0.87, blue: 0.88, alpha: 1)
         view.antialiasingMode = .multisampling2X
         view.allowsCameraControl = false
         view.rendersContinuously = false
@@ -449,8 +737,8 @@ private struct DioramaScene: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: SCNView, context: Context) {
-        context.coordinator.update(mode: mode, checkpoints: checkpoints, focus: focus, quarter: quarter,
-                                   aspect: aspect)
+        context.coordinator.update(mode: mode, plan: plan, checkpoints: checkpoints, focus: focus, quarter: quarter,
+                                   topDown: topDown, aspect: aspect)
     }
     final class Stage {
         let scene = SCNScene()
@@ -463,65 +751,88 @@ private struct DioramaScene: UIViewRepresentable {
         private let baseAzimuth: Double
         private var lastMode: DioramaMode?
         private var lastFocus: Int?
+        private var lastPlan: DioramaPlan?
+        private let alternative: RehearsalAlignedPaths?
         private static let teal = UIColor(red: 0.0, green: 0.49, blue: 0.52, alpha: 1)
         private static let purple = UIColor(red: 0.36, green: 0.22, blue: 0.79, alpha: 1)
         private static let orange = UIColor(red: 0.93, green: 0.40, blue: 0.12, alpha: 1)
-        init(route: RehearsalRoute, buildings: [RehearsalStreetGeometry.Building], comparison: RehearsalAlignedPaths?) {
-            let points = route.outbound.points + route.inbound.points + (comparison?.points ?? [])
+        init(route: RehearsalRoute, district: DioramaDistrict, comparison: RehearsalAlignedPaths?) {
+            alternative = comparison
             let start = route.outbound.points[0], end = route.outbound.points.last!
-            // View the primary journey primarily across the screen, rather than along its depth.
-            baseAzimuth = atan2(end.z - start.z, end.x - start.x) - .pi / 2
-            let extent = DioramaBounds(points, padding: 0)
-            let padding = max(24, min(70, max(extent.width, extent.depth) * 0.09))
-            bounds = DioramaBounds(points + buildings.flatMap(\.ring), padding: padding)
-            width = max(2.2, min(12, max(bounds.width, bounds.depth) * 0.014))
-            baseHeight = max(4, min(17, max(bounds.width, bounds.depth) * 0.025))
-            frame = RehearsalOverviewFrame(points: bounds.corners, buildingHeight: max(width * 4, buildings.filter { !$0.outlineOnly }.map(\.height).max() ?? 0))
-            let board = SCNBox(width: bounds.width, height: baseHeight, length: bounds.depth, chamferRadius: min(4, baseHeight / 4))
-            let edge = Self.material(UIColor(red: 0.52, green: 0.62, blue: 0.61, alpha: 1), lit: true)
-            let top = Self.material(UIColor(red: 0.86, green: 0.86, blue: 0.80, alpha: 1), lit: true)
+            baseAzimuth = atan2(end.z - start.z, end.x - start.x) - .pi / 2 + .pi / 10
+            bounds = district.bounds
+            width = district.routeWidth
+            baseHeight = max(10, min(22, max(bounds.width, bounds.depth) * 0.032))
+            frame = RehearsalOverviewFrame(points: bounds.corners,
+                                         buildingHeight: max(width * 4, (district.footprints.filter(\.volume).map { $0.building.height }.max() ?? 0) * district.heightScale))
+            // Layered physical plinth with a softer contact shadow and recessed neutral model surface.
+            let edge = Self.material(UIColor(red: 0.37, green: 0.48, blue: 0.49, alpha: 1), lit: true)
+            let top = Self.material(UIColor(red: 0.83, green: 0.86, blue: 0.85, alpha: 1), lit: true)
+            let board = SCNBox(width: bounds.width, height: baseHeight, length: bounds.depth, chamferRadius: min(3, baseHeight / 4))
             board.materials = [edge, edge, edge, edge, top, edge]
             let slab = SCNNode(geometry: board)
             slab.position = SCNVector3(Float(bounds.center.x), Float(-baseHeight / 2 - 0.05), Float(bounds.center.z))
             scene.rootNode.addChildNode(slab)
-            var lines: [String: RehearsalStreetGeometry.Line] = [:]
-            for line in route.outwardGeometry.lines + route.returnGeometry.lines { lines[line.id] = line }
-            let roads = lines.values.flatMap { line in
-                zip(line.points, line.points.dropFirst()).compactMap { bounds.clip($0, $1) }
+            let plinth = SCNBox(width: bounds.width + 8, height: 5, length: bounds.depth + 8, chamferRadius: 2)
+            plinth.materials = [Self.material(UIColor(red: 0.25, green: 0.36, blue: 0.38, alpha: 1), lit: true)]
+            let base = SCNNode(geometry: plinth)
+            base.position = SCNVector3(Float(bounds.center.x), Float(-baseHeight - 2.5), Float(bounds.center.z))
+            scene.rootNode.addChildNode(base)
+            // The snapshot's geographic extent is distinguished from unobserved space.
+            if let coverage = district.coverage {
+                let plate = SCNBox(width: coverage.width, height: 0.12, length: coverage.depth, chamferRadius: 0)
+                plate.materials = [Self.material(UIColor(red: 0.91, green: 0.90, blue: 0.84, alpha: 1), lit: true)]
+                let node = SCNNode(geometry: plate)
+                node.position = SCNVector3(Float(coverage.center.x), 0.04, Float(coverage.center.z))
+                scene.rootNode.addChildNode(node)
             }
-            scene.rootNode.addChildNode(Self.stroke(roads, width: width * 0.22, y: 0.08, color: UIColor(red: 0.62, green: 0.65, blue: 0.63, alpha: 1)))
-            for building in buildings {
-                guard building.ring.count >= 3 else { continue }
-                let ring = building.ring
-                scene.rootNode.addChildNode(Self.stroke([ring + [ring[0]]], width: max(0.45, width * 0.11), y: 0.12, color: UIColor(red: 0.46, green: 0.55, blue: 0.54, alpha: 1)))
-                let nearAlternate = [comparison?.outbound, comparison?.inbound].compactMap { $0 }.compactMap(RehearsalPath.init).contains {
-                    (RehearsalStreetGeometry.proximity(ring, closed: true, to: $0)?.gap ?? .infinity) <= width
-                }
-                if building.outlineOnly || nearAlternate { continue }
+            // Lines are symbolic reference centerlines, not measured carriageways or sidewalks.
+            scene.rootNode.addChildNode(Self.stroke(district.roads, width: width * 0.46, y: 0.16,
+                color: UIColor(red: 0.66, green: 0.70, blue: 0.68, alpha: 1)))
+            scene.rootNode.addChildNode(Self.stroke(district.roads, width: width * 0.28, y: 0.18,
+                color: UIColor(red: 0.90, green: 0.91, blue: 0.87, alpha: 1)))
+            scene.rootNode.addChildNode(Self.stroke(district.paths, width: width * 0.17, y: 0.20,
+                color: UIColor(red: 0.57, green: 0.65, blue: 0.62, alpha: 1)))
+            let outlines = district.footprints.flatMap(\.edges)
+            scene.rootNode.addChildNode(Self.stroke(outlines, width: max(0.5, width * 0.055), y: 0.22,
+                color: UIColor(red: 0.48, green: 0.56, blue: 0.54, alpha: 1)))
+            let architecturalPalette: [UIColor] = [
+                UIColor(red: 0.88, green: 0.86, blue: 0.79, alpha: 1),
+                UIColor(red: 0.79, green: 0.84, blue: 0.82, alpha: 1),
+                UIColor(red: 0.86, green: 0.85, blue: 0.80, alpha: 1),
+                UIColor(red: 0.86, green: 0.81, blue: 0.73, alpha: 1),
+                UIColor(red: 0.82, green: 0.85, blue: 0.87, alpha: 1)]
+            for footprint in district.footprints where footprint.volume {
+                let building = footprint.building, ring = building.ring
                 let x = ring.map(\.x).reduce(0, +) / Double(ring.count)
                 let z = ring.map(\.z).reduce(0, +) / Double(ring.count)
                 let polygon = UIBezierPath()
                 polygon.move(to: CGPoint(x: ring[0].x - x, y: -(ring[0].z - z)))
                 for p in ring.dropFirst() { polygon.addLine(to: CGPoint(x: p.x - x, y: -(p.z - z))) }
                 polygon.close()
-                let height = max(1, building.height)
+                let height = max(1, building.height * district.heightScale)
                 let shape = SCNShape(path: polygon, extrusionDepth: height)
-                shape.materials = [Self.material(UIColor(red: 0.88, green: 0.90, blue: 0.85, alpha: 1), lit: true),
-                                   Self.material(.lightGray, lit: true),
-                                   Self.material(UIColor(red: 0.70, green: 0.77, blue: 0.75, alpha: 1), lit: true)]
+                let wall = Self.material(architecturalPalette[RehearsalFacade.palette(building.id)], lit: true)
+                let roof = Self.material(UIColor(red: 0.94, green: 0.93, blue: 0.87, alpha: 1), lit: true)
+                shape.materials = [roof, roof, wall]
                 let node = SCNNode(geometry: shape)
                 node.eulerAngles.x = -.pi / 2
-                node.position = SCNVector3(Float(x), Float(height / 2), Float(z))
+                node.position = SCNVector3(Float(x), Float(height / 2 + 0.14), Float(z))
                 scene.rootNode.addChildNode(node)
+                // A fine roof outline adds model-making detail without inventing façade features.
+                scene.rootNode.addChildNode(Self.stroke([ring + [ring[0]]], width: max(0.30, width * 0.035),
+                    y: height + 0.17, color: UIColor(red: 0.62, green: 0.66, blue: 0.63, alpha: 1)))
             }
-            out.addChildNode(Self.stroke([route.outbound.points], width: width * 1.28, y: 0.19, color: .white))
-            out.addChildNode(Self.stroke([route.outbound.points], width: width * 0.86, y: 0.23, color: Self.teal))
+            out.addChildNode(Self.stroke([route.outbound.points], width: width * 1.35, y: 0.32, color: .white))
+            out.addChildNode(Self.stroke([route.outbound.points], width: width * 0.98, y: 0.36, color: Self.teal))
             let backDashes = DioramaStroke.dashed(route.inbound.points, unit: width * 1.4)
-            back.addChildNode(Self.stroke(backDashes, width: width * 0.72, y: 0.29, color: .white))
-            back.addChildNode(Self.stroke(backDashes, width: width * 0.48, y: 0.32, color: Self.purple))
+            back.addChildNode(Self.stroke(backDashes, width: width * 0.73, y: 0.40, color: .white))
+            back.addChildNode(Self.stroke(backDashes, width: width * 0.48, y: 0.44, color: Self.purple))
             if let comparison {
-                altOut.addChildNode(Self.stroke([comparison.outbound], width: width * 0.42, y: 0.38, color: Self.orange))
-                altBack.addChildNode(Self.stroke(DioramaStroke.dashed(comparison.inbound, unit: width * 1.4), width: width * 0.23, y: 0.42, color: UIColor(red: 0.54, green: 0.23, blue: 0.06, alpha: 1)))
+                altOut.addChildNode(Self.stroke([comparison.outbound], width: width * 0.68, y: 0.48, color: Self.orange))
+                let dashes = DioramaStroke.dashed(comparison.inbound, unit: width * 1.4)
+                altBack.addChildNode(Self.stroke(dashes, width: width * 0.45, y: 0.52, color: .white))
+                altBack.addChildNode(Self.stroke(dashes, width: width * 0.27, y: 0.56, color: UIColor(red: 0.54, green: 0.23, blue: 0.06, alpha: 1)))
             }
             for node in [out, back, altOut, altBack, pins, camera] { scene.rootNode.addChildNode(node) }
             camera.camera = SCNCamera()
@@ -529,23 +840,26 @@ private struct DioramaScene: UIViewRepresentable {
             camera.camera?.zNear = 1
             camera.camera?.zFar = max(800, frame.radius * 14)
             let ambient = SCNNode()
-            ambient.light = SCNLight(); ambient.light?.type = .ambient; ambient.light?.intensity = 420
+            ambient.light = SCNLight(); ambient.light?.type = .ambient; ambient.light?.intensity = 510
             scene.rootNode.addChildNode(ambient)
             let sun = SCNNode()
-            sun.light = SCNLight(); sun.light?.type = .directional; sun.light?.intensity = 780
+            sun.light = SCNLight(); sun.light?.type = .directional; sun.light?.intensity = 650
             sun.eulerAngles = SCNVector3(-0.95, -0.7, 0)
             sun.light?.castsShadow = true
-            sun.light?.shadowColor = UIColor.black.withAlphaComponent(0.25)
-            sun.light?.shadowMapSize = CGSize(width: 1024, height: 1024)
+            sun.light?.shadowColor = UIColor(red: 0.14, green: 0.24, blue: 0.26, alpha: 0.35)
+            sun.light?.shadowRadius = 4
+            sun.light?.shadowMapSize = CGSize(width: 2048, height: 2048)
             scene.rootNode.addChildNode(sun)
         }
-        func update(mode: DioramaMode, checkpoints: [DioramaCheckpoint], focus: Int?, quarter: Int, aspect: Double) {
-            out.isHidden = mode == .back; altOut.isHidden = mode == .back
-            back.isHidden = mode == .out; altBack.isHidden = mode == .out
+        func update(mode: DioramaMode, plan: DioramaPlan, checkpoints: [DioramaCheckpoint], focus: Int?, quarter: Int, topDown: Bool, aspect: Double) {
+            out.isHidden = mode == .back || plan == .alternative
+            altOut.isHidden = mode == .back || plan == .primary
+            back.isHidden = mode == .out || plan == .alternative
+            altBack.isHidden = mode == .out || plan == .primary
             let selected = checkpoints.first(where: { $0.id == focus })
             let local = selected.map { RehearsalOverviewFrame(points: DioramaBounds([$0.point], padding: max(55, width * 8)).corners, buildingHeight: max(15, min(60, frame.height))) } ?? frame
             let azimuth = baseAzimuth + Double(quarter) * .pi / 2
-            let elevation = 58.0 * .pi / 180
+            let elevation = (topDown ? 84.0 : 50.0) * .pi / 180
             let d = local.fittedDistance(azimuth: azimuth, elevation: elevation, aspect: aspect) * (selected == nil ? 0.84 : 0.95)
             let y = local.height * 0.28
             let target = SCNVector3(Float(local.center.x), Float(y), Float(local.center.z))
@@ -553,33 +867,46 @@ private struct DioramaScene: UIViewRepresentable {
                                          Float(y + d * sin(elevation)),
                                          Float(local.center.z + d * sin(azimuth) * cos(elevation)))
             camera.look(at: target, up: SCNVector3(0, 1, 0), localFront: SCNVector3(0, 0, -1))
-            if lastMode != mode || lastFocus != focus {
+            if lastMode != mode || lastFocus != focus || lastPlan != plan {
                 pins.childNodes.forEach { $0.removeFromParentNode() }
                 for point in checkpoints {
-                    // Pins are actual projected path positions; selected detail is a review point, not a turn instruction.
-                    let size = selected == nil ? width * 4.6 : min(width * 3.0, 18)
-                    let plane = SCNPlane(width: size, height: size)
-                    let image = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128)).image { _ in
-                        let circle = UIBezierPath(ovalIn: CGRect(x: 6, y: 6, width: 116, height: 116))
-                        (point.id == focus ? Self.orange : (mode == .back ? Self.purple : Self.teal)).setFill()
-                        circle.fill()
-                        UIColor.white.setStroke(); circle.lineWidth = 7; circle.stroke()
-                        let style: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 63, weight: .bold), .foregroundColor: UIColor.white]
-                        let s = String(point.id) as NSString
-                        let extent = s.size(withAttributes: style)
-                        s.draw(at: CGPoint(x: (128 - extent.width) / 2, y: (128 - extent.height) / 2), withAttributes: style)
-                    }
-                    let m = SCNMaterial(); m.diffuse.contents = image; m.lightingModel = .constant
-                    m.isDoubleSided = true; m.readsFromDepthBuffer = false; m.writesToDepthBuffer = false
-                    plane.materials = [m]
-                    let node = SCNNode(geometry: plane)
-                    node.position = SCNVector3(Float(point.point.x), Float(size * 0.44), Float(point.point.z))
-                    node.constraints = [SCNBillboardConstraint()]
-                    node.renderingOrder = 20
-                    pins.addChildNode(node)
+                    // A+B overview prioritises the two destinations. The numbered chips still
+                    // focus exact checkpoints, but don't crowd a nearby B destination marker.
+                    let atStart = point.id == checkpoints.first?.id
+                    let atEnd = point.id == checkpoints.last?.id
+                    if plan == .overlay && !atStart && !atEnd && point.id != focus { continue }
+                    let color = point.id == focus ? Self.orange : (plan == .alternative ? Self.orange : mode == .back ? Self.purple : Self.teal)
+                    let size = selected == nil ? width * 4.3 : min(width * 2.6, 22)
+                    let isDestination = mode == .back ? atStart : atEnd
+                    let text = plan == .overlay && isDestination ? "A" : String(point.id)
+                    addPin(point.point, text: text, size: size, color: color)
                 }
-                lastMode = mode; lastFocus = focus
+                if plan == .overlay, let alt = alternative,
+                   let end = mode == .back ? alt.inbound.first : alt.outbound.last {
+                    addPin(end, text: "B", size: selected == nil ? width * 4.3 : min(width * 2.6, 22), color: Self.orange)
+                }
+                lastMode = mode; lastFocus = focus; lastPlan = plan
             }
+        }
+        private func addPin(_ point: RehearsalPoint, text: String, size: Double, color: UIColor) {
+            let plane = SCNPlane(width: size, height: size)
+            let image = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128)).image { _ in
+                let circle = UIBezierPath(ovalIn: CGRect(x: 6, y: 6, width: 116, height: 116))
+                color.setFill(); circle.fill()
+                UIColor.white.setStroke(); circle.lineWidth = 7; circle.stroke()
+                let style: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 63, weight: .bold), .foregroundColor: UIColor.white]
+                let s = text as NSString
+                let extent = s.size(withAttributes: style)
+                s.draw(at: CGPoint(x: (128 - extent.width) / 2, y: (128 - extent.height) / 2), withAttributes: style)
+            }
+            let m = SCNMaterial(); m.diffuse.contents = image; m.lightingModel = .constant
+            m.isDoubleSided = true; m.readsFromDepthBuffer = false; m.writesToDepthBuffer = false
+            plane.materials = [m]
+            let node = SCNNode(geometry: plane)
+            node.position = SCNVector3(Float(point.x), Float(size * 0.44), Float(point.z))
+            node.constraints = [SCNBillboardConstraint()]
+            node.renderingOrder = 20
+            pins.addChildNode(node)
         }
         private static func material(_ color: UIColor, lit: Bool) -> SCNMaterial {
             let m = SCNMaterial()

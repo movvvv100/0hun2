@@ -934,6 +934,9 @@ struct RehearsalRoute {
     let outwardMarkers, returnMarkers: [RehearsalPath.Marker]
     let outwardLandmarks, returnLandmarks: [RehearsalLandmark]
     let outwardGeometry, returnGeometry: RehearsalStreetGeometry
+    // Full bundled reference snapshot for the district diorama; walking retains the narrow corridor.
+    let districtGeometry: RehearsalStreetGeometry
+    let districtCoverage: [RehearsalPoint]
     let outwardGuide, returnGuide: [RehearsalGuideStop]
     let localFrame: RehearsalLocalFrame
     let outwardOverview, returnOverview: RehearsalOverviewFrame
@@ -1017,6 +1020,10 @@ struct RehearsalRoute {
         }
         let stamp = Self.streetCatalog?.timestamp ?? ""
         let lineStamp = Self.lineCatalog?.timestamp ?? ""
+        districtGeometry = .init(buildings: buildings, features: features, timestamp: stamp, lines: lines, lineTimestamp: lineStamp)
+        if let bbox = Self.streetCatalog?.bbox {
+            districtCoverage = [[bbox[0], bbox[1]], [bbox[2], bbox[3]]].compactMap(project)
+        } else { districtCoverage = [] }
         let aGeometry = RehearsalStreetGeometry.select(buildings: buildings, features: features, timestamp: stamp, on: a, lines: lines, lineTimestamp: lineStamp)
         let bGeometry = RehearsalStreetGeometry.select(buildings: buildings, features: features, timestamp: stamp, on: b, lines: lines, lineTimestamp: lineStamp)
         outwardGeometry = aGeometry

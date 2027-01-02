@@ -274,6 +274,23 @@ let closedBudget = DioramaBudget(assessment: normalAssessment, cap: 25, minutes:
 precondition(closedBudget.stay == 0 && closedBudget.spare == 25)
 let lateBudget = DioramaBudget(assessment: normalAssessment, cap: 25, minutes: 30, buffer: 7, closed: false)
 precondition(lateBudget.overflow == 30 && lateBudget.spare == 0)
+let deltaMetrics = DioramaComparisonMetrics(a: normalBudget, b: closedBudget, minutes: 60)
+precondition(deltaMetrics.scale == 60 && deltaMetrics.walkDelta == 0 && deltaMetrics.stayDelta == -25 && deltaMetrics.slackDelta == 25)
+let overflowMetrics = DioramaComparisonMetrics(a: lateBudget, b: closedBudget, minutes: 30)
+precondition(overflowMetrics.scale == 60)
+let farBuilding = RehearsalStreetGeometry.Building(id: "far", ring: [.init(x: 2000, z: 2000), .init(x: 2010, z: 2000), .init(x: 2010, z: 2010)], height: 10, heightKind: "sample")
+let nearBuilding = RehearsalStreetGeometry.Building(id: "near", ring: [.init(x: 30, z: 20), .init(x: 40, z: 20), .init(x: 40, z: 30), .init(x: 30, z: 30)], height: 10, heightKind: "sample")
+let crossingBuilding = RehearsalStreetGeometry.Building(id: "crossing", ring: [.init(x: 1, z: -2), .init(x: 4, z: -2), .init(x: 4, z: 2), .init(x: 1, z: 2)], height: 10, heightKind: "sample")
+let boundaryBuilding = RehearsalStreetGeometry.Building(id: "boundary", ring: [.init(x: 85, z: 20), .init(x: 110, z: 20), .init(x: 110, z: 30), .init(x: 85, z: 30)], height: 10, heightKind: "sample")
+let referenceLine = RehearsalStreetGeometry.Line(id: "road", reference: "road", points: [.init(x: -200, z: 10), .init(x: 200, z: 10)])
+let district = DioramaDistrict(routes: [path], geometry: .init(buildings: [farBuilding, nearBuilding, crossingBuilding, boundaryBuilding], lines: [referenceLine]), coverage: [.init(x: -50, z: -50), .init(x: 50, z: 50)])
+precondition(district.footprints.map(\.building.id) == ["boundary", "crossing", "near"])
+precondition(district.volumeCount == 1)
+precondition(district.footprints.allSatisfy { $0.edges.flatMap { $0 }.allSatisfy { district.bounds.contains($0) } })
+precondition(district.roads.count == 1 && district.roads[0].count == 2 && district.coverage?.width == 100)
+let alternativePath = RehearsalPath([a, .init(x: 240, z: 0)])!
+let comparedDistrict = DioramaDistrict(routes: [path, alternativePath], geometry: .init(buildings: [nearBuilding]), coverage: [])
+precondition(comparedDistrict.bounds.contains(alternativePath.points.last!) && comparedDistrict.coverage == nil)
 let candidates = [place("current"), place("closer"), place("verified"), place("unknown", known: false),
                   place("orderClosed", order: 7), place("closed", close: 8),
                   place("ineligible", walk: 10, back: 10), place("badRoute"), place("closer")]
@@ -289,6 +306,12 @@ precondition(options[0].confirmed && !options[1].confirmed)
 precondition(options[0].assessment.out == 6 && options[0].assessment.waiting == 5)
 precondition(options[0].assessment.usable == 10 && options[0].assessment.margin == 2)
 precondition(options.allSatisfy { $0.assessment.fits })
+let tierWindow = VisitWindow(minutes: 60)
+let tierCandidates = [place("near1", walk: 1, back: 1), place("near2", walk: 2, back: 2), place("medium", walk: 4, back: 4), place("far", walk: 8, back: 8), place("farther", walk: 12, back: 12)]
+let tierOptions = RehearsalAlternative.options(current: "other", candidates: tierCandidates, window: tierWindow, buffer: 5, routes: [:], delays: .init(), limit: 10)
+let diverse = DioramaAlternatives.choose(tierOptions, excluding: ["near1"], verifiedGeometry: [], limit: 4)
+precondition(diverse.map(\.id) == ["near2", "medium", "far", "farther"])
+precondition(DioramaAlternatives.choose(tierOptions, excluding: [], verifiedGeometry: ["farther"], limit: 2).first?.id == "farther")
 assumptions.slow = true
 assumptions.rain = true
 precondition(RehearsalAlternative.options(current: "current", candidates: candidates, window: window,
