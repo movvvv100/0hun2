@@ -22,7 +22,8 @@ class WalkRehearsal(unittest.TestCase):
         self.assertIn('VisitAssessment(place: activePreview.place', stage)
         self.assertIn('Apple 도보 안내선', stage)
         self.assertIn('WalkRehearsal.swift', project)
-        self.assertIn('outwardMarkers = a.markers()', stage)
+        self.assertIn('let aMarkers = a.markers()', stage)
+        self.assertIn('outwardMarkers = aMarkers', stage)
         self.assertIn('accessibilityIdentifier("rehearsal.camera")', stage)
         self.assertIn('RehearsalAlternative.options(current: session.place.id', stage)
         self.assertIn('chooseAlternative(option.id, delays)', stage)
@@ -105,7 +106,6 @@ class WalkRehearsal(unittest.TestCase):
         project = (ROOT / "LOCALMATE.xcodeproj/project.pbxproj").read_text()
         self.assertIn("A10000000000000000000067, A10000000000000000000060", project)
 
-    @unittest.skipUnless(shutil.which("swift"), "Swift required")
     def test_interaction_polish_uses_playback_clock_and_free_walk(self):
         source = (ROOT / "WalkRehearsal.swift").read_text()
         for contract in [
@@ -115,6 +115,22 @@ class WalkRehearsal(unittest.TestCase):
         ]:
             self.assertIn(contract, source)
 
+    def test_guided_rehearsal_ui_wiring_and_data_boundaries(self):
+        source = (ROOT / "WalkRehearsal.swift").read_text()
+        for contract in [
+            'guide.encounter(from: progress, to: next', 'progress = stop.fraction',
+            'guide.confirm()', 'guide.dismissPending()', 'guide.start()',
+            'guideFraction: nextGuide?.fraction', 'reviewedGuideIDs: guide.reviewed[leg] ?? []',
+            'scroll.scrollTo("rehearsalGuideReview"', 'rehearsal.guideStart',
+            'rehearsal.guideReview', 'rehearsal.guideSummary', '복귀 동선 시작',
+            'guide.reset()', 'guard !waitingForReview', 'OSM 참고 좌표',
+            'outwardGuide = RehearsalGuideStop.build(path: a',
+            'returnGuide = RehearsalGuideStop.build(path: b',
+        ]:
+            self.assertIn(contract, source)
+        self.assertNotIn('MKDirections', source)
+
+    @unittest.skipUnless(shutil.which("swift"), "Swift required")
     def test_progress_follows_distance_not_vertex_count(self):
         source = (ROOT / "WalkRehearsal.swift").read_text()
         source += "\n" + (ROOT / "TimeVisuals.swift").read_text()
@@ -340,6 +356,59 @@ precondition(!RehearsalStreetGeometry.occludes(overlappingBuilding.ring,from:.in
 precondition(RehearsalStreetGeometry.occludes(overlappingBuilding.ring,from:.init(x:25,z:0),to:.init(x:40,z:0)))
 let lineCatalog = RehearsalLineCatalog.load(try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[4])))!
 precondition(lineCatalog.lines.count == 181)
+
+// Guided rehearsal uses nearby source references and actual route projection, never a new path.
+let guidePath = RehearsalPath([.init(x: 0, z: 0), .init(x: 120, z: 0), .init(x: 120, z: 120)])!
+let guideCrossing = RehearsalStreetGeometry.Feature(id: "c", kind: "crossing", label: "crossing reference", points: [.init(x: 60, z: 2)], along: 60, offset: 2)
+let guideSteps = RehearsalStreetGeometry.Feature(id: "steps", kind: "steps", label: "steps reference", points: [.init(x: 120, z: 65)], along: 185, offset: 0)
+let distant = RehearsalStreetGeometry.Feature(id: "distant", kind: "entrance", label: "too far", points: [.init(x: 90, z: 99)], along: 90, offset: 99)
+let invalid = RehearsalStreetGeometry.Feature(id: "invalid", kind: "entrance", label: "invalid", points: [], along: .nan, offset: 0)
+let guideGeometry = RehearsalStreetGeometry(features: [guideSteps, distant, invalid, guideCrossing], timestamp: "2027-01-01")
+let guideStops = RehearsalGuideStop.build(path: guidePath, markers: guidePath.markers(), landmarks: [], geometry: guideGeometry, leg: .outbound)
+precondition(!guideStops.isEmpty && guideStops.count <= 7)
+precondition(guideStops.last?.kind == .arrival && guideStops.last?.fraction == 1)
+precondition(guideStops.contains { $0.id == "feature:c" && $0.offset == 2 })
+precondition(guideStops.contains { $0.id == "feature:steps" && $0.offset == 0 })
+precondition(!guideStops.contains { $0.id == "feature:distant" || $0.id == "feature:invalid" })
+precondition(guideStops.allSatisfy { $0.fraction > 0 && $0.fraction <= 1 && $0.meters.isFinite })
+precondition(zip(guideStops, guideStops.dropFirst()).allSatisfy { pair in pair.1.meters - pair.0.meters >= 18 })
+precondition(guidePath.location(at: guideStops.first { $0.id == "feature:c" }!.fraction) == .init(x: 60, z: 0))
+let fallbackStops = RehearsalGuideStop.build(path: guidePath, markers: guidePath.markers(), landmarks: [], geometry: .init(), leg: .inbound)
+precondition(fallbackStops.allSatisfy { [.bend, .passing, .arrival].contains($0.kind) && $0.offset == nil })
+precondition(fallbackStops.last?.title == "복귀 지점 도착")
+let shortGuide = RehearsalGuideStop.build(path: path, markers: [], landmarks: [], geometry: .init(), leg: .outbound)
+precondition(shortGuide.count == 1 && shortGuide[0].kind == .arrival)
+let many = (0..<11).map { i in
+    RehearsalStreetGeometry.Feature(id: "many:\\(i)", kind: "crossing", label: "reference", points: [], along: Double(20 + i * 30), offset: 0)
+}
+let longGuidePath = RehearsalPath([.init(x: 0, z: 0), .init(x: 400, z: 0)])!
+let capped = RehearsalGuideStop.build(path: longGuidePath, markers: [], landmarks: [], geometry: .init(features: many), leg: .outbound)
+precondition(capped.count == 7 && capped.last?.kind == .arrival)
+let reordered = RehearsalGuideStop.build(path: longGuidePath, markers: [], landmarks: [], geometry: .init(features: Array(many.reversed())), leg: .outbound)
+precondition(capped == reordered)
+var guide = RehearsalGuideState()
+precondition(!guide.enabled && guide.encounter(from: 0, to: 1, stops: guideStops, leg: .outbound) == nil)
+guide.start()
+let firstGuide = guideStops[0]
+precondition(guide.encounter(from: 0, to: 1, stops: guideStops, leg: .outbound) == firstGuide)
+precondition(guide.count(guideStops, leg: .outbound) == 0)
+precondition(guide.encounter(from: 0, to: 1, stops: guideStops, leg: .outbound) == nil)
+guide.dismissPending()
+precondition(guide.count(guideStops, leg: .outbound) == 0)
+precondition(guide.encounter(from: firstGuide.fraction, to: 0, stops: guideStops, leg: .outbound) == nil)
+precondition(guide.encounter(from: 0, to: firstGuide.fraction, stops: guideStops, leg: .outbound) == firstGuide)
+guide.confirm()
+guide.confirm()
+precondition(guide.count(guideStops, leg: .outbound) == 1)
+precondition(guide.count(guideStops, leg: .inbound) == 0)
+precondition(guide.next(after: 0, stops: guideStops, leg: .outbound) != firstGuide)
+precondition(guide.encounter(from: 0, to: 1, stops: guideStops, leg: .inbound) == firstGuide)
+guide.confirm()
+precondition(guide.count(guideStops, leg: .outbound) == 1 && guide.count(guideStops, leg: .inbound) == 1)
+guide.start()
+precondition(guide.enabled && guide.reviewed.isEmpty && guide.pending == nil)
+guide.reset()
+precondition(!guide.enabled && guide.reviewed.isEmpty)
 
 precondition(RehearsalScenario.lost.stop(markers: corner.markers()) == 0.5)
 precondition(RehearsalScenario.closed.stop(markers: corner.markers()) == 1)

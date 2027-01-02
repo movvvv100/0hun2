@@ -624,6 +624,138 @@ struct RehearsalStreetGeometry {
     }
 }
 
+enum RehearsalLeg: String, CaseIterable {
+    case outbound = "가는 길"
+    case inbound = "돌아오는 길"
+}
+
+/// Review points are projected onto an independently confirmed Apple path.
+/// OSM features are nearby reference coordinates, not instructions or verified access.
+struct RehearsalGuideStop: Identifiable, Equatable {
+    enum Kind: String {
+        case crossing, entrance, steps, landmark, bend, passing, arrival
+        var symbol: String {
+            switch self {
+            case .crossing: return "figure.walk"
+            case .entrance: return "tram.fill"
+            case .steps: return "stairs"
+            case .landmark: return "mappin.circle.fill"
+            case .bend: return "arrow.turn.up.right"
+            case .passing: return "location.circle"
+            case .arrival: return "flag.checkered"
+            }
+        }
+        var prompt: String {
+            switch self {
+            case .crossing: return "현장에서 실제 횡단 위치와 신호를 확인할 지점이에요."
+            case .entrance: return "실제 출입구 번호·층·이용 가능 여부를 현장에서 확인하세요."
+            case .steps: return "현장에서 계단과 이용 가능한 우회 동선을 확인하세요."
+            case .landmark: return "주변 위치를 기억해 두세요. 외관과 실제 출입구는 미확인입니다."
+            case .bend: return "경로가 굽는 모양을 익혀 두세요. 실제 회전 지시는 아니에요."
+            case .passing: return "현재 위치와 남은 동선을 확인해 보세요."
+            case .arrival: return "도착 좌표를 확인하세요. 실제 입구·영업 여부는 별도로 확인해야 해요."
+            }
+        }
+        var priority: Int {
+            switch self {
+            case .crossing, .entrance, .steps: return 0
+            case .landmark: return 1
+            case .bend: return 2
+            case .passing: return 3
+            case .arrival: return 4
+            }
+        }
+    }
+
+    let id, title: String
+    let kind: Kind
+    let meters, fraction: Double
+    let offset: Double?
+    let source: String
+
+    static func build(path: RehearsalPath, markers: [RehearsalPath.Marker],
+                      landmarks: [RehearsalLandmark], geometry: RehearsalStreetGeometry,
+                      leg: RehearsalLeg) -> [Self] {
+        var candidates: [Self] = []
+        func add(_ id: String, _ title: String, _ kind: Kind, _ meters: Double,
+                 _ offset: Double?, _ source: String) {
+            guard meters.isFinite, meters >= 8, path.length - meters >= 8,
+                  offset.map({ $0.isFinite && $0 >= 0 }) ?? true else { return }
+            candidates.append(Self(id: id, title: title, kind: kind, meters: meters,
+                                   fraction: meters / path.length, offset: offset, source: source))
+        }
+        for item in geometry.features {
+            guard let kind = Kind(rawValue: item.kind),
+                  [.crossing, .entrance, .steps].contains(kind), item.offset <= 18 else { continue }
+            add("feature:" + item.id, item.label, kind, item.along, item.offset,
+                "OSM 참고 좌표 · " + String(geometry.timestamp.prefix(10)))
+        }
+        for item in landmarks where item.offset <= 30 {
+            guard let record = item.records.first else { continue }
+            add("landmark:" + item.id, item.name, .landmark, item.along, item.offset, record.source.label)
+        }
+        for marker in markers where marker.kind != .start && marker.kind != .end {
+            add("marker:" + String(marker.meters), marker.kind.title, marker.kind == .passing ? .passing : .bend,
+                marker.meters, nil, "Apple 경로 형상")
+        }
+        // A few meaningful pauses, prioritizing mapped reference features over geometric bends.
+        candidates.sort {
+            if $0.kind.priority != $1.kind.priority { return $0.kind.priority < $1.kind.priority }
+            if ($0.offset ?? 0) != ($1.offset ?? 0) { return ($0.offset ?? 0) < ($1.offset ?? 0) }
+            if $0.meters != $1.meters { return $0.meters < $1.meters }
+            return $0.id < $1.id
+        }
+        var chosen: [Self] = []
+        for item in candidates where chosen.count < 6 {
+            guard path.length - item.meters >= 18,
+                  !chosen.contains(where: { $0.id == item.id || abs($0.meters - item.meters) < 24 }) else { continue }
+            chosen.append(item)
+        }
+        chosen.append(Self(id: "arrival", title: leg == .outbound ? "목적지 도착" : "복귀 지점 도착",
+                           kind: .arrival, meters: path.length, fraction: 1, offset: nil, source: "Apple 경로 끝 좌표"))
+        return chosen.sorted { $0.meters < $1.meters }
+    }
+}
+
+/// In-memory review only: confirming a stop never verifies its real-world accessibility.
+/// Outbound and inbound confirmations are independent, and switching a preview clears them.
+struct RehearsalGuideState {
+    struct Pending: Equatable {
+        let leg: RehearsalLeg
+        let stop: RehearsalGuideStop
+    }
+    private(set) var enabled = false
+    private(set) var pending: Pending?
+    private(set) var reviewed: [RehearsalLeg: Set<String>] = [:]
+
+    mutating func start() { self = Self(); enabled = true }
+    mutating func reset() { self = Self() }
+    mutating func dismissPending() { pending = nil }
+
+    func confirmed(_ stop: RehearsalGuideStop, leg: RehearsalLeg) -> Bool {
+        reviewed[leg]?.contains(stop.id) ?? false
+    }
+    func count(_ stops: [RehearsalGuideStop], leg: RehearsalLeg) -> Int {
+        stops.filter { confirmed($0, leg: leg) }.count
+    }
+    func next(after progress: Double, stops: [RehearsalGuideStop], leg: RehearsalLeg) -> RehearsalGuideStop? {
+        guard enabled, progress.isFinite else { return nil }
+        return stops.first { $0.fraction > progress && !confirmed($0, leg: leg) }
+    }
+    mutating func encounter(from progress: Double, to target: Double,
+                            stops: [RehearsalGuideStop], leg: RehearsalLeg) -> RehearsalGuideStop? {
+        guard enabled, pending == nil, target.isFinite, target > progress,
+              let stop = next(after: progress, stops: stops, leg: leg), stop.fraction <= target else { return nil }
+        pending = Pending(leg: leg, stop: stop)
+        return stop
+    }
+    mutating func confirm() {
+        guard let pending else { return }
+        reviewed[pending.leg, default: []].insert(pending.stop.id)
+        self.pending = nil
+    }
+}
+
 /// Fixed training situations, distinct from live observations or route predictions.
 enum RehearsalScenario: String, CaseIterable {
     case lost = "길 찾기"
@@ -680,6 +812,7 @@ struct RehearsalRoute {
     let outwardMarkers, returnMarkers: [RehearsalPath.Marker]
     let outwardLandmarks, returnLandmarks: [RehearsalLandmark]
     let outwardGeometry, returnGeometry: RehearsalStreetGeometry
+    let outwardGuide, returnGuide: [RehearsalGuideStop]
 
     private static let lineCatalog: RehearsalLineCatalog? = {
         guard let url = Bundle.main.url(forResource: "yongsan_rehearsal_lines", withExtension: "json"),
@@ -716,14 +849,17 @@ struct RehearsalRoute {
         guard let a = path(outbound), let b = path(inbound) else { return nil }
         self.outbound = a
         self.inbound = b
-        outwardMarkers = a.markers()
-        returnMarkers = b.markers()
+        let aMarkers = a.markers(), bMarkers = b.markers()
+        outwardMarkers = aMarkers
+        returnMarkers = bMarkers
         let projected = Self.catalog.map { record -> (record: RehearsalLandmarkRecord, point: RehearsalPoint) in
             let p = MKMapPoint(CLLocationCoordinate2D(latitude: record.lat, longitude: record.lon))
             return (record, RehearsalPoint(x: (p.x - origin.x) / scale, z: (p.y - origin.y) / scale))
         }
-        outwardLandmarks = RehearsalLandmark.select(projected, on: a)
-        returnLandmarks = RehearsalLandmark.select(projected, on: b)
+        let aLandmarks = RehearsalLandmark.select(projected, on: a)
+        let bLandmarks = RehearsalLandmark.select(projected, on: b)
+        outwardLandmarks = aLandmarks
+        returnLandmarks = bLandmarks
 
         func project(_ coordinate: [Double]) -> RehearsalPoint? {
             guard coordinate.count == 2, coordinate.allSatisfy(\.isFinite),
@@ -749,8 +885,14 @@ struct RehearsalRoute {
         }
         let stamp = Self.streetCatalog?.timestamp ?? ""
         let lineStamp = Self.lineCatalog?.timestamp ?? ""
-        outwardGeometry = RehearsalStreetGeometry.select(buildings: buildings, features: features, timestamp: stamp, on: a, lines: lines, lineTimestamp: lineStamp)
-        returnGeometry = RehearsalStreetGeometry.select(buildings: buildings, features: features, timestamp: stamp, on: b, lines: lines, lineTimestamp: lineStamp)
+        let aGeometry = RehearsalStreetGeometry.select(buildings: buildings, features: features, timestamp: stamp, on: a, lines: lines, lineTimestamp: lineStamp)
+        let bGeometry = RehearsalStreetGeometry.select(buildings: buildings, features: features, timestamp: stamp, on: b, lines: lines, lineTimestamp: lineStamp)
+        outwardGeometry = aGeometry
+        returnGeometry = bGeometry
+        outwardGuide = RehearsalGuideStop.build(path: a, markers: aMarkers, landmarks: aLandmarks,
+                                                geometry: aGeometry, leg: .outbound)
+        returnGuide = RehearsalGuideStop.build(path: b, markers: bMarkers, landmarks: bLandmarks,
+                                               geometry: bGeometry, leg: .inbound)
     }
 }
 
@@ -766,11 +908,6 @@ struct RehearsalSession: Identifiable {
     var confirmedPairs: [String: WalkPair] = [:]
     var alternativeRoutes: [String: RehearsalRoute] = [:]
     var partial = false
-}
-
-private enum RehearsalLeg: String, CaseIterable {
-    case outbound = "가는 길"
-    case inbound = "돌아오는 길"
 }
 
 private enum RehearsalIncident: String, CaseIterable {
@@ -822,6 +959,8 @@ struct WalkRehearsalView: View {
     @State private var progress = 0.0
     @State private var playing = false
     @State private var scenario = RehearsalScenarioState()
+    @State private var guide = RehearsalGuideState()
+    @State private var guideDetails = false
     @State private var showPlanB = false
     @State private var focusSceneRequest = 0
 
@@ -863,6 +1002,17 @@ struct WalkRehearsalView: View {
         let d = progress * route.length
         return landmarks.first(where: { $0.along >= d - 5 }) ?? landmarks.last
     }
+    private var guideStops: [RehearsalGuideStop] {
+        leg == .outbound ? activePreview.route.outwardGuide : activePreview.route.returnGuide
+    }
+    private var nextGuide: RehearsalGuideStop? {
+        guide.pending?.stop ?? guide.next(after: progress, stops: guideStops, leg: leg)
+    }
+    private var priorGuideFraction: Double? {
+        guard progress > 0 else { return nil }
+        return guideStops.last(where: { $0.fraction < progress })?.fraction ?? 0
+    }
+    private var waitingForReview: Bool { scenario.open || guide.pending != nil }
     private var nextMarker: RehearsalPath.Marker? { route.nextMarker(at: progress, in: markers) }
     private var priorMarker: RehearsalPath.Marker? { route.previousMarker(at: progress, in: markers) }
     private var simulatedClosed: Bool { scenario.unavailable.contains(activePreview.place.id) }
@@ -879,11 +1029,21 @@ struct WalkRehearsalView: View {
     }
 
     private func resetPosition() {
-        playing = false; progress = 0; scenario.dismiss(); showPlanB = false
+        playing = false; progress = 0; scenario.dismiss(); guide.dismissPending(); showPlanB = false
         landmarkDetails = false; look = RehearsalLook(); dragOrigin = nil
     }
 
+    private func beginGuide() {
+        scenario.reset()
+        guide.start()
+        guideDetails = false
+        leg = .outbound
+        resetPosition()
+        focusSceneRequest += 1
+    }
+
     private func beginPractice(_ item: RehearsalScenario?) {
+        guide.reset()
         scenario.reset()
         if let item {
             scenario.arm(item)
@@ -897,13 +1057,20 @@ struct WalkRehearsalView: View {
         if let id, !previewOptions.contains(where: { $0.id == id }) { return }
         guard previewID != id else { return }
         resetPosition()
+        if guide.enabled { guide.start() }
+        guideDetails = false
         leg = .outbound
         previewID = id
     }
 
     private func move(to target: Double) {
-        guard !scenario.open else { return }
+        guard !waitingForReview else { return }
         let next = target.isFinite ? min(1, max(0, target)) : progress
+        if let stop = guide.encounter(from: progress, to: next, stops: guideStops, leg: leg) {
+            playing = false
+            progress = stop.fraction
+            return
+        }
         let stop = scenario.selected.stop(markers: markers)
         if leg == .outbound && scenario.encounter(from: progress, to: next, stop: stop, place: activePreview.place.id) {
             playing = false
@@ -912,7 +1079,7 @@ struct WalkRehearsalView: View {
     }
 
     private func togglePlayback() {
-        guard !reduceMotion, !scenario.open else { return }
+        guard !reduceMotion, !waitingForReview else { return }
         if progress >= 1 {
             progress = 0
             if leg == .outbound, scenario.enabled {
@@ -968,11 +1135,13 @@ struct WalkRehearsalView: View {
                         ForEach(RehearsalLeg.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented)
                     .onChange(of: leg) { _, _ in resetPosition() }
+                    scenarioControls
                     VStack(spacing: 0) {
                         ZStack(alignment: .topLeading) {
                             RehearsalScene(route: activePreview.route, leg: leg, progress: progress, cameraMode: camera,
                                            lighting: lighting, showLandmarks: showLandmarks,
-                                           showBackdrop: showBackdrop, look: look, playing: playing && !reduceMotion)
+                                           showBackdrop: showBackdrop, look: look, playing: playing && !reduceMotion,
+                                           guided: guide.enabled, guideFraction: nextGuide?.fraction)
                                 .id(activePreview.place.id)
                                 .contentShape(Rectangle())
                                 .gesture(DragGesture(minimumDistance: 8)
@@ -998,13 +1167,18 @@ struct WalkRehearsalView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 22))
                     .id("rehearsalScene")
                     if scenario.open { scenarioCard.id("rehearsalScenario") }
+                    if let pending = guide.pending { guideReviewCard(pending.stop).id("rehearsalGuideReview") }
+                    if guide.enabled { guideSummary.id("rehearsalGuideSummary") }
                     Picker("시점", selection: $camera) {
                         ForEach(RehearsalCamera.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.pickerStyle(.segmented).accessibilityIdentifier("rehearsal.camera")
                     .onChange(of: camera) { _, _ in look = RehearsalLook(); dragOrigin = nil }
                     checkpointControls
                     routeOverview
-                    scenarioControls
+                    if scenario.triggered && !scenario.open {
+                        Button("가상 상황 다시 연습") { beginPractice(scenario.selected) }
+                            .buttonStyle(.bordered).frame(minHeight: 44)
+                    }
                     DisclosureGroup("시야·배경 설정", isExpanded: $viewSettingsOpen) {
                         VStack(alignment: .leading, spacing: 10) {
                             lookControls
@@ -1089,6 +1263,13 @@ struct WalkRehearsalView: View {
                 .onChange(of: scenario.open) { _, value in
                     if value { scroll.scrollTo("rehearsalScenario", anchor: .center) }
                 }
+                .onChange(of: guide.pending) { prior, value in
+                    if value != nil {
+                        scroll.scrollTo("rehearsalGuideReview", anchor: .center)
+                    } else if prior != nil && guide.enabled && progress >= 1 {
+                        scroll.scrollTo("rehearsalGuideSummary", anchor: .center)
+                    }
+                }
                 .onChange(of: showPlanB) { _, value in
                     if value { scroll.scrollTo("rehearsalPlanB", anchor: .top) }
                 }
@@ -1106,7 +1287,7 @@ struct WalkRehearsalView: View {
                 let elapsed = now - previous
                 previous = now
                 move(to: rate.advanced(progress: progress, length: route.length, elapsed: elapsed))
-                if scenario.open { break }
+                if waitingForReview { break }
             }
             if !Task.isCancelled { playing = false }
         }
@@ -1118,9 +1299,9 @@ struct WalkRehearsalView: View {
     private var playbackDock: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 5) {
-                Image(systemName: scenario.open ? "exclamationmark.circle.fill" : progress >= 1 ? "flag.checkered" : "location.fill")
-                    .foregroundStyle(scenario.open ? .orange : accent)
-                Text(scenario.open ? "상황 발생 · 대응 선택" : progress >= 1 ? "도착" : "남은 약 \(max(0, Int((route.length * (1 - progress)).rounded())))m")
+                Image(systemName: waitingForReview ? "pause.circle.fill" : progress >= 1 ? "flag.checkered" : "location.fill")
+                    .foregroundStyle(waitingForReview ? .orange : accent)
+                Text(guide.pending != nil ? "확인 지점 · 잠시 정지" : scenario.open ? "상황 발생 · 대응 선택" : progress >= 1 ? "도착" : "남은 약 \(max(0, Int((route.length * (1 - progress)).rounded())))m")
                     .font(.caption.bold()).lineLimit(1)
                 Spacer()
                 Text("\(Int((route.length * progress).rounded())) / \(Int(route.length.rounded()))m")
@@ -1131,20 +1312,20 @@ struct WalkRehearsalView: View {
                     Image(systemName: playing ? "pause.fill" : progress >= 1 ? "arrow.counterclockwise" : "play.fill")
                         .font(.title3).frame(width: 44, height: 44)
                         .background(accent, in: Circle()).foregroundStyle(.black)
-                }.disabled(reduceMotion || scenario.open)
+                }.disabled(reduceMotion || waitingForReview)
                     .accessibilityLabel(playing ? "일시 정지" : progress >= 1 ? "다시 걷기" : "동선 재생")
                     .accessibilityIdentifier("rehearsal.play")
                 Button { step(-10) } label: {
                     Text("−10m").font(.caption.bold()).frame(minWidth: 44, minHeight: 44)
-                }.disabled(progress <= 0 || scenario.open).accessibilityLabel("10미터 뒤")
+                }.disabled(progress <= 0 || waitingForReview).accessibilityLabel("10미터 뒤")
                 Slider(value: Binding(get: { progress }, set: { move(to: $0) }), in: 0...1, onEditingChanged: {
                     if $0 { playing = false }
                 })
-                .disabled(scenario.open).tint(accent)
+                .disabled(waitingForReview).tint(accent)
                 .accessibilityLabel("경로 진행 위치").accessibilityValue("\(Int(progress * 100))퍼센트")
                 Button { step(10) } label: {
                     Text("+10m").font(.caption.bold()).frame(minWidth: 44, minHeight: 44)
-                }.disabled(progress >= 1 || scenario.open).accessibilityLabel("10미터 앞")
+                }.disabled(progress >= 1 || waitingForReview).accessibilityLabel("10미터 앞")
             }
         }.padding(10).background(.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 13))
             .accessibilityIdentifier("rehearsal.playbackDock")
@@ -1152,14 +1333,20 @@ struct WalkRehearsalView: View {
 
     private var checkpointControls: some View {
         HStack(spacing: 4) {
-            Button { jump(priorMarker) } label: {
+            Button {
+                if guide.enabled, let fraction = priorGuideFraction { playing = false; move(to: fraction) }
+                else if !guide.enabled { jump(priorMarker) }
+            } label: {
                 Label("이전 지점", systemImage: "backward.end.fill").font(.caption.bold())
                     .frame(maxWidth: .infinity, minHeight: 44)
-            }.disabled(priorMarker == nil || scenario.open)
-            Button { jump(nextMarker) } label: {
+            }.disabled((guide.enabled ? priorGuideFraction == nil : priorMarker == nil) || waitingForReview)
+            Button {
+                if guide.enabled, let stop = nextGuide { playing = false; move(to: stop.fraction) }
+                else if !guide.enabled { jump(nextMarker) }
+            } label: {
                 Label("다음 지점", systemImage: "forward.end.fill").font(.caption.bold())
                     .frame(maxWidth: .infinity, minHeight: 44)
-            }.disabled(nextMarker == nil || scenario.open)
+            }.disabled((guide.enabled ? nextGuide == nil : nextMarker == nil) || waitingForReview)
             Menu {
                 ForEach(RehearsalPlaybackRate.allCases, id: \.self) { item in
                     Button {
@@ -1261,46 +1448,169 @@ struct WalkRehearsalView: View {
     }
 
     private var scenarioControls: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Label("걷기 모드", systemImage: "figure.walk").font(.subheadline.bold())
-                Spacer()
-                if scenario.triggered {
-                    Button("다시 연습") {
-                        beginPractice(scenario.selected)
-                    }.font(.caption.bold()).frame(minHeight: 44)
-                }
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 70), spacing: 6)], spacing: 6) {
-                Button {
-                    beginPractice(nil)
-                } label: {
-                    practiceTile("자유 걷기", icon: "figure.walk", selected: !scenario.enabled, color: accent)
-                }.buttonStyle(.plain).accessibilityAddTraits(!scenario.enabled ? .isSelected : [])
+        HStack(spacing: 6) {
+            Button { if guide.enabled || scenario.enabled { beginPractice(nil) } } label: {
+                modeTile("자유", icon: "figure.walk", selected: !guide.enabled && !scenario.enabled, color: accent)
+            }.buttonStyle(.plain)
+                .accessibilityLabel("자유 걷기")
+                .accessibilityAddTraits(!guide.enabled && !scenario.enabled ? .isSelected : [])
+            Button { if !guide.enabled { beginGuide() } } label: {
+                modeTile("안내", icon: "checklist", selected: guide.enabled, color: accent)
+            }.buttonStyle(.plain)
+                .accessibilityLabel("안내 걷기")
+                .accessibilityAddTraits(guide.enabled ? .isSelected : [])
+                .accessibilityIdentifier("rehearsal.guideStart")
+            Menu {
                 ForEach(RehearsalScenario.allCases, id: \.self) { item in
-                    Button {
-                        beginPractice(item)
-                    } label: {
-                        practiceTile(item.rawValue, icon: item.symbol, selected: scenario.enabled && scenario.selected == item, color: .orange)
-                    }.buttonStyle(.plain)
-                        .accessibilityAddTraits(scenario.enabled && scenario.selected == item ? .isSelected : [])
+                    Button { beginPractice(item) } label: { Label(item.rawValue, systemImage: item.symbol) }
                 }
-            }
-            Text(!scenario.enabled ? "상황 중단 없이 확인된 왕복 경로를 둘러볼 수 있어요." :
-                    scenario.triggered ? "가상 상황을 확인했어요. 다시 연습할 수 있어요." :
-                    scenario.selected == .lost ? "중간에 가상의 길 찾기 상황이 나타나요." :
-                    "도착 지점에서 가상의 상황이 나타나요.")
-                .font(.caption2).foregroundStyle(.secondary)
+            } label: {
+                modeTile(scenario.enabled ? scenario.selected.rawValue : "상황", icon: "exclamationmark.triangle",
+                         selected: scenario.enabled, color: .orange)
+            }.accessibilityLabel("가상 상황 연습")
         }.accessibilityIdentifier("rehearsal.scenarioControls")
     }
 
-    private func practiceTile(_ title: String, icon: String, selected: Bool, color: Color) -> some View {
-        VStack(spacing: 5) {
-            Image(systemName: icon).font(.title3)
-            Text(title).font(.caption.bold()).multilineTextAlignment(.center)
-        }.frame(maxWidth: .infinity, minHeight: 55)
-            .background(selected ? color.opacity(0.20) : .white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+    private func modeTile(_ title: String, icon: String, selected: Bool, color: Color) -> some View {
+        Label(title, systemImage: icon).font(.caption.bold())
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(selected ? color.opacity(0.22) : .white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
             .foregroundStyle(selected ? color : .white)
+    }
+
+    private func guideReviewCard(_ stop: RehearsalGuideStop) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: stop.kind.symbol)
+                    .font(.title2).foregroundStyle(.yellow)
+                    .frame(width: 42, height: 42)
+                    .background(.yellow.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(stop.title).font(.headline)
+                    Text(stop.source).font(.caption2).foregroundStyle(.secondary)
+                    if let offset = stop.offset {
+                        Text("경로와 약 \(Int(offset.rounded()))m 떨어진 참고 좌표")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            Text(stop.kind.prompt).font(.subheadline)
+            HStack {
+                Button("건너뛰기") {
+                    guide.dismissPending()
+                    if progress < 1 { focusSceneRequest += 1 }
+                }.buttonStyle(.bordered)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("rehearsal.guideSkip")
+                Spacer()
+                Button {
+                    guide.confirm()
+                    if progress < 1 { focusSceneRequest += 1 }
+                } label: {
+                    Label("리허설 확인", systemImage: "checkmark.circle.fill")
+                }.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("rehearsal.guideConfirm")
+            }
+        }.padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.yellow.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityIdentifier("rehearsal.guideReview")
+    }
+
+    private var guideSummary: some View {
+        let outward = activePreview.route.outwardGuide
+        let returning = activePreview.route.returnGuide
+        let outCount = guide.count(outward, leg: .outbound)
+        let backCount = guide.count(returning, leg: .inbound)
+        let complete = outCount == outward.count && backCount == returning.count
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label(complete ? "왕복 리허설 확인 완료" : "왕복 리허설", systemImage: complete ? "checkmark.seal.fill" : "checklist")
+                    .font(.subheadline.bold()).foregroundStyle(accent)
+                Spacer()
+                Text("\(outCount + backCount)/\(outward.count + returning.count)")
+                    .font(.subheadline.bold().monospacedDigit())
+            }
+            HStack(spacing: 12) {
+                guideLegProgress("가는 길", count: outCount, total: outward.count, color: .cyan)
+                guideLegProgress("돌아오는 길", count: backCount, total: returning.count, color: .yellow)
+            }
+            if guide.pending == nil {
+                if progress >= 1 {
+                    if leg == .outbound {
+                        Button {
+                            leg = .inbound
+                            resetPosition()
+                            focusSceneRequest += 1
+                        } label: {
+                            Label("복귀 동선 시작", systemImage: "arrow.uturn.backward").frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(.borderedProminent).tint(accent).foregroundStyle(.black)
+                    } else {
+                        Button(complete ? "처음부터 다시 연습" : "가는 길부터 다시 확인") {
+                            if complete {
+                                beginGuide()
+                            } else {
+                                leg = .outbound
+                                resetPosition()
+                                focusSceneRequest += 1
+                            }
+                        }.buttonStyle(.bordered).frame(minHeight: 44)
+                    }
+                } else if let stop = nextGuide {
+                    HStack(spacing: 6) {
+                        Image(systemName: stop.kind.symbol).foregroundStyle(.yellow)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(stop.title).font(.caption.bold()).lineLimit(2)
+                            Text("다음 확인 · 약 \(max(0, Int((stop.meters - progress * route.length).rounded())))m")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        Button("이동") {
+                            playing = false
+                            move(to: stop.fraction)
+                        }.buttonStyle(.bordered).frame(minHeight: 44)
+                            .accessibilityLabel("다음 확인 지점으로 이동")
+                    }
+                }
+            }
+            DisclosureGroup("이번 방향 확인 지점", isExpanded: $guideDetails) {
+                Button("왕복 확인 기록 초기화") { beginGuide() }
+                    .buttonStyle(.bordered).frame(minHeight: 44)
+                ForEach(guideStops) { stop in
+                    HStack(spacing: 8) {
+                        Image(systemName: guide.confirmed(stop, leg: leg) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(guide.confirmed(stop, leg: leg) ? accent : .secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(stop.title).font(.caption.bold())
+                            Text(stop.source).font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text("\(Int(stop.meters.rounded()))m").font(.caption.monospacedDigit())
+                    }.padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                }
+                Text("건너뛴 지점은 슬라이더를 그보다 앞선 위치로 되돌린 뒤 다시 이동하면 확인할 수 있어요.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }.font(.caption.bold())
+            Text("리허설에서 직접 확인한 지점만 집계해요. 실제 시설·보행 가능 여부의 인증은 아닙니다.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }.padding(12)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityIdentifier("rehearsal.guideSummary")
+    }
+
+    private func guideLegProgress(_ title: String, count: Int, total: Int, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(title).font(.caption2.bold())
+                Spacer(minLength: 2)
+                Text("\(count)/\(total)").font(.caption.monospacedDigit())
+            }
+            ProgressView(value: Double(count), total: Double(max(1, total))).tint(color)
+                .accessibilityLabel("\(title) 확인 지점")
+        }
     }
 
     private var scenarioCard: some View {
@@ -1422,15 +1732,17 @@ struct WalkRehearsalView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 12) {
                 RouteOverview(path: route, markers: markers, progress: progress, accent: accent,
-                              landmarks: showLandmarks ? landmarks : [])
+                              landmarks: showLandmarks && !guide.enabled ? landmarks : [],
+                              guideStops: guide.enabled ? guideStops : [],
+                              reviewedGuideIDs: guide.reviewed[leg] ?? [])
                     .frame(width: 112, height: 100)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
-                    Label(nextMarker?.kind.title ?? "이번 구간 완료",
-                          systemImage: nextMarker?.kind.symbol ?? "flag.checkered")
+                    Label(guide.enabled ? (nextGuide?.title ?? "이번 구간 확인") : (nextMarker?.kind.title ?? "이번 구간 완료"),
+                          systemImage: guide.enabled ? (nextGuide?.kind.symbol ?? "flag.checkered") : (nextMarker?.kind.symbol ?? "flag.checkered"))
                         .font(.subheadline.bold()).foregroundStyle(accent)
-                    if let marker = nextMarker {
-                        Text("약 \(max(0, Int((marker.meters - progress * route.length).rounded())))m 후")
+                    if let meters = guide.enabled ? nextGuide?.meters : nextMarker?.meters {
+                        Text("약 \(max(0, Int((meters - progress * route.length).rounded())))m 후")
                             .font(.title2.monospacedDigit().bold())
                     }
                     ProgressView(value: progress).tint(accent).accessibilityLabel("경로 진행률")
@@ -1441,8 +1753,15 @@ struct WalkRehearsalView: View {
                     }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
-            Text("노란 고리: 다음 진행 지점 · 실제 회전 지시 아님 · 압축 재생").font(.caption2).foregroundStyle(.secondary)
-            if showLandmarks, !landmarks.isEmpty {
+            Text(guide.enabled ? "노란 고리: 안내 확인 지점 · 참고 좌표의 경로상 위치" :
+                    "노란 고리: 다음 진행 지점 · 실제 회전 지시 아님 · 압축 재생")
+                .font(.caption2).foregroundStyle(.secondary)
+            if guide.enabled {
+                HStack(spacing: 10) {
+                    Label("미확인", systemImage: "circle.fill").foregroundStyle(.yellow)
+                    Label("리허설 확인", systemImage: "circle.fill").foregroundStyle(accent)
+                }.font(.caption2)
+            } else if showLandmarks, !landmarks.isEmpty {
                 Label("노란 점: 주변 참고 좌표", systemImage: "circle.fill").font(.caption2).foregroundStyle(.yellow)
             }
         }.padding(10).background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
@@ -1607,6 +1926,8 @@ private struct RouteOverview: View {
     let progress: Double
     let accent: Color
     var landmarks: [RehearsalLandmark] = []
+    var guideStops: [RehearsalGuideStop] = []
+    var reviewedGuideIDs: Set<String> = []
 
     var body: some View {
         Canvas { context, size in
@@ -1636,10 +1957,17 @@ private struct RouteOverview: View {
                 walked.addLine(to: project(path.location(at: progress)))
                 context.stroke(walked, with: .color(accent), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             }
-            for marker in markers {
-                let point = project(path.location(at: marker.fraction))
-                dot(point, marker.kind == .start || marker.kind == .end ? 4 : 2.5,
-                    marker.fraction <= progress ? accent : .white.opacity(0.72))
+            if guideStops.isEmpty {
+                for marker in markers {
+                    let point = project(path.location(at: marker.fraction))
+                    dot(point, marker.kind == .start || marker.kind == .end ? 4 : 2.5,
+                        marker.fraction <= progress ? accent : .white.opacity(0.72))
+                }
+            } else {
+                for stop in guideStops {
+                    dot(project(path.location(at: stop.fraction)), 3.5,
+                        reviewedGuideIDs.contains(stop.id) ? accent : .yellow)
+                }
             }
             for landmark in landmarks {
                 dot(project(landmark.point), 3.5, .yellow)
@@ -1662,6 +1990,8 @@ private struct RehearsalScene: UIViewRepresentable {
     let showBackdrop: Bool
     let look: RehearsalLook
     let playing: Bool
+    let guided: Bool
+    let guideFraction: Double?
 
     func makeCoordinator() -> Stage { Stage(route: route) }
     func makeUIView(context: Context) -> SCNView {
@@ -1679,7 +2009,8 @@ private struct RehearsalScene: UIViewRepresentable {
         if view.rendersContinuously != playing { view.rendersContinuously = playing }
         context.coordinator.update(leg: leg, progress: progress, mode: cameraMode,
                                    lighting: lighting, showLandmarks: showLandmarks,
-                                   showBackdrop: showBackdrop, look: look, playing: playing)
+                                   showBackdrop: showBackdrop, look: look, playing: playing,
+                                   guided: guided, guideFraction: guideFraction)
     }
 
     final class Stage {
@@ -1709,6 +2040,8 @@ private struct RehearsalScene: UIViewRepresentable {
             let showLandmarks, showBackdrop: Bool
             let look: RehearsalLook
             let playing: Bool
+            let guided: Bool
+            let guideFraction: Double?
         }
         private var lastFrame: FrameState?
         private var lastUpdateTime: Double?
@@ -1978,9 +2311,11 @@ private struct RehearsalScene: UIViewRepresentable {
         }
 
         func update(leg: RehearsalLeg, progress: Double, mode: RehearsalCamera,
-                    lighting: RehearsalLighting, showLandmarks: Bool, showBackdrop: Bool, look: RehearsalLook, playing: Bool) {
+                    lighting: RehearsalLighting, showLandmarks: Bool, showBackdrop: Bool, look: RehearsalLook, playing: Bool,
+                    guided: Bool = false, guideFraction: Double? = nil) {
             let frame = FrameState(leg: leg, progress: progress, mode: mode, lighting: lighting,
-                                   showLandmarks: showLandmarks, showBackdrop: showBackdrop, look: look, playing: playing)
+                                   showLandmarks: showLandmarks, showBackdrop: showBackdrop, look: look, playing: playing,
+                                   guided: guided, guideFraction: guideFraction)
             guard lastFrame != frame else { return }
             let previous = lastFrame
             let now = ProcessInfo.processInfo.systemUptime
@@ -2011,8 +2346,8 @@ private struct RehearsalScene: UIViewRepresentable {
             focusHalo.position = SCNVector3(Float(p.x), 0.18, Float(p.z))
             focusHalo.isHidden = mode == .eyes
             let markerSet = leg == .outbound ? route.outwardMarkers : route.returnMarkers
-            if let marker = path.nextMarker(at: progress, in: markerSet) {
-                let next = path.location(at: marker.fraction)
+            if let fraction = guided ? guideFraction : path.nextMarker(at: progress, in: markerSet)?.fraction {
+                let next = path.location(at: fraction)
                 nextHalo.position = SCNVector3(Float(next.x), 0.18, Float(next.z))
                 nextHalo.isHidden = false
             } else { nextHalo.isHidden = true }
