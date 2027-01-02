@@ -130,6 +130,25 @@ class WalkRehearsal(unittest.TestCase):
             self.assertIn(contract, source)
         self.assertNotIn('MKDirections', source)
 
+    def test_immersive_style_and_shared_comparison_preserve_data(self):
+        source = (ROOT / "WalkRehearsal.swift").read_text()
+        for contract in [
+            'RehearsalFacade.panels(ring: ring, height: building.height)',
+            'styledMass(building, shape: form)', 'if building.outlineOnly { continue }',
+            'RehearsalOverviewFrame', 'camera = value', 'rehearsal.enterWalk',
+            'drawAvatar()', 'walkCycle.advance(elapsed: elapsed',
+            'scenarioHalo.isHidden = !scenarioActive', '가상 상황 · ',
+            'localFrame.convert($0, from: other.localFrame)', 'SharedRouteComparison',
+            'rehearsal.compare3D', 'prepareComparison(comparison, leg: leg)',
+            'rehearsal.checkpointPhoto', 'PhotosPicker(selection: $photoItem',
+            '사용자 추가 사진 · 촬영 위치 및 시점 미검증',
+            'rehearsal.quality', 'quality == .lite', 'reduceMotion',
+        ]:
+            self.assertIn(contract, source)
+        self.assertNotIn('drawBackdrop(', source)
+        self.assertNotIn('MKDirections', source)
+        self.assertNotIn('URLSession', source)
+
     @unittest.skipUnless(shutil.which("swift"), "Swift required")
     def test_progress_follows_distance_not_vertex_count(self):
         source = (ROOT / "WalkRehearsal.swift").read_text()
@@ -356,6 +375,33 @@ precondition(!RehearsalStreetGeometry.occludes(overlappingBuilding.ring,from:.in
 precondition(RehearsalStreetGeometry.occludes(overlappingBuilding.ring,from:.init(x:25,z:0),to:.init(x:40,z:0)))
 let lineCatalog = RehearsalLineCatalog.load(try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[4])))!
 precondition(lineCatalog.lines.count == 181)
+
+// Schematic appearance: deterministic, capped window panels entirely on the polygon's wall range.
+let facadeRing = [RehearsalPoint(x: 0, z: 0), .init(x: 12, z: 0), .init(x: 12, z: 8), .init(x: 0, z: 8)]
+let facade = RehearsalFacade.panels(ring: facadeRing, height: 12)
+precondition(!facade.isEmpty && facade.count <= 96)
+precondition(facade == RehearsalFacade.panels(ring: facadeRing, height: 12))
+precondition(facade.allSatisfy { $0.bottom >= 0 && $0.top <= 12 && $0.top > $0.bottom })
+precondition(RehearsalFacade.panels(ring: facadeRing, height: 90, limit: 12).count == 12)
+precondition(RehearsalFacade.panels(ring: facadeRing, height: .nan).isEmpty)
+precondition(RehearsalFacade.panels(ring: [], height: 8).isEmpty)
+let reverseFacade = RehearsalFacade.panels(ring: Array(facadeRing.reversed()), height: 12)
+precondition(reverseFacade.count == facade.count)
+precondition((0..<5).contains(RehearsalFacade.palette("w123")))
+let sharedA = RehearsalLocalFrame(originX: 100, originZ: 400, scale: 2)
+let sharedB = RehearsalLocalFrame(originX: 106, originZ: 390, scale: 3)
+precondition(sharedA.convert(.init(x: 0, z: 0), from: sharedB) == RehearsalPoint(x: 3, z: -5))
+precondition(sharedA.convert(.init(x: 4, z: 2), from: sharedB) == RehearsalPoint(x: 9, z: -2))
+precondition(sharedA.convert(.init(x: 1, z: 1), from: .init(originX: 0, originZ: 0, scale: 0)) == nil)
+let districtFrame = RehearsalOverviewFrame(points: facadeRing, buildingHeight: 30)
+precondition(districtFrame.center == .init(x: 6, z: 4) && districtFrame.height == 30)
+precondition(districtFrame.distance >= districtFrame.radius * 3.4)
+precondition(RehearsalOverviewFrame(points: [], buildingHeight: .nan).distance.isFinite)
+var cycle = RehearsalWalkCycle()
+let cycleFrame = cycle.advance(elapsed: 0.033, walking: true)
+precondition(abs(cycleFrame.swing) <= 0.5 && cycleFrame.bob <= 0.045)
+let pausedCycle = cycle.advance(elapsed: 10, walking: false)
+precondition(pausedCycle.swing == 0 && pausedCycle.bob == 0)
 
 // Guided rehearsal uses nearby source references and actual route projection, never a new path.
 let guidePath = RehearsalPath([.init(x: 0, z: 0), .init(x: 120, z: 0), .init(x: 120, z: 120)])!
